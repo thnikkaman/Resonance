@@ -551,9 +551,9 @@ assert 'ToolbarItemGroup(placement: .keyboard)' in root_view
 assert 'MiniPlayerDock' in root_view
 assert 'MiniPlayerEdgeHandle' in root_view
 assert 'Now Playing' in now_playing
-assert '.padding(.bottom, 16)' in now_playing
-assert '.frame(width: pageWidth, height: 260' in views
-assert '.frame(width: 252, height: 252)' in views
+assert '.padding(.bottom, settings.focusAlbumArt ? 6 : 16)' in now_playing
+assert '.frame(width: pageWidth, height: artworkHeight' in views
+assert 'size: settings.focusAlbumArt ? min(pageWidth, pageHeight) : 252' in views
 assert 'matrixConfiguration = configureSignalPath' in gapless
 assert 'try startEngineIfNeeded()' in gapless
 assert 'kAudioUnitScope_Input' in gapless
@@ -750,7 +750,7 @@ assert 'Button {' in settings_view and '.navigationDestination(isPresented: $isS
 assert 'settings.category.opened' in settings_view
 assert 'DisclosureGroup(isExpanded:' not in settings_view
 assert 'DragGesture(minimumDistance: 45)' not in settings_view
-assert '.scrollDisabled(true)' in settings_view
+assert '.scrollDisabled(horizontalSizeClass == .regular)' in settings_view
 assert 'TapGesture().onEnded' not in settings_view
 assert 'openVisualizer' in player_views
 assert 'Label("Visualizer", systemImage: "sparkles.tv")' in player_views
