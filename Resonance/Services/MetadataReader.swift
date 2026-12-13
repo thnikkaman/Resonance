@@ -4,7 +4,7 @@ import Foundation
 import ImageIO
 
 struct MetadataReader {
-    static let supportedExtensions: Set<String> = ["flac", "mp3", "m4a", "aac", "wav", "aif", "aiff", "caf", "alac"]
+    static let supportedExtensions: Set<String> = ["flac", "mp3", "m4a", "m4b", "aac", "wav", "aif", "aiff", "caf", "alac"]
 
     func track(from url: URL) async -> Track? {
         guard Self.supportedExtensions.contains(url.pathExtension.lowercased()) else { return nil }
@@ -57,7 +57,11 @@ struct MetadataReader {
             releaseYearCandidate = await firstYear(keys: ["date", "year", "releasedate", "tdrc", "day"], metadata: metadata, dictionary: audioInfo)
         }
         let releaseYear = releaseYearCandidate ?? 0
-        let genre = await firstString(keys: ["genre", "tcon"], metadata: metadata, dictionary: audioInfo)
+        var genreCandidate = flac?.first("GENRE")
+        if genreCandidate == nil {
+            genreCandidate = await firstString(keys: ["genre", "tcon"], metadata: metadata, dictionary: audioInfo)
+        }
+        let genre = genreCandidate?.trimmingCharacters(in: .whitespacesAndNewlines)
 
         let artwork: Data?
         if let flacArtwork = flac?.pictureData {
@@ -77,8 +81,8 @@ struct MetadataReader {
             album: album,
             trackNumber: trackNumber,
             discNumber: discNumber,
-            genre: genre,
             releaseYear: releaseYear,
+            genre: genre?.isEmpty == false ? genre : nil,
             duration: duration,
             fileURL: url,
             artworkData: artwork,

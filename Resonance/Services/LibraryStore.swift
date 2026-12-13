@@ -25,6 +25,7 @@ private struct CachedLibraryDisplayTrack: Codable, Sendable {
     let trackNumber: Int
     let discNumber: Int
     let releaseYear: Int
+    let genre: String?
     let duration: Double
     let fileURL: URL?
     let artworkKey: String?
@@ -41,6 +42,7 @@ private struct CachedLibraryDisplayTrack: Codable, Sendable {
         trackNumber = track.trackNumber
         discNumber = track.discNumber
         releaseYear = track.releaseYear
+        genre = track.genre
         duration = track.duration
         fileURL = track.fileURL
         self.artworkKey = artworkKey
@@ -59,6 +61,7 @@ private struct CachedLibraryDisplayTrack: Codable, Sendable {
             trackNumber: trackNumber,
             discNumber: discNumber,
             releaseYear: releaseYear,
+            genre: genre,
             duration: duration,
             fileURL: LibraryStore.resolvedLocalURL(fileURL, documentsURL: documentsURL),
             artworkData: artworkData,
@@ -100,6 +103,7 @@ final class LibraryStore: ObservableObject {
 
     @Published private(set) var tracks: [Track] = [] {
         didSet {
+            updateGenreIndex()
             invalidateBrowseCaches()
             browseRevision &+= 1
         }
@@ -108,6 +112,11 @@ final class LibraryStore: ObservableObject {
     @Published var searchText = ""
     @Published var grouping: LibraryGrouping = .artists
     @Published var sortDirection: SortDirection = .ascending
+    @Published var content: LibraryContent = .all { didSet { updateBrowseSelection() } }
+    @Published var genreID: String? { didSet { updateBrowseSelection() } }
+    @Published var sort: LibrarySort = .title { didSet { invalidateBrowseCaches() } }
+    @Published private(set) var genres: [LibraryGenre] = []
+    @Published private(set) var taggedAudiobookAlbumKeys: Set<String> = []
     @Published private(set) var lastSharedFolderScan: Date?
     @Published private(set) var sharedFolderTrackCount = 0
     @Published private(set) var sharedFolderIsReady = false
@@ -137,7 +146,6 @@ final class LibraryStore: ObservableObject {
     private var ignoredLocalPaths: Set<String> = []
     private var knownModificationDates: [String: Date] = [:]
     private var didBootstrap = false
-    private var lastActiveRefresh: Date?
     private var displaySnapshotDeferralDepth = 0
     private var displaySnapshotDirty = false
     private var displaySnapshotWriteTask: Task<Void, Never>?
@@ -147,6 +155,7 @@ final class LibraryStore: ObservableObject {
     private var cachedFilteredTracks: [String: [Track]] = [:]
     private var cachedArtists: [String: [Artist]] = [:]
     private var cachedAlbums: [String: [Album]] = [:]
+    private var audiobookSelection = AudiobookAlbumSelection()
 
     private nonisolated static let displaySnapshotURL: URL = {
         let base = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
@@ -162,8 +171,6 @@ final class LibraryStore: ObservableObject {
     }()
 
     private nonisolated static let maximumLegacyDisplaySnapshotBytes: Int64 = 25 * 1_048_576
-    private static let artworkRecoveryCompletedKey = "resonance.localArtworkRecovery.v1"
-    private static let lyricsCompanionCacheCompletedKey = "resonance.lyricsCompanionCache.v3"
 
     private enum PersistenceKey {
         static let favorites = "resonance.favoriteTrackIDs"
@@ -173,30 +180,7 @@ final class LibraryStore: ObservableObject {
     }
 
     init() {
-        if let bookmark = PersistentMusicFolderBookmarkStore.load() {
-            var isStale = false
-            if let url = try? URL(
-                resolvingBookmarkData: bookmark,
-                options: [],
-                relativeTo: nil,
-                bookmarkDataIsStale: &isStale
-            ) {
-                // Preserve the URL returned by bookmark resolution. Calling
-                // standardizedFileURL before starting access can discard the
-                // security-scoped capability supplied by Files.
-                persistentMusicFolderURL = url
-                persistentMusicFolderName = url.lastPathComponent
-                persistentMusicFolderAccessIsActive = url.startAccessingSecurityScopedResource()
-                persistentMusicFolderIsConnected = persistentMusicFolderAccessIsActive
-                if isStale, let refreshed = try? url.bookmarkData(
-                    options: [],
-                    includingResourceValuesForKeys: nil,
-                    relativeTo: nil
-                ) {
-                    PersistentMusicFolderBookmarkStore.save(refreshed)
-                }
-            }
-        }
+        restorePersistentMusicFolderAccess()
         favoriteTrackIDs = Self.loadFavoriteIDs()
         recentPlayDates = Self.loadRecentPlayDates()
         playlists = Self.loadPlaylists()
@@ -208,13 +192,8 @@ final class LibraryStore: ObservableObject {
     var filteredTracks: [Track] {
         let key = browseCacheKey("tracks")
         if let cached = cachedFilteredTracks[key] { return cached }
-        let base = searchText.isEmpty ? tracks : tracks.filter {
-            [$0.title, $0.artist, $0.albumArtist, $0.album].contains { $0.localizedCaseInsensitiveContains(searchText) }
-        }
-        let result = base.sorted {
-            let result = $0.title.localizedStandardCompare($1.title) == .orderedAscending
-            return sortDirection == .ascending ? result : !result
-        }
+        let base = tracks.filter { matchesContent($0) && matchesGenre($0) && matchesSearch($0) }
+        let result = sort.ordered(base, direction: sortDirection)
         cachedFilteredTracks[key] = result
         return result
     }
@@ -227,25 +206,29 @@ final class LibraryStore: ObservableObject {
         cachedArtistsResult(useAlbumArtist: true)
     }
 
-    var albums: [Album] {
-        let key = browseCacheKey("albums")
+    var albums: [Album] { catalogAlbums(applyBrowseFilters: true) }
+
+    func catalogAlbums(applyBrowseFilters: Bool = false) -> [Album] {
+        let key = browseCacheKey(applyBrowseFilters ? "albums" : "full-catalog-albums")
         if let cached = cachedAlbums[key] { return cached }
-        let allAlbums = makeAlbums(from: tracks, variousAlbumKeys: Self.mixedArtistAlbumKeys(in: tracks))
-        let result: [Album]
-        if searchText.isEmpty {
-            result = allAlbums
-        } else {
-            result = allAlbums.filter { album in
-            album.title.localizedCaseInsensitiveContains(searchText) ||
-            album.artist.localizedCaseInsensitiveContains(searchText) ||
-            album.tracks.contains { track in
-                [track.title, track.artist, track.albumArtist, track.album]
-                    .contains { $0.localizedCaseInsensitiveContains(searchText) }
+        let variousKeys = Self.mixedArtistAlbumKeys(in: tracks)
+        let source = applyBrowseFilters ? albumTracks(variousKeys: variousKeys) : tracks
+        var albums = makeAlbums(from: source, variousAlbumKeys: variousKeys)
+        if applyBrowseFilters, !searchText.isEmpty {
+            albums = albums.filter { album in
+                album.title.localizedCaseInsensitiveContains(searchText) ||
+                    album.artist.localizedCaseInsensitiveContains(searchText) || album.tracks.contains(where: matchesSearch)
             }
         }
-        }
+        let result = sort.ordered(albums, direction: sortDirection)
         cachedAlbums[key] = result
         return result
+    }
+
+    func updateAudiobookSelection(_ selection: AudiobookAlbumSelection) {
+        guard audiobookSelection != selection else { return }
+        audiobookSelection = selection
+        if content != .all { updateBrowseSelection() }
     }
 
     var filteredPlaylists: [UserPlaylist] {
@@ -320,7 +303,7 @@ final class LibraryStore: ObservableObject {
                 }.value
             }
             let bookmark = try destination.bookmarkData(
-                options: [],
+                options: .minimalBookmark,
                 includingResourceValuesForKeys: nil,
                 relativeTo: nil
             )
@@ -348,68 +331,47 @@ final class LibraryStore: ObservableObject {
         guard !didBootstrap else { return }
         didBootstrap = true
         defer { isBootstrapping = false }
-        ensureSharedMusicFolder()
-
-        // Publish the persisted display snapshot first. This is the quickest
-        // cache path and avoids showing the empty-library indexing state while
-        // SQLite and artwork blobs are being reconciled in the background.
-        let cachedTracks = await Task.detached(priority: .utility) {
-          Self.loadDisplaySnapshot()
-        }.value
-        if !cachedTracks.isEmpty {
-            tracks = cachedTracks
-                .map(rebaseTrackIntoSelectedMusicFolder)
-                .map(applyMetadataOverride)
-            let currentTracks = tracks
-            knownModificationDates = await Task.detached(priority: .utility) {
-                Self.modificationDates(for: currentTracks)
-            }.value
-            scanStatus = "Cached library ready — \(tracks.count) tracks"
-
-            Task { [weak self] in
-                guard let self else { return }
-                let stored = await self.database.loadAll(includeArtwork: false).filter { track in
-                    guard let url = track.fileURL else { return true }
-                    return !self.ignoredLocalPaths.contains(Self.normalizedPathForInventory(url))
-                }
-                guard !stored.isEmpty else { return }
-                let rebasedStored = stored.map(self.rebaseTrackIntoSelectedMusicFolder)
-                self.reconcilePersistedIndex(rebasedStored, preservingArtworkFrom: cachedTracks)
-                self.knownModificationDates = await Task.detached(priority: .utility) {
-                    Self.modificationDates(for: rebasedStored)
-                }.value
-                let hydrated = await self.database.loadAll(includeArtwork: true)
-                self.mergeCachedArtwork(from: hydrated)
-                self.persistDisplaySnapshot()
-            }
-            scheduleArtworkRecoveryIfNeeded()
-            scheduleLyricsCompanionScanIfNeeded()
-            return
+        // Keychain access can be unavailable before the first unlock after a
+        // reboot. Retry the existing bookmark as the app becomes active; this
+        // restores access without scanning or replacing the cached catalog.
+        restorePersistentMusicFolderAccess()
+        if usesPersistentMusicFolder {
+            sharedFolderIsReady = persistentMusicFolderIsConnected
+        } else {
+            ensureSharedMusicFolder()
         }
 
-        // If the display snapshot is absent, use the lightweight database
-        // index before falling back to a real Documents scan.
+        let startupGeneration = libraryMutationGeneration
+        let cachedTracks = await Task.detached(priority: .utility) {
+            Self.loadDisplaySnapshot()
+        }.value
+        guard startupGeneration == libraryMutationGeneration, !isScanning else { return }
+        if !cachedTracks.isEmpty {
+            tracks = rebaseCachedTracks(cachedTracks).map(applyMetadataOverride)
+            scanStatus = "Cached library ready — \(tracks.count) tracks"
+        }
+
         let stored = await database.loadAll(includeArtwork: false).filter { track in
             guard let url = track.fileURL else { return true }
             return !ignoredLocalPaths.contains(Self.normalizedPathForInventory(url))
         }
+        guard startupGeneration == libraryMutationGeneration, !isScanning else { return }
         if !stored.isEmpty {
-            tracks = stored.map(rebaseTrackIntoSelectedMusicFolder).map(applyMetadataOverride)
-            persistDisplaySnapshot()
-            knownModificationDates = await Task.detached(priority: .utility) {
-                Self.modificationDates(for: stored)
-            }.value
-            scanStatus = "Cached library ready — \(tracks.count) tracks"
-            scheduleArtworkRecoveryIfNeeded()
-            scheduleLyricsCompanionScanIfNeeded()
-            return
+            let rebasedStored = rebaseCachedTracks(stored)
+            reconcilePersistedIndex(rebasedStored, preservingArtworkFrom: cachedTracks)
+        } else if cachedTracks.isEmpty {
+            scanStatus = "Scan your music folder to build the library"
         }
 
-        // There is no persisted library to trust on first launch, so the
-        // initial scan is still required to discover transferred files.
-        await scanDocuments(forceMetadataRefresh: false)
-        tracks = Self.demoTracks
-        scanStatus = "Shared folder ready — no transferred music found"
+        if !stored.isEmpty {
+            Task { [weak self] in
+                guard let self else { return }
+                let hydrated = await self.database.loadAll(includeArtwork: true)
+                guard startupGeneration == self.libraryMutationGeneration, !self.isScanning else { return }
+                self.mergeCachedArtwork(from: hydrated)
+                self.persistDisplaySnapshot()
+            }
+        }
     }
 
     private func reconcilePersistedIndex(
@@ -428,6 +390,21 @@ final class LibraryStore: ObservableObject {
         scanStatus = "Cached library ready — \(tracks.count) tracks"
     }
 
+    private func rebaseCachedTracks(_ source: [Track]) -> [Track] {
+        let rebased = source.map(rebaseTrackIntoSelectedMusicFolder)
+        let changedCount = zip(source, rebased).reduce(into: 0) { count, pair in
+            if pair.0.fileURL != pair.1.fileURL { count += 1 }
+        }
+        ResonanceDiagnostics.shared.recordDeferred(
+            "library.cached.fileprovider.rebase",
+            details: [
+                "changedCount": String(changedCount),
+                "trackCount": String(source.count)
+            ]
+        )
+        return rebased
+    }
+
     /// The display snapshot and SQLite index can outlive a change from the
     /// app-managed music folder to a user-selected Files folder. Rebase old
     /// managed-folder URLs before they enter the playback queue, otherwise
@@ -442,12 +419,21 @@ final class LibraryStore: ObservableObject {
         let path = fileURL.standardizedFileURL.path
         let rootPath = legacyRoot.path
         let prefix = rootPath.hasSuffix("/") ? rootPath : rootPath + "/"
-        guard path.hasPrefix(prefix) else { return track }
+        if path.hasPrefix(prefix) {
+            let relativePath = String(path.dropFirst(prefix.count))
+            guard !relativePath.isEmpty else { return track }
+            var rebased = track
+            rebased.fileURL = sharedMusicFolderURL.appendingPathComponent(relativePath)
+            return rebased
+        }
 
-        let relativePath = String(path.dropFirst(prefix.count))
-        guard !relativePath.isEmpty else { return track }
+        guard let persistentMusicFolderURL,
+              let rebasedURL = PersistentMusicFolderBookmarkStore.rebasedCachedTrackURL(
+                fileURL,
+                selectedFolder: persistentMusicFolderURL
+              ) else { return track }
         var rebased = track
-        rebased.fileURL = sharedMusicFolderURL.appendingPathComponent(relativePath)
+        rebased.fileURL = rebasedURL
         return rebased
     }
 
@@ -473,41 +459,54 @@ final class LibraryStore: ObservableObject {
         }
     }
 
-    private func scheduleArtworkRecoveryIfNeeded() {
-        guard !UserDefaults.standard.bool(forKey: Self.artworkRecoveryCompletedKey) else { return }
-        guard tracks.contains(where: { $0.artworkIsEmbedded && $0.artworkData == nil }) else {
-            UserDefaults.standard.set(true, forKey: Self.artworkRecoveryCompletedKey)
-            return
-        }
-
-        scanStatus = "Recovering embedded artwork…"
-        ResonanceDiagnostics.shared.recordDeferred("library.artworkRecovery.begin")
-        Task { [weak self] in
-            guard let self else { return }
-            await self.scanDocuments(forceMetadataRefresh: true)
-            UserDefaults.standard.set(true, forKey: Self.artworkRecoveryCompletedKey)
-            ResonanceDiagnostics.shared.recordDeferred("library.artworkRecovery.complete")
-        }
-    }
-
-    private func scheduleLyricsCompanionScanIfNeeded() {
-        guard usesPersistentMusicFolder,
-              !UserDefaults.standard.bool(forKey: Self.lyricsCompanionCacheCompletedKey)
-        else { return }
-        Task { [weak self] in
-            guard let self else { return }
-            await self.scanDocuments(forceMetadataRefresh: false)
-            UserDefaults.standard.set(true, forKey: Self.lyricsCompanionCacheCompletedKey)
-        }
-    }
-
     func refreshForActiveState() async {
-        if didBootstrap {
-            // Startup and foreground transitions use the cached database.
-            // Explicit Library/Settings scan controls handle rare file changes.
+        restorePersistentMusicFolderAccess()
+        await bootstrap()
+    }
+
+    private func restorePersistentMusicFolderAccess() {
+        guard !persistentMusicFolderAccessIsActive else { return }
+        guard let bookmark = PersistentMusicFolderBookmarkStore.load() else {
+            persistentMusicFolderIsConnected = false
+            ResonanceDiagnostics.shared.recordDeferredAlways(
+                "library.folder_bookmark.restore",
+                details: ["result": "missing"]
+            )
             return
-        } else {
-            await bootstrap()
+        }
+
+        var isStale = false
+        do {
+            let url = try URL(
+                resolvingBookmarkData: bookmark,
+                options: [],
+                relativeTo: nil,
+                bookmarkDataIsStale: &isStale
+            )
+            // Use the bookmark's URL directly; normalizing it first can strip
+            // the security-scoped capability returned by Files.
+            let accessStarted = url.startAccessingSecurityScopedResource()
+            persistentMusicFolderURL = url
+            persistentMusicFolderName = url.lastPathComponent
+            persistentMusicFolderAccessIsActive = accessStarted
+            persistentMusicFolderIsConnected = accessStarted
+            ResonanceDiagnostics.shared.recordDeferredAlways(
+                "library.folder_bookmark.restore",
+                details: ["result": accessStarted ? "access-started" : "access-denied", "stale": String(isStale)]
+            )
+            if isStale, let refreshed = try? url.bookmarkData(
+                options: .minimalBookmark,
+                includingResourceValuesForKeys: nil,
+                relativeTo: nil
+            ) {
+                PersistentMusicFolderBookmarkStore.save(refreshed)
+            }
+        } catch {
+            persistentMusicFolderIsConnected = false
+            ResonanceDiagnostics.shared.recordDeferredAlways(
+                "library.folder_bookmark.restore",
+                details: ["result": "resolution-failed"]
+            )
         }
     }
 
@@ -593,21 +592,37 @@ final class LibraryStore: ObservableObject {
         scanStatus = "Reading selected music…"
         defer { isScanning = false }
         var importedURLs: [URL] = []
+        var selectedLibraryFolder = false
 
         for selectedURL in urls {
+            let selectedURLAccess = selectedURL.startAccessingSecurityScopedResource()
+            var retainSelectedURLAccess = false
+            defer {
+                if selectedURLAccess && !retainSelectedURLAccess {
+                    selectedURL.stopAccessingSecurityScopedResource()
+                }
+            }
             var isDirectory: ObjCBool = false
             FileManager.default.fileExists(atPath: selectedURL.path, isDirectory: &isDirectory)
+            ResonanceDiagnostics.shared.recordDeferredAlways(
+                "library.folder_bookmark.selection_access",
+                details: [
+                    "scopeStarted": String(selectedURLAccess),
+                    "isDirectory": String(isDirectory.boolValue)
+                ]
+            )
 
             // A selected folder is the user's library, not an import source.
             // Keep its security-scoped bookmark and scan it in place so files
             // beside the audio—especially audiobook LRC companions—remain
             // discoverable at their original URLs.
             if isDirectory.boolValue {
-                guard let bookmark = try? selectedURL.bookmarkData(
-                    options: [],
+                guard selectedURLAccess,
+                      let bookmark = try? selectedURL.bookmarkData(
+                    options: .minimalBookmark,
                     includingResourceValuesForKeys: nil,
                     relativeTo: nil
-                ), selectedURL.startAccessingSecurityScopedResource() else {
+                ) else {
                     continue
                 }
                 if persistentMusicFolderAccessIsActive,
@@ -618,14 +633,17 @@ final class LibraryStore: ObservableObject {
                 persistentMusicFolderName = selectedURL.lastPathComponent
                 persistentMusicFolderAccessIsActive = true
                 persistentMusicFolderIsConnected = true
+                retainSelectedURLAccess = true
                 PersistentMusicFolderBookmarkStore.save(bookmark)
-                await scanDocuments(forceMetadataRefresh: true)
+                ResonanceDiagnostics.shared.recordDeferredAlways(
+                    "library.folder_bookmark.selection_saved",
+                    details: ["bookmarkBytes": String(bookmark.count)]
+                )
+                selectedLibraryFolder = true
                 continue
             }
 
             ensureSharedMusicFolder()
-            let accessed = selectedURL.startAccessingSecurityScopedResource()
-            defer { if accessed { selectedURL.stopAccessingSecurityScopedResource() } }
 
             let sources = isDirectory.boolValue ? expandDirectory(selectedURL) : [selectedURL]
             let destinationRoot = isDirectory.boolValue
@@ -662,6 +680,9 @@ final class LibraryStore: ObservableObject {
 
         isScanning = false
         persistIgnoredLocalPaths()
+        if selectedLibraryFolder {
+            await scanSharedMusicFolder(forceMetadataRefresh: true)
+        }
         for url in importedURLs {
             await refreshDownloadedTrack(at: url)
         }
@@ -979,17 +1000,19 @@ final class LibraryStore: ObservableObject {
     }
 
     func refreshedArtist(_ artist: Artist) -> Artist {
-        let currentTracks = tracks.filter { track in
+        let variousKeys = Self.mixedArtistAlbumKeys(in: tracks)
+        let source = albumTracks(variousKeys: variousKeys)
+        let currentTracks = source.filter { track in
+            let trackIsVarious = variousKeys.contains(LibraryBrowseGrouping.mixedArtistAlbumIdentity(for: track))
+            if trackIsVarious { return artist.name == "Various Artists" }
             let currentName = artist.usesAlbumArtist ? track.albumArtist : track.artist
             return currentName.localizedCaseInsensitiveCompare(artist.name) == .orderedSame
         }
-        guard let first = currentTracks.first else { return artist }
-        let currentName = artist.usesAlbumArtist ? first.albumArtist : first.artist
         return makeArtist(
-            name: currentName,
+            name: artist.name,
             tracks: currentTracks,
             useAlbumArtist: artist.usesAlbumArtist,
-            variousAlbumKeys: Self.mixedArtistAlbumKeys(in: tracks)
+            variousAlbumKeys: variousKeys
         )
     }
 
@@ -1237,12 +1260,19 @@ final class LibraryStore: ObservableObject {
                 "successfulCount": String(result.successfulIDs.count)
             ]
         )
-        for request in requests where result.successfulIDs.contains(request.id) {
+        let successfulRequests = requests.filter { result.successfulIDs.contains($0.id) }
+        for request in successfulRequests {
             ResonanceDiagnostics.shared.recordDeferredAlways(
                 "library.metadata.reread.request",
                 details: ["track": String(request.id.uuidString.prefix(8))]
             )
-            await refreshDownloadedTrack(at: request.url)
+        }
+        // Re-read the whole album as one library mutation. Calling the single
+        // track helper repeatedly rewrites the database/display snapshot and
+        // republishes the entire library for every track; a large album save
+        // can otherwise make the player feel stalled while it catches up.
+        await refreshDownloadedTracks(successfulRequests.map { (url: $0.url, parsedTrack: nil) })
+        for request in successfulRequests {
             ResonanceDiagnostics.shared.recordDeferredAlways(
                 "library.metadata.reread.completed",
                 details: ["track": String(request.id.uuidString.prefix(8))]
@@ -1458,6 +1488,7 @@ final class LibraryStore: ObservableObject {
 
     private func scanDocuments(forceMetadataRefresh: Bool) async {
         guard !isScanning else { return }
+        libraryMutationGeneration &+= 1
         let scanGeneration = libraryMutationGeneration
         let hadExistingContent = !tracks.isEmpty
         // Keep the scan gate active even when cached content is already
@@ -1482,15 +1513,13 @@ final class LibraryStore: ObservableObject {
         let inventory: LibraryDocumentInventory
         do {
             inventory = try await Task.detached(priority: .utility) {
-                let collected = try ExternalFileCoordinator.read(at: scanRootURL) { coordinatedRoot in
-                    Self.collectDocumentInventory(
+                try ExternalFileCoordinator.read(at: scanRootURL) { coordinatedRoot in
+                    try Self.collectDocumentInventory(
                         scanRootURL: coordinatedRoot,
                         sharedFolderPath: sharedRootPath,
                         ignoredPaths: ignoredPaths
                     )
                 }
-                PersistentLyricsCompanionDataStore.save(collected.companionData)
-                return collected
             }.value
         } catch {
             scanStatus = "Could not read the selected music folder"
@@ -1528,6 +1557,20 @@ final class LibraryStore: ObservableObject {
                 "durationMs": String(format: "%.1f", Date().timeIntervalSince(scanStarted) * 1000)
             ]
         )
+
+        guard !currentPaths.isEmpty || knownPaths.isEmpty else {
+            scanStatus = "No files returned — kept the cached library"
+            ResonanceDiagnostics.shared.recordDeferredAlways(
+                "library.scan.keptCache",
+                details: ["reason": "empty-inventory", "cachedTrackCount": String(tracks.count)]
+            )
+            return
+        }
+        guard scanGeneration == libraryMutationGeneration else { return }
+        await Task.detached(priority: .utility) {
+            PersistentLyricsCompanionDataStore.save(inventory.companionData)
+        }.value
+        guard scanGeneration == libraryMutationGeneration else { return }
 
         guard needsRefresh else {
             sharedFolderTrackCount = inventory.sharedFolderTrackCount
@@ -1611,33 +1654,29 @@ final class LibraryStore: ObservableObject {
         )
     }
 
-    private nonisolated static func modificationDates(for tracks: [Track]) -> [String: Date] {
-        var result: [String: Date] = [:]
-        result.reserveCapacity(tracks.count)
-        for track in tracks {
-            guard let url = track.fileURL, !track.isRemote else { continue }
-            let path = normalizedPathForInventory(url)
-            result[path] = (try? url.resourceValues(forKeys: [.contentModificationDateKey]).contentModificationDate)
-                ?? .distantPast
-        }
-        return result
-    }
-
     private nonisolated static func collectDocumentInventory(
         scanRootURL: URL,
         sharedFolderPath: String,
         ignoredPaths: Set<String>
-    ) -> LibraryDocumentInventory {
+    ) throws -> LibraryDocumentInventory {
         let keys: [URLResourceKey] = [.isRegularFileKey, .contentModificationDateKey]
-        let enumerator = FileManager.default.enumerator(
+        var enumerationError: Error?
+        guard let enumerator = FileManager.default.enumerator(
             at: scanRootURL,
             includingPropertiesForKeys: keys,
-            options: [.skipsHiddenFiles, .skipsPackageDescendants]
-        )
-        let allFiles = (enumerator?.allObjects as? [URL] ?? [])
-            .filter { url in
-                (try? url.resourceValues(forKeys: [.isRegularFileKey]).isRegularFile) ?? false
+            options: [.skipsHiddenFiles, .skipsPackageDescendants],
+            errorHandler: { _, error in
+                enumerationError = error
+                return false
             }
+        ) else {
+            throw CocoaError(.fileReadUnknown)
+        }
+        let entries = enumerator.allObjects.compactMap { $0 as? URL }
+        if let enumerationError { throw enumerationError }
+        let allFiles = try entries.filter { url in
+            try url.resourceValues(forKeys: [.isRegularFileKey]).isRegularFile == true
+        }
         let lrcURLs = allFiles.filter { $0.pathExtension.caseInsensitiveCompare("lrc") == .orderedSame }
         let lrcByMatchKey = Dictionary(grouping: lrcURLs) { lrcURL in
             LyricsCompanionMatcher.matchKey(
@@ -1767,6 +1806,7 @@ final class LibraryStore: ObservableObject {
             trackNumber: parsed.trackNumber,
             discNumber: parsed.discNumber,
             releaseYear: parsed.releaseYear,
+            genre: parsed.genre,
             duration: parsed.duration,
             fileURL: parsed.fileURL,
             artworkData: artworkData,
@@ -1808,6 +1848,60 @@ final class LibraryStore: ObservableObject {
         "\(surface)|\(sortDirection.rawValue)|\(searchText)"
     }
 
+    private func updateBrowseSelection() {
+        invalidateBrowseCaches()
+        browseRevision &+= 1
+    }
+
+    private func updateGenreIndex() {
+        var genresByID: [String: LibraryGenre] = [:]
+        var taggedAlbums: Set<String> = []
+        for track in tracks {
+            if let genre = LibraryGenre(track.genre) {
+                if genresByID[genre.id].map({ genre.name < $0.name }) ?? true {
+                    genresByID[genre.id] = genre
+                }
+                if genre.isAudiobook { taggedAlbums.insert(AudiobookAlbumSelection.key(for: track)) }
+            }
+            if track.fileURL?.pathExtension.caseInsensitiveCompare("m4b") == .orderedSame {
+                taggedAlbums.insert(AudiobookAlbumSelection.key(for: track))
+            }
+        }
+        let sortedGenres = genresByID.values.sorted {
+            $0.name.localizedStandardCompare($1.name) == .orderedAscending
+        }
+        if genres != sortedGenres { genres = sortedGenres }
+        if taggedAudiobookAlbumKeys != taggedAlbums { taggedAudiobookAlbumKeys = taggedAlbums }
+    }
+
+    private func matchesGenre(_ track: Track) -> Bool {
+        guard let genreID else { return true }
+        return (LibraryGenre(track.genre)?.id ?? "") == genreID
+    }
+
+    private func matchesContent(_ track: Track) -> Bool {
+        guard content != .all else { return true }
+        let isAudiobook = audiobookSelection.contains(AudiobookAlbumSelection.key(for: track), local: true)
+        return content.includes(isAudiobook: isAudiobook)
+    }
+
+    private func matchesSearch(_ track: Track) -> Bool {
+        searchText.isEmpty || [track.title, track.artist, track.albumArtist, track.album, track.genre ?? ""]
+            .contains { $0.localizedCaseInsensitiveContains(searchText) }
+    }
+
+    private func albumTracks(variousKeys: Set<String>) -> [Track] {
+        guard content != .all || genreID != nil else { return tracks }
+        let grouped = Dictionary(grouping: tracks) { albumIdentity(for: $0, variousKeys: variousKeys) }
+        return grouped.values.flatMap { album -> [Track] in
+            let isAudiobook = content != .all && album.contains { track in
+                audiobookSelection.contains(AudiobookAlbumSelection.key(for: track), local: true)
+            }
+            guard content.includes(isAudiobook: isAudiobook), album.contains(where: matchesGenre) else { return [] }
+            return album
+        }
+    }
+
     private func invalidateBrowseCaches() {
         cachedFilteredTracks.removeAll(keepingCapacity: true)
         cachedArtists.removeAll(keepingCapacity: true)
@@ -1823,18 +1917,24 @@ final class LibraryStore: ObservableObject {
         )
     }
 
-    private func cachedArtistsResult(useAlbumArtist: Bool) -> [Artist] {
-        let key = browseCacheKey(useAlbumArtist ? "album-artists" : "artists")
+    func catalogArtists() -> [Artist] {
+        cachedArtistsResult(useAlbumArtist: false, applyBrowseFilters: false)
+    }
+
+    private func cachedArtistsResult(useAlbumArtist: Bool, applyBrowseFilters: Bool = true) -> [Artist] {
+        let surface = useAlbumArtist ? "album-artists" : "artists"
+        let key = browseCacheKey(applyBrowseFilters ? surface : "full-catalog-\(surface)")
         if let cached = cachedArtists[key] { return cached }
-        let result = makeArtists(useAlbumArtist: useAlbumArtist)
+        let result = makeArtists(useAlbumArtist: useAlbumArtist, applyBrowseFilters: applyBrowseFilters)
         cachedArtists[key] = result
         return result
     }
 
-    private func makeArtists(useAlbumArtist: Bool) -> [Artist] {
+    private func makeArtists(useAlbumArtist: Bool, applyBrowseFilters: Bool) -> [Artist] {
         let variousAlbumKeys = Self.mixedArtistAlbumKeys(in: tracks)
         var groups: [String: (name: String, tracks: [Track])] = [:]
-        for track in tracks {
+        let source = applyBrowseFilters ? albumTracks(variousKeys: variousAlbumKeys) : tracks
+        for track in source {
             let isVarious = variousAlbumKeys.contains(LibraryBrowseGrouping.mixedArtistAlbumIdentity(for: track))
             let name = isVarious ? "Various Artists" : (useAlbumArtist ? track.albumArtist : track.artist)
             let key = isVarious ? "various-artists" : "artist|\(name)"
@@ -1848,13 +1948,10 @@ final class LibraryStore: ObservableObject {
                 variousAlbumKeys: variousAlbumKeys
             )
         }
-        if !searchText.isEmpty {
+        if applyBrowseFilters, !searchText.isEmpty {
             mapped = mapped.filter { artist in
                 artist.name.localizedCaseInsensitiveContains(searchText) ||
-                artist.albums.flatMap(\.tracks).contains { track in
-                    [track.title, track.artist, track.albumArtist, track.album]
-                        .contains { $0.localizedCaseInsensitiveContains(searchText) }
-                }
+                artist.albums.contains { $0.tracks.contains(where: matchesSearch) }
             }
         }
         return mapped.sorted {
@@ -1883,7 +1980,8 @@ final class LibraryStore: ObservableObject {
             usesAlbumArtist: useAlbumArtist,
             customArtworkData: artworkOverride?.artworkData,
             hasArtworkOverride: artworkOverride?.hasArtworkOverride ?? false,
-            hasMetadataOverride: hasTrackOverride || artworkOverride != nil
+            hasMetadataOverride: hasTrackOverride || artworkOverride != nil,
+            genreSummary: LibraryGenre.summary(tracks.lazy.compactMap(\.browseGenre))
         )
     }
 
@@ -1892,13 +1990,14 @@ final class LibraryStore: ObservableObject {
         return "\(useAlbumArtist ? "albumArtist" : "artist")|\(normalizedName)"
     }
 
+    private func albumIdentity(for track: Track, variousKeys: Set<String>) -> String {
+        let mixedKey = LibraryBrowseGrouping.mixedArtistAlbumIdentity(for: track)
+        if variousKeys.contains(mixedKey) { return "various|\(mixedKey)" }
+        return "\(track.albumArtist)|\(track.album)"
+    }
+
     private func makeAlbums(from tracks: [Track], variousAlbumKeys: Set<String> = []) -> [Album] {
-        Dictionary(grouping: tracks) { track in
-            if variousAlbumKeys.contains(LibraryBrowseGrouping.mixedArtistAlbumIdentity(for: track)) {
-                return "various|\(LibraryBrowseGrouping.mixedArtistAlbumIdentity(for: track))"
-            }
-            return "\(track.albumArtist)|\(track.album)"
-        }.map { key, values in
+        Dictionary(grouping: tracks) { albumIdentity(for: $0, variousKeys: variousAlbumKeys) }.map { key, values in
             let sorted = values.sorted { ($0.discNumber, $0.trackNumber, $0.title) < ($1.discNumber, $1.trackNumber, $1.title) }
             let isVarious = key.hasPrefix("various|")
             return Album(

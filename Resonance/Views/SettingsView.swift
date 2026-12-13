@@ -8,6 +8,7 @@ struct SettingsView: View {
     @Environment(\.horizontalSizeClass) private var horizontalSizeClass
     @EnvironmentObject private var library: LibraryStore
     @EnvironmentObject private var player: PlayerController
+    @EnvironmentObject private var equalizer: PlaybackEqualizer
     @EnvironmentObject private var remote: RemoteLibraryStore
     @EnvironmentObject private var errorLog: AppErrorLog
     @EnvironmentObject private var gestureCoordinator: ResonanceGestureCoordinator
@@ -174,6 +175,8 @@ struct SettingsView: View {
                 key: "playback",
                 isExpanded: $settings.settingsPlaybackExpanded
             ) {
+                EqualizerSettingsSection(equalizer: equalizer, accentColor: settings.accentColor)
+
                 Text("Library")
                     .font(.subheadline.weight(.semibold))
                     .foregroundStyle(settings.accentColor)
@@ -826,7 +829,7 @@ struct SettingsView: View {
         }
         .onChange(of: accentHexDraft) { _, value in
             guard value.count == 6 else { return }
-            accentHexCommitter.schedule(value) { [weak settings] value in
+            accentHexCommitter.schedule(value) { [weak settings = settings] value in
                 guard let settings else { return }
                 guard settings.accentHex != value else { return }
                 settings.accentHex = value
@@ -2192,5 +2195,106 @@ private struct StatusRow: View {
             }
             Spacer()
         }
+    }
+}
+
+private struct EqualizerSettingsSection: View {
+    @ObservedObject var equalizer: PlaybackEqualizer
+    let accentColor: Color
+    @State private var userBandsExpanded = false
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            Text("Equalizer").font(.subheadline.weight(.semibold)).foregroundStyle(accentColor)
+            Toggle("Enable system equalizer", isOn: $equalizer.isEnabled)
+            EqualizerGraph(gains: equalizer.activeGainsDecibels, accentColor: accentColor)
+                .frame(height: 178)
+                .animation(.easeInOut(duration: 0.36), value: equalizer.activeGainsDecibels)
+            HStack(spacing: 5) {
+                ForEach(PlaybackEqualizerPreset.allCases) { preset in
+                    Button {
+                        if preset == .user {
+                            if equalizer.preset == .user {
+                                userBandsExpanded.toggle()
+                            } else {
+                                equalizer.select(.user)
+                                userBandsExpanded = true
+                            }
+                        } else {
+                            equalizer.select(preset)
+                            userBandsExpanded = false
+                        }
+                    } label: {
+                        Text(preset.rawValue)
+                            .font(.caption.weight(.semibold))
+                            .frame(maxWidth: .infinity, minHeight: 34)
+                            .background(equalizer.preset == preset ? accentColor.opacity(0.2) : Color.secondary.opacity(0.1))
+                            .clipShape(RoundedRectangle(cornerRadius: 7))
+                    }
+                    .buttonStyle(.plain)
+                    .foregroundStyle(equalizer.preset == preset ? accentColor : .primary)
+                }
+            }
+
+            if equalizer.preset == .user && userBandsExpanded {
+                ForEach(PlaybackEqualizer.frequencies.indices, id: \.self) { index in
+                    let frequency = PlaybackEqualizer.frequencies[index]
+                    let gain = Double(equalizer.userGainsMilliBel[index])
+                    VStack(alignment: .leading, spacing: 2) {
+                        HStack {
+                            Text(frequency >= 1_000 ? "\(frequency / 1_000) kHz" : "\(frequency) Hz")
+                            Spacer()
+                            Text("\(equalizer.userGainsMilliBel[index]) mB")
+                                .monospacedDigit().foregroundStyle(.secondary)
+                        }
+                        Slider(value: Binding(
+                            get: { gain },
+                            set: { equalizer.setUserGain(Int($0.rounded()), at: index) }
+                        ), in: Double(PlaybackEqualizer.minimumGainMilliBel)...Double(PlaybackEqualizer.maximumGainMilliBel), step: 10)
+                        .tint(accentColor)
+                    }
+                }
+            }
+            Text("Applies to phone and wired or Bluetooth output. Cast receivers use their own audio processing.")
+                .font(.caption).foregroundStyle(.secondary)
+        }
+    }
+}
+
+private struct EqualizerGraph: View {
+    let gains: [Double]
+    let accentColor: Color
+    private let labels = ["31", "62", "125", "250", "500", "1k", "2k", "4k", "8k", "16k"]
+
+    var body: some View {
+        GeometryReader { proxy in
+            let graphHeight = proxy.size.height - 22
+            ZStack(alignment: .topLeading) {
+                ForEach(0..<5, id: \.self) { row in
+                    let y = graphHeight * CGFloat(row) / 4
+                    Path { path in path.move(to: CGPoint(x: 0, y: y)); path.addLine(to: CGPoint(x: proxy.size.width, y: y)) }
+                        .stroke(row == 2 ? Color.secondary.opacity(0.65) : Color.secondary.opacity(0.2), lineWidth: row == 2 ? 1 : 0.5)
+                }
+                HStack(alignment: .top, spacing: 3) {
+                    ForEach(labels.indices, id: \.self) { index in
+                        let db: Double = gains.indices.contains(index) ? gains[index] : 0.0
+                        let normalizedGain: Double = min(1.0, max(0.0, (db + 15.0) / 30.0))
+                        let x: CGFloat = graphHeight * CGFloat(1.0 - normalizedGain)
+                        ZStack(alignment: .top) {
+                            UnevenRoundedRectangle(topLeadingRadius: 3, topTrailingRadius: 3)
+                                .fill(accentColor)
+                                .frame(height: max(2, graphHeight - x))
+                                .offset(y: x)
+                            Rectangle().fill(Color.clear).frame(height: graphHeight)
+                        }
+                        .frame(maxWidth: .infinity)
+                        .clipped()
+                        Text(labels[index]).font(.system(size: 9, weight: .regular, design: .rounded)).foregroundStyle(.secondary)
+                    }
+                }
+                .frame(height: proxy.size.height)
+            }
+        }
+        .accessibilityLabel("10 band equalizer graph")
     }
 }

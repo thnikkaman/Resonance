@@ -128,6 +128,9 @@ def read_metadata(path: Path, root: Path) -> dict[str, Any]:
         record["trackNumber"] = integer_prefix(first(tags, "tracknumber"))
         record["discNumber"] = max(1, integer_prefix(first(tags, "discnumber"), 1))
         record["releaseYear"] = integer_prefix(first(tags, "date", "year"))
+        genre = first(tags, "genre")
+        if genre:
+            record["genre"] = genre
         info = getattr(raw, "info", None)
         if info is not None:
             record["duration"] = round(float(getattr(info, "length", 0) or 0), 3)

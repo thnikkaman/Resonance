@@ -1,5 +1,43 @@
 # Resonance work queue
 
+## R-MEIKYO-1.2.0 — Continue the live-build feature port
+
+- Source baseline: GitHub `main` at `9f3f9a1`, MeiKyo 1.1.1 build 354 (`com.briangarcia.meikyo`).
+- Test build: 1.2.0/build 368, signed Debug build installed on the user's iPhone 17 Pro. The user confirmed the JBL Live 770NC battery percentage is visible. Keep existing app data during installation.
+- Completed scope: audiobook support; genre metadata, Album Artist grouping, filters and sorting in both local and streaming libraries; library options; Android-matching player control rows and MilkDrop asset; Project Watch/JLab earbud battery UI; JBL Live 770NC battery via its Excelpoint BLE service; headset route recovery; and the 10-band equalizer. The user confirms these functions work, including audible EQ and the JBL battery meter. Do not relist them as missing.
+- Remaining acceptance: Google Cast device validation and CarPlay entitlement/provisioning plus supported-host validation. Wear OS remains deferred until the user has an Apple Watch to test with.
+- Preserve the live Lyrics module and artwork lyrics flow. Do not rework lyrics. Preserve existing gapless scheduling and use the existing cached music library on launch; do not add a startup scan.
+- Test diagnostics are compiled on for Debug using `RESONANCE_TEST_BUILD`. Release/App Store builds omit that condition; when the tested issues are resolved, disable verbose debugging before submission.
+- Build 356 restores the bottom mini-player position by translating the 58-point bar upward 29 points; its dimensions and layout reservation are unchanged.
+- Build 357 matches Android's 10-band equalizer presentation, preset profiles, ±1500 mB user range, and 150 ms apply debounce. Millibels convert to decibels at 100 mB per dB.
+- Build 358 adds a ten-band processing tap to AVPlayer stream playback and lets the User preset button toggle its sliders open or closed. EQ remains excluded from Cast, where receiver processing applies.
+- Build 359 attempted to bind the stream processing tap to the loaded audio track; the device uses iOS 27, where Apple specifies a mix-wide tap for streaming output.
+- Build 360 uses Apple's iOS 27 preferred-format processing tap on the mix-wide stream output and logs tap preparation and its first audio buffer to the Debug diagnostics file for device verification.
+- Build 361 corrects the gain conversion to 100 mB = 1 dB (so Android's ±1500 mB slider is ±15 dB) and scales the graph to that range. It also moves underlying navigation pages off-screen while Settings is open and guards the return layer against re-entering Settings.
+- Build 367 added bounded CoreBluetooth connection retries, strong retention of pending peripherals, and JBL GATT diagnostics. Device traces showed `0x06` was rejected; build 368 sends the JBL Excelpoint battery request `0x25`, and the user confirmed the Live 770NC meter now displays battery level. Build 367 route logs also verified automatic audio-engine recovery after headset reconnect.
+- Next acceptance: complete Google Cast discovery, local/remote playback, receiver controls, disconnect restoration, and confirm AirPlay still works. Preserve existing gapless playback and lyric behavior. Keep test diagnostics enabled during feature testing; disable temporary debug instrumentation for App Store builds once issues are resolved.
+
+## R-NOW-PLAYING-VERTICAL-RHYTHM
+
+- Status: implemented and visually accepted by the user.
+
+- Goal: use the visible gap above the seek bar to bring it closer to the metadata and distribute vertical space more evenly across transport, secondary controls, volume, and lower action rows.
+- Owner: `PlayerViews.swift` owns the Now Playing VStack and `TrackScrubber` geometry.
+- Invariants: preserve artwork size, button order, button dimensions, control actions, seek accuracy, gestures, and playback behavior. Do not change playback services.
+- Behavior oracle: compare the iPhone 17 Pro screenshot at the same artwork focus setting; seek line should sit higher, while the four control rows have more even vertical gaps and remain visible above the bottom safe area.
+- Rollback: revert only the conditional Now Playing stack spacing and scrubber geometry adjustments.
+
+## R-CARPLAY-AUDIO-PORT — Add native CarPlay browsing over MeiKyo playback
+
+- Goal: follow `IOS_CARPLAY_PORTING.md` to add Local Library and Streaming Library CarPlay surfaces backed by the existing stores and one existing `PlayerController`.
+- Owners: a CarPlay scene delegate/coordinator owns template lifecycle and projection; `LibraryStore` and `RemoteLibraryStore` remain catalog authorities; `PlayerController` remains playback/queue/Now Playing authority; `AppSettings` supplies active sort/filter/group/theme choices.
+- Invariants: no duplicate player/session, no full-library scan on connection or per screen, preserve phone queue and CarPlay/phone state sync, preserve existing audio session and gapless behavior, never expose credentials or full URLs, cap template lists, and do not change playback code solely for CarPlay.
+- Smallest causal path: register a CarPlay template scene; introduce one coordinator that projects cached artists/albums/tracks and delegates selections/search to existing services; observe lifecycle and current player state without creating a second playback graph.
+- Acceptance: launchable app with the required CarPlay audio entitlement; exactly two root choices; local and remote artist→album→track browse using active sort/filter; complete-album queue replacement starting at the selected track; native Now Playing and synchronized controls; search, artwork loading, reconnect/disconnect, and theme changes on a supported host.
+- App Store distribution is not required for development testing, but Apple requires an approved `com.apple.developer.carplay-audio` entitlement in both the App ID and development provisioning profile. Signature inspection confirmed the installed build 368 lacks this entitlement, so the CarPlay surface is not yet available on the car.
+- Rollback: remove the CarPlay scene registration, scene/coordinator code, and `CarPlay` framework references; leave existing phone catalog and playback paths untouched.
+
+
 ## R-SIMULATOR-LAUNCH-PARITY-354 — Continue runtime acceptance
 
 - Status: build 354 installed and launched successfully on the booted iPhone 17 / iOS 26.5 simulator.

@@ -49,6 +49,14 @@ struct LibraryView: View {
                 } else if library.isBootstrapping && library.tracks.isEmpty {
                     ProgressView("Loading cached library…")
                         .frame(maxWidth: .infinity, maxHeight: .infinity)
+                } else if library.tracks.isEmpty {
+                    ContentUnavailableView {
+                        Label("No Local Music", systemImage: "music.note.list")
+                    } actions: {
+                        Button("Scan Music Folder") {
+                            Task { await library.scanSharedMusicFolder(forceMetadataRefresh: false) }
+                        }
+                    }
                 } else {
                     switch library.grouping {
                     case .artists:
@@ -58,13 +66,14 @@ struct LibraryView: View {
                     case .albums:
                         AlbumCollectionView(albums: library.albums)
                     case .songs:
-                        TrackCollectionView(tracks: library.filteredTracks)
+                        TrackCollectionView(tracks: library.filteredTracks, sort: library.sort)
                     case .favorites:
                         SmartTrackCollectionView(
                             title: "Favorites",
                             tracks: library.favoriteTracks,
                             systemImage: "heart.fill",
-                            emptyDescription: "Favorite tracks from a song menu or the Now Playing screen."
+                            emptyDescription: "Favorite tracks from a song menu or the Now Playing screen.",
+                            sort: library.sort
                         )
                     case .recentlyAdded:
                         SmartTrackCollectionView(
@@ -94,7 +103,7 @@ struct LibraryView: View {
                 }
             }
             .overlay(alignment: .topLeading) {
-                if library.grouping == .artists || library.grouping == .albumArtists {
+                if !library.tracks.isEmpty && (library.grouping == .artists || library.grouping == .albumArtists) {
                     Text(
                         library.grouping == .artists
                             ? "Local Library"
@@ -197,7 +206,10 @@ struct LibraryOptionsSheet: View {
     @EnvironmentObject private var library: LibraryStore
     @EnvironmentObject private var settings: AppSettings
     @State private var draftGrouping: LibraryGrouping = .artists
+    @State private var draftSort: LibrarySort = .title
     @State private var draftSortDirection: SortDirection = .ascending
+    @State private var draftContent: LibraryContent = .all
+    @State private var draftGenreID: String?
     @State private var draftLayout: AlbumLayout = .grid
     @State private var draftThumbnailSize: LibraryThumbnailSize = .medium
     @State private var draftTextSize: LibraryTextSize = .standard
@@ -205,6 +217,16 @@ struct LibraryOptionsSheet: View {
     var body: some View {
         NavigationStack {
             Form {
+                Section("Filters") {
+                    LibraryBrowseFilters(content: $draftContent, genreID: $draftGenreID, genres: library.genres)
+                    Button {
+                        Task { await library.scanSharedMusicFolder(forceMetadataRefresh: true) }
+                    } label: {
+                        Label(library.isScanning ? "Refreshing Library…" : "Refresh Genre Tags", systemImage: "arrow.clockwise")
+                    }
+                    .disabled(library.isScanning)
+                }
+
                 Section("Browse Library By") {
                     Picker("Library grouping", selection: $draftGrouping) {
                         ForEach(LibraryGrouping.allCases) { grouping in
@@ -215,17 +237,26 @@ struct LibraryOptionsSheet: View {
                     .labelsHidden()
                 }
 
-                Section("Sort Order") {
-                    Picker("Sort direction", selection: $draftSortDirection) {
-                        ForEach(SortDirection.allCases) { direction in
-                            Label(
-                                direction.rawValue,
-                                systemImage: direction == .ascending ? "arrow.up" : "arrow.down"
-                            )
-                            .tag(direction)
+                if draftGrouping != .recentlyAdded && draftGrouping != .recentlyPlayed {
+                    Section("Sort Order") {
+                        if draftGrouping == .albums || draftGrouping == .songs || draftGrouping == .favorites {
+                            Picker("Sort by", selection: $draftSort) {
+                                ForEach(LibrarySort.allCases) { sort in
+                                    Text(sort.rawValue).tag(sort)
+                                }
+                            }
                         }
+                        Picker("Sort direction", selection: $draftSortDirection) {
+                            ForEach(SortDirection.allCases) { direction in
+                                Label(
+                                    direction.rawValue,
+                                    systemImage: direction == .ascending ? "arrow.up" : "arrow.down"
+                                )
+                                .tag(direction)
+                            }
+                        }
+                        .pickerStyle(.segmented)
                     }
-                    .pickerStyle(.segmented)
                 }
 
                 Section("View Style") {
@@ -254,11 +285,16 @@ struct LibraryOptionsSheet: View {
             .navigationTitle("Library Options")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
-                ToolbarItem(placement: .confirmationAction) {
+                ToolbarItem(placement: .cancellationAction) {
                     Button("Cancel", role: .cancel) { dismiss() }
+                }
+                ToolbarItem(placement: .confirmationAction) {
                     Button("Apply") {
                         library.grouping = draftGrouping
+                        library.sort = draftSort
                         library.sortDirection = draftSortDirection
+                        library.content = draftContent
+                        library.genreID = draftGenreID
                         settings.albumLayout = draftLayout
                         settings.libraryThumbnailSize = draftThumbnailSize
                         settings.libraryTextSize = draftTextSize
@@ -268,12 +304,58 @@ struct LibraryOptionsSheet: View {
             }
             .onAppear {
                 draftGrouping = library.grouping
+                draftSort = library.sort
                 draftSortDirection = library.sortDirection
+                draftContent = library.content
+                draftGenreID = library.genreID
                 draftLayout = settings.albumLayout
                 draftThumbnailSize = settings.libraryThumbnailSize
                 draftTextSize = settings.libraryTextSize
             }
         }
+    }
+}
+
+struct LibraryBrowseFilters: View {
+    @Binding var content: LibraryContent
+    @Binding var genreID: String?
+    let genres: [LibraryGenre]
+
+    var body: some View {
+        Picker("Content", selection: $content) {
+            ForEach(LibraryContent.allCases) { content in
+                Text(content.rawValue).tag(content)
+            }
+        }
+        Picker("Genre", selection: $genreID) {
+            Text("All Genres").tag(nil as String?)
+            ForEach(genres) { genre in
+                Text(genre.name).tag(Optional(genre.id))
+            }
+            Text("Untagged").tag(Optional(""))
+        }
+    }
+}
+
+func libraryAlbumSections<Item: LibrarySortItem>(
+    _ albums: [Item], sort: LibrarySort?, ascending: Bool
+) -> [ArtistIndexSection<Item>] {
+    if sort == .genre {
+        let groups = Dictionary(grouping: albums) { $0.browseGenre?.id ?? "" }
+        var displayed: Set<String> = []
+        return albums.compactMap { album in
+            let genre = album.browseGenre
+            let id = genre?.id ?? ""
+            guard displayed.insert(id).inserted, let items = groups[id] else { return nil }
+            return ArtistIndexSection(key: genre?.name ?? "Untagged", items: items)
+        }
+    }
+    if let sort, sort != .title {
+        return [ArtistIndexSection(key: "", items: albums)]
+    }
+    let grouped = Dictionary(grouping: albums) { resonanceArtistIndexKey($0.title) }
+    return resonanceArtistIndexOrder(for: Array(grouped.keys), ascending: ascending).compactMap { key in
+        grouped[key].map { ArtistIndexSection(key: key, items: $0) }
     }
 }
 
@@ -332,7 +414,7 @@ struct ResonanceAlphabetGrid<Item: Identifiable, Tile: View>: View {
         let columnCount = max(columns.count, 1)
         let headerRows = Set(
             rawEntries.enumerated().compactMap { index, entry in
-                entry.2 ? (index + leadingCellCount) / columnCount : nil
+                entry.2 && !entry.1.isEmpty ? (index + leadingCellCount) / columnCount : nil
             }
         )
         return rawEntries.enumerated().map { index, entry in
@@ -366,7 +448,7 @@ struct ResonanceAlphabetGrid<Item: Identifiable, Tile: View>: View {
             ForEach(entries) { entry in
                 VStack(alignment: .leading, spacing: 8) {
                     if entry.rowNeedsHeaderSpace {
-                        if entry.isFirstInSection {
+                        if entry.isFirstInSection && !entry.sectionKey.isEmpty {
                             Text(entry.sectionKey)
                                 .font(.headline)
                                 .foregroundStyle(sectionLabelColor ?? settings.textAccentColor)
@@ -751,7 +833,7 @@ struct ArtistCollectionView: View {
 
     private var indexedSectionsKey: String {
         let identity = artists.map { "\($0.id)|\($0.name)" }.joined(separator: ";")
-        return "\(library.sortDirection.rawValue)|\(identity)"
+        return "\(library.browseRevision)|\(library.sortDirection.rawValue)|\(identity)"
     }
 
     private func makeIndexedSections() -> [ArtistIndexSection<Artist>] {
@@ -974,6 +1056,7 @@ private struct ArtistTile: View {
                 .font(.caption2)
                 .foregroundStyle(.secondary)
                 .lineLimit(1)
+            ArtistGenreLabel(summary: artist.genreSummary)
         }
     }
 }
@@ -1007,7 +1090,21 @@ private struct ArtistListRow: View {
                     .font(large ? .subheadline : .caption2)
                     .foregroundStyle(.secondary)
                     .lineLimit(1)
+                ArtistGenreLabel(summary: artist.genreSummary)
             }
+        }
+    }
+}
+
+struct ArtistGenreLabel: View {
+    let summary: String?
+
+    var body: some View {
+        if let summary {
+            Text(summary)
+                .font(.caption2)
+                .foregroundStyle(.secondary)
+                .lineLimit(1)
         }
     }
 }
@@ -1121,16 +1218,6 @@ struct ArtistDetailView: View {
                 if $1.releaseYear == 0 { return true }
                 return $0.releaseYear < $1.releaseYear
             }
-        }
-    }
-
-    @ViewBuilder
-    private func audiobookMenu(for album: Album) -> some View {
-        let marked = player.isAudiobook(albumArtist: album.artist, album: album.title)
-        Button {
-            player.toggleAudiobook(albumArtist: album.artist, album: album.title)
-        } label: {
-            Label(marked ? "Unmark as Audiobook" : "Mark as Audiobook", systemImage: marked ? "book.closed.fill" : "book.closed")
         }
     }
 
@@ -1297,7 +1384,7 @@ struct ArtistDetailView: View {
                                         Button { albumToEdit = album } label: {
                                             Label("Edit Album Metadata", systemImage: "pencil")
                                         }
-                                        audiobookMenu(for: album)
+                                        LocalAudiobookAlbumActions(album: album)
                                         Divider()
                                         Button { albumToRemove = album } label: {
                                             Label("Remove or Delete Album", systemImage: "trash")
@@ -1371,7 +1458,7 @@ struct ArtistDetailView: View {
                                                 Button { albumToEdit = album } label: {
                                                     Label("Edit Album Metadata", systemImage: "pencil")
                                                 }
-                                                audiobookMenu(for: album)
+                                                LocalAudiobookAlbumActions(album: album)
                                                 Divider()
                                                 Button { albumToRemove = album } label: {
                                                     Label("Remove or Delete Album", systemImage: "trash")
@@ -1604,39 +1691,7 @@ struct AlbumCollectionView: View {
 
     private var indexedSectionsKey: String {
         let identity = albums.map { "\($0.id)|\($0.title)" }.joined(separator: ";")
-        return "\(library.sortDirection.rawValue)|\(identity)"
-    }
-
-    @ViewBuilder
-    private func audiobookMenu(for album: Album) -> some View {
-        Button {
-            player.toggleAudiobook(albumArtist: album.artist, album: album.title)
-        } label: {
-            Label(
-                player.isAudiobook(albumArtist: album.artist, album: album.title)
-                    ? "Unmark as Audiobook"
-                    : "Mark as Audiobook",
-                systemImage: player.isAudiobook(albumArtist: album.artist, album: album.title)
-                    ? "book.closed.fill"
-                    : "book.closed"
-            )
-        }
-    }
-
-    private func makeIndexedSections() -> [ArtistIndexSection<Album>] {
-        let grouped = Dictionary(grouping: albums) { resonanceArtistIndexKey($0.title) }
-        let preferredOrder = resonanceArtistIndexOrder(
-            for: Array(grouped.keys),
-            ascending: library.sortDirection == .ascending
-        )
-        return preferredOrder.compactMap { key in
-            guard let values = grouped[key], !values.isEmpty else { return nil }
-            let sorted = values.sorted { $0.title.localizedStandardCompare($1.title) == .orderedAscending }
-            return ArtistIndexSection(
-                key: key,
-                items: library.sortDirection == .ascending ? sorted : Array(sorted.reversed())
-            )
-        }
+        return "\(library.browseRevision)|\(library.sort.rawValue)|\(library.sortDirection.rawValue)|\(identity)"
     }
 
     @ViewBuilder
@@ -1684,7 +1739,7 @@ struct AlbumCollectionView: View {
             Button { albumToEdit = album } label: {
                 Label("Edit Album Metadata", systemImage: "pencil")
             }
-            audiobookMenu(for: album)
+            LocalAudiobookAlbumActions(album: album)
             Divider()
             Button { albumToRemove = album } label: {
                 Label("Remove or Delete Album", systemImage: "trash")
@@ -1726,7 +1781,7 @@ struct AlbumCollectionView: View {
                             Button { albumToEdit = album } label: {
                                 Label("Edit Album Metadata", systemImage: "pencil")
                             }
-                            audiobookMenu(for: album)
+                            LocalAudiobookAlbumActions(album: album)
                             Divider()
                             Button { albumToRemove = album } label: {
                                 Label("Remove or Delete Album", systemImage: "trash")
@@ -1747,8 +1802,10 @@ struct AlbumCollectionView: View {
                                 albumRow(album)
                             }
                         } header: {
-                            Text(section.key)
-                                .foregroundStyle(settings.textAccentColor)
+                            if !section.key.isEmpty {
+                                Text(section.key)
+                                    .foregroundStyle(settings.textAccentColor)
+                            }
                         }
                         .listRowBackground(Color.clear)
                         .listRowSeparator(.hidden)
@@ -1762,7 +1819,7 @@ struct AlbumCollectionView: View {
             }
                 }
 
-                if indexedSections.count > 1 {
+                if library.sort == .title && indexedSections.count > 1 {
                     VerticalArtistIndex(
                         keys: indexedSections.map(\.key),
                         diagnosticSurface: "albums"
@@ -1776,7 +1833,7 @@ struct AlbumCollectionView: View {
             }
         }
         .task(id: indexedSectionsKey) {
-            cachedIndexedSections = makeIndexedSections()
+            cachedIndexedSections = libraryAlbumSections(albums, sort: library.sort, ascending: library.sortDirection == .ascending)
         }
         .sheet(item: $albumToEdit) { album in
             AlbumMetadataEditorSheet(album: album)
@@ -1841,6 +1898,7 @@ struct TrackCollectionView: View {
     @EnvironmentObject private var settings: AppSettings
     @EnvironmentObject private var player: PlayerController
     let tracks: [Track]
+    var sort: LibrarySort = .title
 
     private var columns: [GridItem] {
         Array(
@@ -1874,7 +1932,7 @@ struct TrackCollectionView: View {
                                             .font(settings.libraryTextSize.font.weight(.semibold))
                                             .lineLimit(1)
                                     }
-                                    Text("\(track.artist) — \(track.album)")
+                                    Text([track.artist, track.album, sort.detail(for: track)].compactMap { $0 }.joined(separator: " • "))
                                         .font(.caption2)
                                         .foregroundStyle(.secondary)
                                         .lineLimit(1)
@@ -1894,7 +1952,8 @@ struct TrackCollectionView: View {
                             track: track,
                             showsArtwork: true,
                             large: settings.albumLayout == .large,
-                            showsAlbum: true
+                            showsAlbum: true,
+                            sortDetail: sort.detail(for: track)
                         )
                     }
                     .buttonStyle(.plain)

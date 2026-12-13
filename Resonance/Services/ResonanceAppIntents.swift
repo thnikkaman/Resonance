@@ -80,7 +80,7 @@ final class ResonanceAppIntentRuntime {
 
     func resumeAudiobook() async throws {
         guard let player, let library else { throw ResonanceIntentError.runtimeUnavailable }
-        let candidates = library.albums.filter { player.isAudiobook(albumArtist: $0.artist, album: $0.title) }
+        let candidates = library.albums.filter { player.isLocalAudiobook($0) }
         guard !candidates.isEmpty else {
             throw ResonanceIntentError.notFound("I couldn't find a marked audiobook in MeiKyo.")
         }

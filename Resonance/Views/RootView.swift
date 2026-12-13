@@ -244,15 +244,26 @@ final class ResonanceLayerNavigation: ObservableObject {
   }
 
   func showSettings() {
+    guard layer != .settings else { return }
     layerBeforeSettings = layer
+    ResonanceDiagnostics.shared.recordDeferred(
+      "navigation.settings.open",
+      details: ["from": String(layer.rawValue)]
+    )
     withAnimation(.easeInOut(duration: 0.28)) {
       layer = .settings
     }
   }
 
   func closeSettings() {
+    guard layer == .settings else { return }
+    let destination = layerBeforeSettings == .settings ? .root : layerBeforeSettings
+    ResonanceDiagnostics.shared.recordDeferred(
+      "navigation.settings.close",
+      details: ["to": String(destination.rawValue)]
+    )
     withAnimation(.easeInOut(duration: 0.28)) {
-      layer = layerBeforeSettings
+      layer = destination
     }
   }
 }
@@ -431,6 +442,9 @@ private struct ResonanceLayeredNavigationView: View {
            navigation.layer != .player,
            navigation.layer != .settings {
           ResonanceLayeredMiniPlayerOverlay(navigation: navigation)
+            // The compact mini player is 58 points tall at its standard size.
+            // Translate it up by half that height without changing its layout size.
+            .offset(y: -29)
         }
       }
       .onChange(of: navigation.root) { _, root in
@@ -481,7 +495,7 @@ private struct ResonanceLayeredNavigationView: View {
     case .player:
       return layer.rawValue <= ResonanceLayer.player.rawValue ? 0 : height
     case .settings:
-      return layer == .settings ? 0 : 0
+      return layer == .settings ? 0 : height
     }
   }
 

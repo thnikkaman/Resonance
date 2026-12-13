@@ -96,6 +96,9 @@ final class PlayerController: NSObject, ObservableObject {
   /// Monotonic playback-start identity used by Now Playing to re-read local
   /// lyric files after a resume or backend restart.
   @Published private(set) var playbackRestartID = 0
+  let equalizer = PlaybackEqualizer()
+  private let castService = GoogleCastPlaybackService.shared
+  private var isCastingPlayback = false
   @Published private(set) var currentTrack: Track?
   @Published private(set) var nowPlayingPresentationRequest = 0
   @Published private(set) var isPlaying = false
@@ -122,12 +125,13 @@ final class PlayerController: NSObject, ObservableObject {
       case .remote: activeRemotePlayer?.volume = clamped
       case .none: break
       }
+      if isCastingPlayback { castService.setVolume(volume) }
     }
   }
   @Published private(set) var sleepTimerOption: SleepTimerOption = .off
   @Published private(set) var sleepTimerRemaining: TimeInterval = 0
   @Published private(set) var bookmarks: [PlaybackBookmark] = []
-  @Published private(set) var audiobookAlbumKeys: Set<String> = []
+  @Published private(set) var audiobookSelection = AudiobookAlbumSelection()
   @Published private(set) var audiobookBookmarks: [AudiobookPlaybackBookmark] = []
   @Published private(set) var playbackRate = 1.0
   @Published private(set) var playbackEngineStatus = "Ready"
@@ -155,8 +159,13 @@ final class PlayerController: NSObject, ObservableObject {
   private var artworkSourcesByAlbum: [String: Track] = [:]
   private var activeBackend: ActiveBackend = .none
   private var audioPlayer: AVAudioPlayer?
+  private var audioRouteObserver: NSObjectProtocol?
+  private var audioRouteRecoveryTask: Task<Void, Never>?
+  private var audioRouteRecoveryGeneration = 0
+  private var playbackControlIntentGeneration = 0
   private var remotePlayer: AVPlayer?
   private var remoteItemTracks: [ObjectIdentifier: Track] = [:]
+  private var remoteEqualizerTaps: [ObjectIdentifier: RemotePlaybackEqualizerTap] = [:]
   private var remotePreloadPlayer: AVPlayer?
   private var remotePreloadItem: AVPlayerItem?
   private var remotePreloadTrack: Track?
@@ -245,11 +254,43 @@ final class PlayerController: NSObject, ObservableObject {
 
   override init() {
     bookmarks = Self.loadBookmarks()
-    audiobookAlbumKeys = Self.loadAudiobookAlbumKeys()
+    audiobookSelection = AudiobookAlbumSelection(
+      marked: Self.loadAudiobookAlbumKeys(),
+      excluded: Set(UserDefaults.standard.stringArray(forKey: "resonance.localAudiobookExclusions") ?? []),
+      remoteExcluded: Set(UserDefaults.standard.stringArray(forKey: "resonance.remoteAudiobookExclusions") ?? [])
+    )
     audiobookBookmarks = Self.loadAudiobookBookmarks()
     super.init()
+    equalizer.onConfigurationChanged = { [weak self] enabled, gains in
+      if let self {
+        self.gaplessEngine.setEqualizer(enabled: enabled, gainsDecibels: gains)
+        self.remoteEqualizerTaps.values.forEach { $0.update(enabled: enabled, gainsDecibels: gains) }
+      }
+      ResonanceDiagnostics.shared.recordDeferred(
+        "playback.equalizer.changed",
+        details: [
+          "enabled": String(enabled),
+          "preset": self?.equalizer.preset.rawValue ?? "Unknown",
+          "backend": self?.activeBackendLabel ?? "Unknown",
+          "maxGainDB": String(format: "%.2f", gains.map { abs($0) }.max() ?? 0)
+        ]
+      )
+    }
+    castService.onSessionStarted = { [weak self] in self?.castCurrentTrackIfNeeded() }
+    castService.onSessionEnded = { [weak self] in self?.restorePhonePlaybackAfterCast() }
+    castService.onTrackFinished = { [weak self] in self?.next() }
+    castService.onPlaybackStatusChanged = { [weak self] position, castDuration, playing in
+      guard let self, self.isCastingPlayback else { return }
+      self.elapsed = position
+      if castDuration > 0 { self.duration = castDuration }
+      self.isPlaying = playing
+      self.playbackAnchorElapsed = position
+      self.playbackAnchorDate = playing ? Date() : nil
+      self.updateNowPlayingProgress()
+    }
     configureSession()
     configureRemoteCommands()
+    observeAudioRouteChanges()
   }
 
   var upcomingTracks: [Track] {
@@ -267,9 +308,7 @@ final class PlayerController: NSObject, ObservableObject {
 
   var isCurrentAudiobook: Bool {
     guard let currentTrack else { return false }
-    return audiobookAlbumKeys.contains(
-      Self.audiobookAlbumKey(albumArtist: currentTrack.albumArtist, album: currentTrack.album)
-    )
+    return isAudiobook(currentTrack)
   }
 
   var currentAudiobookBookmarks: [AudiobookPlaybackBookmark] {
@@ -278,25 +317,86 @@ final class PlayerController: NSObject, ObservableObject {
   }
 
   static func audiobookAlbumKey(albumArtist: String, album: String) -> String {
-    "\(normalizedAudiobookKeyPart(albumArtist))|\(normalizedAudiobookKeyPart(album))"
+    AudiobookAlbumSelection.key(albumArtist: albumArtist, album: album)
   }
 
   func audiobookAlbumKey(for track: Track) -> String {
-    Self.audiobookAlbumKey(albumArtist: track.albumArtist, album: track.album)
+    AudiobookAlbumSelection.key(for: track)
   }
 
-  func isAudiobook(albumArtist: String, album: String) -> Bool {
-    audiobookAlbumKeys.contains(Self.audiobookAlbumKey(albumArtist: albumArtist, album: album))
+  func updateTaggedAudiobookAlbums(_ keys: Set<String>) {
+    guard audiobookSelection.tagged != keys else { return }
+    audiobookSelection.tagged = keys
+    resetPlaybackRateIfNeeded()
   }
 
-  func toggleAudiobook(albumArtist: String, album: String) {
-    let key = Self.audiobookAlbumKey(albumArtist: albumArtist, album: album)
-    if audiobookAlbumKeys.contains(key) {
-      audiobookAlbumKeys.remove(key)
-    } else {
-      audiobookAlbumKeys.insert(key)
-    }
+  func updateRemoteTaggedAudiobookAlbums(_ keys: Set<String>) {
+    guard audiobookSelection.remoteTagged != keys else { return }
+    audiobookSelection.remoteTagged = keys
+    resetPlaybackRateIfNeeded()
+  }
+
+  func isRemoteAudiobook(_ album: RemoteAlbum) -> Bool {
+    remoteAudiobookKeys(for: album).contains { audiobookSelection.contains($0, local: false) }
+  }
+
+  func hasRemoteAudiobookOverride(_ album: RemoteAlbum) -> Bool {
+    let keys = remoteAudiobookKeys(for: album)
+    return !keys.isDisjoint(with: audiobookSelection.marked) || !keys.isDisjoint(with: audiobookSelection.remoteExcluded)
+  }
+
+  func toggleRemoteAudiobook(_ album: RemoteAlbum) {
+    audiobookSelection.setRemote(!isRemoteAudiobook(album), keys: remoteAudiobookKeys(for: album))
     persistAudiobookAlbumKeys()
+    resetPlaybackRateIfNeeded()
+  }
+
+  func useRemoteAudiobookTags(_ album: RemoteAlbum) {
+    audiobookSelection.useTags(for: remoteAudiobookKeys(for: album), local: false)
+    persistAudiobookAlbumKeys()
+    resetPlaybackRateIfNeeded()
+  }
+
+  private func remoteAudiobookKeys(for album: RemoteAlbum) -> Set<String> {
+    Set(album.tracks.map(\.audiobookKey))
+      .union([Self.audiobookAlbumKey(albumArtist: album.artist, album: album.title)])
+  }
+
+  func isLocalAudiobook(_ album: Album) -> Bool {
+    localAudiobookKeys(for: album).contains { audiobookSelection.contains($0, local: true) }
+  }
+
+  func hasLocalAudiobookOverride(_ album: Album) -> Bool {
+    let keys = localAudiobookKeys(for: album)
+    return !keys.isDisjoint(with: audiobookSelection.marked) || !keys.isDisjoint(with: audiobookSelection.excluded)
+  }
+
+  func toggleLocalAudiobook(_ album: Album) {
+    audiobookSelection.setLocal(!isLocalAudiobook(album), keys: localAudiobookKeys(for: album))
+    persistAudiobookAlbumKeys()
+    resetPlaybackRateIfNeeded()
+  }
+
+  func useLocalAudiobookTags(_ album: Album) {
+    audiobookSelection.useTags(for: localAudiobookKeys(for: album))
+    persistAudiobookAlbumKeys()
+    resetPlaybackRateIfNeeded()
+  }
+
+  private func localAudiobookKeys(for album: Album) -> Set<String> {
+    Set(album.tracks.map(AudiobookAlbumSelection.key(for:)))
+      .union([Self.audiobookAlbumKey(albumArtist: album.artist, album: album.title)])
+  }
+
+  private func isAudiobook(_ track: Track) -> Bool {
+    track.fileURL?.pathExtension.caseInsensitiveCompare("m4b") == .orderedSame
+      || audiobookSelection.contains(audiobookAlbumKey(for: track), local: track.fileURL?.isFileURL == true)
+  }
+
+  private func resetPlaybackRateIfNeeded() {
+    guard playbackRate != 1, !isCurrentAudiobook else { return }
+    playbackRate = 1
+    applyPlaybackRate()
   }
 
   func resumeBookmark(for albumKey: String, tracks: [Track]) -> AudiobookPlaybackBookmark? {
@@ -306,9 +406,32 @@ final class PlayerController: NSObject, ObservableObject {
 
   func playAudiobookBookmark(_ bookmark: AudiobookPlaybackBookmark) {
     guard let target = queue.first(where: { $0.id == bookmark.trackID }),
-      audiobookAlbumKeys.contains(bookmark.albumKey)
+      isAudiobook(target)
     else { return }
     play(target, in: queue, startTime: bookmark.time)
+  }
+
+  func localAudiobookResumeBookmark(in tracks: [Track]) -> AudiobookPlaybackBookmark? {
+    audiobookResumeBookmark(in: tracks.filter { $0.fileURL?.isFileURL == true })
+  }
+
+  private func audiobookResumeBookmark(in tracks: [Track]) -> AudiobookPlaybackBookmark? {
+    let eligibleTracks = tracks.filter { isAudiobook($0) }
+    guard !eligibleTracks.isEmpty else { return nil }
+    let trackKeys = Dictionary(
+      eligibleTracks.map { ($0.id, audiobookAlbumKey(for: $0)) },
+      uniquingKeysWith: { first, _ in first }
+    )
+    return audiobookBookmarks.first { trackKeys[$0.trackID] == $0.albumKey }
+  }
+
+  func remoteAudiobookResumeBookmark(in album: RemoteAlbum) -> AudiobookPlaybackBookmark? {
+    let trackKeys = Dictionary(
+      album.tracks.filter { audiobookSelection.contains($0.audiobookKey, local: false) }
+        .map { ($0.id, $0.audiobookKey) },
+      uniquingKeysWith: { first, _ in first }
+    )
+    return audiobookBookmarks.first { trackKeys[$0.trackID] == $0.albumKey }
   }
 
   func resumeAudiobookAlbum(
@@ -322,9 +445,9 @@ final class PlayerController: NSObject, ObservableObject {
       albumArtist: albumArtist ?? first.albumArtist,
       album: album ?? first.album
     )
-    guard audiobookAlbumKeys.contains(albumKey),
-      let bookmark = resumeBookmark(for: albumKey, tracks: tracks),
-      let target = tracks.first(where: { $0.id == bookmark.trackID })
+    let bookmark = audiobookResumeBookmark(in: tracks) ?? (audiobookSelection.marked.contains(albumKey)
+      ? resumeBookmark(for: albumKey, tracks: tracks) : nil)
+    guard let bookmark, let target = tracks.first(where: { $0.id == bookmark.trackID })
     else {
       play(first, in: tracks, presentsNowPlaying: presentsNowPlaying)
       return
@@ -461,6 +584,16 @@ final class PlayerController: NSObject, ObservableObject {
 
   func play() {
     guard currentTrack != nil, !isPlaying else { return }
+    playbackControlIntentGeneration &+= 1
+    if isCastingPlayback {
+      castService.play()
+      isPlaying = true
+      playbackAnchorElapsed = elapsed
+      playbackAnchorDate = Date()
+      startPlaybackTimer()
+      updateNowPlaying()
+      return
+    }
     switch activeBackend {
     case .gapless:
       do {
@@ -498,8 +631,19 @@ final class PlayerController: NSObject, ObservableObject {
 
   func pause() {
     guard isPlaying else { return }
+    playbackControlIntentGeneration &+= 1
     updateElapsedFromClock()
     saveAudiobookBookmarkIfNeeded()
+    if isCastingPlayback {
+      castService.pause()
+      playbackTimerTask?.cancel()
+      playbackTimerTask = nil
+      playbackAnchorDate = nil
+      playbackAnchorElapsed = elapsed
+      isPlaying = false
+      updateNowPlaying()
+      return
+    }
     switch activeBackend {
     case .gapless: gaplessEngine.pause()
     case .legacy: audioPlayer?.pause()
@@ -705,6 +849,8 @@ final class PlayerController: NSObject, ObservableObject {
       saveAudiobookBookmarkIfNeeded()
     }
     playbackGeneration += 1
+    if isCastingPlayback { castService.stop() }
+    isCastingPlayback = false
     playbackTimerTask?.cancel()
     playbackTimerTask = nil
     remoteGaplessPreparationTask?.cancel()
@@ -746,6 +892,14 @@ final class PlayerController: NSObject, ObservableObject {
   func seek(to value: Double) {
     guard let currentTrack else { return }
     let clamped = safeSeekPosition(value, duration: duration)
+    if isCastingPlayback {
+      castService.seek(to: clamped)
+      elapsed = clamped
+      playbackAnchorElapsed = clamped
+      playbackAnchorDate = isPlaying ? Date() : nil
+      updateNowPlayingProgress()
+      return
+    }
     ResonanceDiagnostics.shared.record(
       "playback.seek.begin",
       details: [
@@ -995,6 +1149,7 @@ final class PlayerController: NSObject, ObservableObject {
       remotePlayer?.replaceCurrentItem(with: nil)
       remotePlayer = nil
       remoteItemTracks.removeAll()
+      remoteEqualizerTaps.removeAll()
       remoteExperimentalSession = false
       remoteSeekInFlight = false
       remoteSeekRequestID &+= 1
@@ -1174,6 +1329,10 @@ final class PlayerController: NSObject, ObservableObject {
         )
       }
 
+      gaplessEngine.setEqualizer(
+        enabled: equalizer.isEnabled,
+        gainsDecibels: equalizer.activeGainsDecibels
+      )
       let prepared = try gaplessEngine.prepare(
         currentTrackID: track.id,
         currentURL: currentURL,
@@ -1265,7 +1424,8 @@ final class PlayerController: NSObject, ObservableObject {
     at targetIndex: Int? = nil,
     startTime: TimeInterval = 0,
     autoPlay: Bool = true,
-    notifyTrackStarted: Bool = true
+    notifyTrackStarted: Bool = true,
+    forcePhonePlayback: Bool = false
   ) -> Bool {
     guard let requestedURL = track.fileURL else {
       clearUnplayableTrack()
@@ -1282,6 +1442,9 @@ final class PlayerController: NSObject, ObservableObject {
     }
 
     let resolvedIndex = targetIndex ?? queue.firstIndex(of: track) ?? currentQueueIndex
+    if castService.isConnected && !forcePhonePlayback {
+      return loadTrackOnCast(track, at: resolvedIndex, startTime: startTime, autoplay: autoPlay)
+    }
     ResonanceDiagnostics.shared.record(
       "playback.request",
       details: [
@@ -1304,7 +1467,7 @@ final class PlayerController: NSObject, ObservableObject {
     markPlaybackStartupStage("Previous playback backend stopped")
     activeBackend = .none
     isPlaying = false
-    if !audiobookAlbumKeys.contains(audiobookAlbumKey(for: track)) {
+    if !isAudiobook(track) {
       playbackRate = 1
     }
     elapsed = max(0, startTime)
@@ -1375,6 +1538,10 @@ final class PlayerController: NSObject, ObservableObject {
     do {
       markPlaybackStartupStage("Preparing local audio engine")
       let preparationStartedAt = Date()
+      gaplessEngine.setEqualizer(
+        enabled: equalizer.isEnabled,
+        gainsDecibels: equalizer.activeGainsDecibels
+      )
       let prepared = try gaplessEngine.prepare(
         currentTrackID: track.id,
         currentURL: url,
@@ -1656,10 +1823,97 @@ final class PlayerController: NSObject, ObservableObject {
     return true
   }
 
+  private func loadTrackOnCast(
+    _ track: Track,
+    at index: Int,
+    startTime: TimeInterval,
+    autoplay: Bool
+  ) -> Bool {
+    guard castService.isConnected else { return false }
+    updateElapsedFromClock()
+    playbackGeneration += 1
+    remoteGaplessPreparationTask?.cancel()
+    remoteGaplessContinuationTask?.cancel()
+    playbackTimerTask?.cancel()
+    playbackTimerTask = nil
+    tearDownActiveBackend()
+    activeBackend = .none
+    isCastingPlayback = true
+    currentTrack = track
+    currentQueueIndex = index
+    duration = track.duration > 0 ? track.duration : duration
+    elapsed = max(0, startTime)
+    playbackAnchorElapsed = elapsed
+    playbackAnchorDate = autoplay ? Date() : nil
+    isPlaying = autoplay
+    playbackEngineStatus = "Google Cast"
+    preloadedTrackID = nil
+    preloadedTrackTitle = nil
+    preloadDetail = "Playback is handled by the Cast receiver"
+    meterLevel = 0
+    do {
+      try castService.load(track, startTime: elapsed, autoplay: autoplay)
+      castService.setVolume(volume)
+      startPlaybackTimer()
+      updateNowPlaying()
+      ResonanceDiagnostics.shared.recordDeferred(
+        "cast.playback.started",
+        details: ["source": track.isRemote ? "remote" : "local", "queueIndex": String(index)]
+      )
+      return true
+    } catch {
+      isCastingPlayback = false
+      isPlaying = false
+      playbackAnchorDate = nil
+      reportRuntimeError(source: "Google Cast", "Google Cast could not start this track. Check the receiver connection and local file access.")
+      ResonanceDiagnostics.shared.recordDeferred("cast.playback.load.failed")
+      return loadAndPlay(
+        track,
+        at: index,
+        startTime: startTime,
+        autoPlay: autoplay,
+        notifyTrackStarted: false,
+        forcePhonePlayback: true
+      )
+    }
+  }
+
+  private func castCurrentTrackIfNeeded() {
+    guard castService.isConnected, let currentTrack, !isCastingPlayback else { return }
+    updateElapsedFromClock()
+    volume = castService.volume
+    let position = elapsed
+    let wasPlaying = isPlaying
+    _ = loadTrackOnCast(currentTrack, at: currentQueueIndex, startTime: position, autoplay: wasPlaying)
+  }
+
+  private func restorePhonePlaybackAfterCast() {
+    guard isCastingPlayback, let currentTrack else { return }
+    let position = elapsed
+    isCastingPlayback = false
+    _ = loadAndPlay(
+      currentTrack,
+      at: currentQueueIndex,
+      startTime: position,
+      autoPlay: true,
+      notifyTrackStarted: false
+    )
+  }
+
   private func makeRemoteItem(for track: Track, url: URL) -> AVPlayerItem {
-    let item = AVPlayerItem(url: url)
+    let asset = AVURLAsset(url: url)
+    let item = AVPlayerItem(asset: asset)
     item.preferredForwardBufferDuration = remoteForwardBufferDuration(for: track)
     item.canUseNetworkResourcesForLiveStreamingWhilePaused = true
+    let tap = RemotePlaybackEqualizerTap(
+      enabled: equalizer.isEnabled,
+      gainsDecibels: equalizer.activeGainsDecibels
+    )
+    if let mix = tap.makeAudioMix() {
+      item.audioMix = mix
+      remoteEqualizerTaps[ObjectIdentifier(item)] = tap
+      ResonanceDiagnostics.shared.recordDeferred("playback.equalizer.remoteTap.mixAttached")
+    }
     return item
   }
 
@@ -2096,9 +2350,11 @@ final class PlayerController: NSObject, ObservableObject {
   }
 
   private func persistAudiobookAlbumKeys() {
-    if let data = try? JSONEncoder().encode(Array(audiobookAlbumKeys).sorted()) {
+    if let data = try? JSONEncoder().encode(audiobookSelection.marked.sorted()) {
       UserDefaults.standard.set(data, forKey: "resonance.audiobookAlbumKeys")
     }
+    UserDefaults.standard.set(audiobookSelection.excluded.sorted(), forKey: "resonance.localAudiobookExclusions")
+    UserDefaults.standard.set(audiobookSelection.remoteExcluded.sorted(), forKey: "resonance.remoteAudiobookExclusions")
   }
 
   private func persistAudiobookBookmarks() {
@@ -2110,7 +2366,7 @@ final class PlayerController: NSObject, ObservableObject {
   private func saveAudiobookBookmarkIfNeeded() {
     guard let currentTrack,
       duration > 1,
-      audiobookAlbumKeys.contains(audiobookAlbumKey(for: currentTrack))
+      isAudiobook(currentTrack)
     else { return }
 
     let roundedTime = min(max(0, elapsed.rounded()), max(0, duration - 0.5))
@@ -2152,13 +2408,6 @@ final class PlayerController: NSObject, ObservableObject {
     case .none:
       break
     }
-  }
-
-  private static func normalizedAudiobookKeyPart(_ value: String) -> String {
-    value
-      .trimmingCharacters(in: .whitespacesAndNewlines)
-      .folding(options: [.caseInsensitive, .diacriticInsensitive], locale: .current)
-      .lowercased()
   }
 
   private func uniqueTracks(_ tracks: [Track]) -> [Track] {
@@ -2268,6 +2517,11 @@ final class PlayerController: NSObject, ObservableObject {
   }
 
   private func updateElapsedFromClock() {
+    if isCastingPlayback {
+      let position = castService.currentPosition
+      if position.isFinite { elapsed = max(0, position) }
+      return
+    }
     switch activeBackend {
     case .gapless:
       guard isPlaying, let playbackAnchorDate else { return }
@@ -2632,7 +2886,7 @@ final class PlayerController: NSObject, ObservableObject {
       if shouldLogTick { ResonanceDiagnostics.shared.recordDeferred("playback.timer.remoteBuffer.end") }
       meterLevel = isPlaying ? 0.24 + (sin(elapsed * 3.7) + 1) * 0.12 : 0.08
     case .none:
-      meterLevel = 0
+      meterLevel = isCastingPlayback ? 0.08 : 0
     }
 
     if !hasRecordedFirstPlaybackTick {
@@ -2674,6 +2928,168 @@ final class PlayerController: NSObject, ObservableObject {
     } catch {
       reportRuntimeError(source: "Audio Session", "Audio session setup failed: \(error.localizedDescription)")
     }
+  }
+
+  private func observeAudioRouteChanges() {
+    audioRouteObserver = NotificationCenter.default.addObserver(
+      forName: AVAudioSession.routeChangeNotification,
+      object: nil,
+      queue: .main
+    ) { [weak self] notification in
+      let previousRoute = notification.userInfo?[AVAudioSessionRouteChangePreviousRouteKey]
+        as? AVAudioSessionRouteDescription
+      let reason = (notification.userInfo?[AVAudioSessionRouteChangeReasonKey] as? NSNumber)?.uintValue
+      Task { @MainActor in
+        self?.handleAudioRouteChange(previousRoute: previousRoute, reason: reason)
+      }
+    }
+  }
+
+  private func handleAudioRouteChange(
+    previousRoute: AVAudioSessionRouteDescription?,
+    reason: UInt?
+  ) {
+    let bluetoothPorts: Set<AVAudioSession.Port> = [.bluetoothA2DP, .bluetoothHFP, .bluetoothLE]
+    let hadBluetoothOutput = previousRoute?.outputs.contains { bluetoothPorts.contains($0.portType) } == true
+    let hasBluetoothOutput = AVAudioSession.sharedInstance().currentRoute.outputs.contains {
+      bluetoothPorts.contains($0.portType)
+    }
+
+    audioRouteRecoveryTask?.cancel()
+    audioRouteRecoveryTask = nil
+    audioRouteRecoveryGeneration &+= 1
+
+    if !hadBluetoothOutput && hasBluetoothOutput {
+      let wasPlaying = isPlaying
+      guard wasPlaying, let trackID = currentTrack?.id else {
+        ResonanceDiagnostics.shared.recordDeferredAlways(
+          "playback.audio_route.bluetooth_added",
+          details: ["wasPlaying": String(wasPlaying), "resumed": "false", "reason": String(reason ?? 0)]
+        )
+        return
+      }
+
+      pause()
+      let playbackGeneration = self.playbackGeneration
+      let controlIntentGeneration = playbackControlIntentGeneration
+      let recoveryGeneration = audioRouteRecoveryGeneration
+      ResonanceDiagnostics.shared.recordDeferredAlways(
+        "playback.audio_route.bluetooth_recovery.begin",
+        details: ["backend": activeBackendLabel, "position": String(format: "%.3f", elapsed)]
+      )
+      audioRouteRecoveryTask = Task { @MainActor [weak self] in
+        var expectedControlIntent = controlIntentGeneration
+        for attempt in 1...4 {
+          try? await Task.sleep(for: .milliseconds(attempt == 1 ? 700 : 600))
+          guard let self,
+                !Task.isCancelled,
+                self.audioRouteRecoveryGeneration == recoveryGeneration,
+                self.playbackGeneration == playbackGeneration,
+                self.playbackControlIntentGeneration == expectedControlIntent,
+                self.currentTrack?.id == trackID,
+                AVAudioSession.sharedInstance().currentRoute.outputs.contains(where: {
+                  bluetoothPorts.contains($0.portType)
+                })
+          else { return }
+
+          if attempt == 1 {
+            guard !self.isPlaying else { return }
+            self.play()
+            expectedControlIntent = self.playbackControlIntentGeneration
+          } else {
+            self.configureSession()
+            if !self.isPlaying {
+              self.play()
+              expectedControlIntent = self.playbackControlIntentGeneration
+            } else {
+              do {
+                switch self.activeBackend {
+                case .gapless:
+                  try self.gaplessEngine.play()
+                case .legacy:
+                  self.audioPlayer?.enableRate = true
+                  self.audioPlayer?.rate = Float(self.playbackRate)
+                  _ = self.audioPlayer?.play()
+                case .remote:
+                  self.activeRemotePlayer?.playImmediately(atRate: Float(self.playbackRate))
+                case .none:
+                  return
+                }
+              } catch {
+                ResonanceDiagnostics.shared.recordDeferredAlways(
+                  "playback.audio_route.engine_recovery.start_failed",
+                  details: ["attempt": String(attempt), "error": error.localizedDescription]
+                )
+              }
+            }
+          }
+
+          try? await Task.sleep(for: .milliseconds(250))
+          guard !Task.isCancelled,
+                self.audioRouteRecoveryGeneration == recoveryGeneration,
+                self.playbackGeneration == playbackGeneration,
+                self.playbackControlIntentGeneration == expectedControlIntent,
+                self.currentTrack?.id == trackID
+          else { return }
+
+          let appPlaying = self.isPlaying
+          let engineRunning = appPlaying && (self.activeBackend != .gapless || self.gaplessEngine.isEngineRunning)
+          let nodePlaying = self.activeBackend != .gapless || self.gaplessEngine.isPlaying
+          ResonanceDiagnostics.shared.recordDeferredAlways(
+            "playback.audio_route.engine_recovery.attempt",
+            details: [
+              "attempt": String(attempt),
+              "appPlaying": String(appPlaying),
+              "engineRunning": String(engineRunning),
+              "nodePlaying": String(nodePlaying)
+            ]
+          )
+          if appPlaying && engineRunning && nodePlaying {
+            ResonanceDiagnostics.shared.recordDeferredAlways(
+              "playback.audio_route.bluetooth_recovery.end",
+              details: ["resumed": "true", "attempt": String(attempt)]
+            )
+            return
+          }
+        }
+
+        guard let self,
+              self.audioRouteRecoveryGeneration == recoveryGeneration,
+              self.playbackGeneration == playbackGeneration,
+              self.playbackControlIntentGeneration == expectedControlIntent,
+              self.currentTrack?.id == trackID,
+              self.isPlaying,
+              self.activeBackend == .gapless,
+              !self.gaplessEngine.isEngineRunning
+        else { return }
+        ResonanceDiagnostics.shared.recordDeferredAlways("playback.audio_route.engine_recovery.exhausted")
+        self.pause()
+      }
+      return
+    }
+
+    if hadBluetoothOutput && !hasBluetoothOutput {
+      let wasPlaying = isPlaying
+      if wasPlaying { pause() }
+      ResonanceDiagnostics.shared.recordDeferredAlways(
+        "playback.audio_route.bluetooth_removed",
+        details: [
+          "wasPlaying": String(wasPlaying),
+          "paused": String(wasPlaying),
+          "reason": String(reason ?? 0)
+        ]
+      )
+      return
+    }
+
+    ResonanceDiagnostics.shared.recordDeferredAlways(
+      "playback.audio_route.changed",
+      details: [
+        "previousBluetooth": String(hadBluetoothOutput),
+        "currentBluetooth": String(hasBluetoothOutput),
+        "reason": String(reason ?? 0)
+      ]
+    )
   }
 
   private func configureRemoteCommands() {
@@ -2794,11 +3210,12 @@ final class PlayerController: NSObject, ObservableObject {
   }
 
   private var activeBackendLabel: String {
+    if isCastingPlayback { return "googleCast" }
     switch activeBackend {
-    case .none: "none"
-    case .gapless: "gapless"
-    case .legacy: "legacy"
-    case .remote: "remote"
+    case .none: return "none"
+    case .gapless: return "gapless"
+    case .legacy: return "legacy"
+    case .remote: return "remote"
     }
   }
 

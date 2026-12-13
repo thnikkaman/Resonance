@@ -1,4 +1,12 @@
-# MeiKyo 鳴響 — Project Resonance v1.0 Full Release
+# MeiKyo 鳴響 — Project Resonance
+
+## MeiKyo version 1.2.0 — current test build 368 — 2026-12-13
+
+The live-build feature port is based on MeiKyo 1.1.1/build 354. Signed Debug test build 1.2.0/build 368 is installed on the user's iPhone 17 Pro. The user confirms the JBL Live 770NC battery percentage is visible. Build 367 diagnostics verified automatic playback recovery after headset reconnect, with the audio engine running.
+
+The 1.2.0 port includes audiobook support, local and streaming library filters/sorting and Album Artist grouping, player controls and MilkDrop, earbud/headphone battery display, headset reconnect recovery, and the 10-band equalizer. CarPlay source work is included; entitlement/provisioning and supported-host acceptance remain. Google Cast device acceptance is outstanding; Wear OS is deferred. Preserve lyrics, cached library startup, and gapless playback. Keep diagnostics enabled during test builds and remove temporary debug instrumentation from App Store builds after issues are resolved.
+
+## Historical release and development notes
 
 ## MeiKyo version 1.1/build 351 — App Store Connect upload — 2026-08-19
 

@@ -13,6 +13,7 @@ struct ResonanceApp: App {
     @StateObject private var errorLog = AppErrorLog()
     @StateObject private var lyricsStore = LyricsStore()
     @StateObject private var accessoryBatteries = AccessoryBatteryStore()
+    @StateObject private var headphoneBattery = HeadphoneBatteryMonitor()
 
     init() {
         UIScrollView.appearance().bounces = false
@@ -25,6 +26,7 @@ struct ResonanceApp: App {
             RootView()
                 .environmentObject(library)
                 .environmentObject(player)
+                .environmentObject(player.equalizer)
                 .environmentObject(player.progress)
                 .environmentObject(settings)
                 .environmentObject(remoteLibrary)
@@ -32,9 +34,22 @@ struct ResonanceApp: App {
                 .environmentObject(errorLog)
                 .environmentObject(lyricsStore)
                 .environmentObject(accessoryBatteries)
+                .environmentObject(headphoneBattery)
                 .tint(settings.accentColor)
                 .preferredColorScheme(settings.colorScheme)
+                .onReceive(library.$taggedAudiobookAlbumKeys) { player.updateTaggedAudiobookAlbums($0) }
+                .onReceive(remoteLibrary.$taggedAudiobookAlbumKeys) { player.updateRemoteTaggedAudiobookAlbums($0) }
+                .onReceive(player.$audiobookSelection) {
+                    library.updateAudiobookSelection($0)
+                    remoteLibrary.updateAudiobookSelection($0)
+                }
                 .onAppear {
+                    CarPlayCoordinator.shared.configure(
+                        library: library,
+                        remoteLibrary: remoteLibrary,
+                        player: player,
+                        settings: settings
+                    )
                     ResonanceAppIntentRuntime.shared.configure(
                         library: library,
                         player: player,
@@ -72,6 +87,16 @@ struct ResonanceApp: App {
 
 @MainActor
 final class ResonanceAppDelegate: NSObject, UIApplicationDelegate {
+    func application(
+        _ application: UIApplication,
+        didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]? = nil
+    ) -> Bool {
+        GoogleCastPlaybackService.initializeSDK()
+        GoogleCastPlaybackService.shared.configure()
+        ResonanceDiagnostics.shared.recordDeferred("cast.sdk.initialized")
+        return true
+    }
+
     func application(
         _ application: UIApplication,
         supportedInterfaceOrientationsFor window: UIWindow?

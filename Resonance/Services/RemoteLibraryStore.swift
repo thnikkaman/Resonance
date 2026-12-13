@@ -26,6 +26,8 @@ struct RemoteTrackRecord: Decodable, Sendable {
     let trackNumber: Int?
     let discNumber: Int?
     let releaseYear: Int?
+    let genre: String?
+    let genres: [String]?
     let duration: Double?
     let fileSize: Int64?
     let fileName: String?
@@ -44,6 +46,8 @@ struct RemoteTrackItem: Identifiable, Hashable, Codable, Sendable {
     let trackNumber: Int
     let discNumber: Int
     let releaseYear: Int
+    let genre: String?
+    let genres: [String]?
     let duration: Double
     let fileSizeBytes: Int64
     let fileExtension: String?
@@ -69,11 +73,12 @@ struct RemoteTrackItem: Identifiable, Hashable, Codable, Sendable {
             trackNumber: trackNumber,
             discNumber: discNumber,
             releaseYear: releaseYear,
+            genre: genre,
             duration: duration,
             fileURL: streamURL,
             artworkData: artworkData,
             artworkIsEmbedded: artworkData != nil,
-            dateAdded: .distantPast,
+            dateAdded: dateAdded ?? .distantPast,
             sourceByteSize: fileSizeBytes
         )
     }
@@ -89,6 +94,8 @@ struct RemoteTrackItem: Identifiable, Hashable, Codable, Sendable {
             trackNumber: trackNumber,
             discNumber: discNumber,
             releaseYear: releaseYear,
+            genre: genre,
+            genres: genres,
             duration: duration,
             fileSizeBytes: fileSizeBytes,
             fileExtension: fileExtension,
@@ -114,6 +121,8 @@ struct RemoteTrackItem: Identifiable, Hashable, Codable, Sendable {
             trackNumber: trackNumber,
             discNumber: discNumber,
             releaseYear: releaseYear,
+            genre: genre,
+            genres: genres,
             duration: duration,
             fileSizeBytes: fileSizeBytes,
             fileExtension: fileExtension,
@@ -139,6 +148,8 @@ struct RemoteTrackItem: Identifiable, Hashable, Codable, Sendable {
             trackNumber: trackNumber,
             discNumber: discNumber,
             releaseYear: releaseYear,
+            genre: genre,
+            genres: genres,
             duration: duration,
             fileSizeBytes: fileSizeBytes,
             fileExtension: fileExtension,
@@ -170,10 +181,27 @@ struct RemoteAlbum: Identifiable, Hashable, Sendable {
     }
 }
 
+extension RemoteTrackItem: LibrarySortItem {
+    var browseGenre: LibraryGenre? {
+        LibraryGenre(genre) ?? genres?.lazy.compactMap { LibraryGenre($0) }.first
+    }
+    var browseGenres: [LibraryGenre] {
+        (genres ?? []).compactMap { LibraryGenre($0) } + [LibraryGenre(genre)].compactMap { $0 }
+    }
+    var browseDateAdded: Date? { dateAdded }
+    var audiobookKey: String { AudiobookAlbumSelection.key(albumArtist: albumArtist, album: album) }
+}
+
+extension RemoteAlbum: LibrarySortItem {
+    var browseGenre: LibraryGenre? { tracks.lazy.compactMap(\.browseGenre).first }
+    var browseDateAdded: Date? { tracks.compactMap(\.dateAdded).min() }
+}
+
 struct RemoteArtist: Identifiable, Hashable, Sendable {
     let id: String
     let name: String
     let albums: [RemoteAlbum]
+    let genreSummary: String?
 
     var artworkURL: URL? { albums.compactMap(\.artworkURL).first }
     var artworkBase64: String? { albums.compactMap(\.artworkBase64).first }
@@ -201,6 +229,8 @@ private struct CachedRemoteTrack: Codable, Sendable {
     let trackNumber: Int
     let discNumber: Int
     let releaseYear: Int
+    let genre: String?
+    let genres: [String]?
     let duration: Double
     let fileSizeBytes: Int64
     let fileExtension: String?
@@ -221,6 +251,8 @@ private struct CachedRemoteTrack: Codable, Sendable {
         self.trackNumber = track.trackNumber
         self.discNumber = track.discNumber
         self.releaseYear = track.releaseYear
+        self.genre = track.genre
+        self.genres = track.genres
         self.duration = track.duration
         self.fileSizeBytes = track.fileSizeBytes
         self.fileExtension = track.fileExtension
@@ -318,8 +350,8 @@ final class RemoteLibraryStore: ObservableObject {
             // the incremented revision separately so StreamingLibraryView's
             // browse snapshot task observes the new catalog instead of
             // retaining the previous server's artist/album projections.
-            browseRevisionForViews = trackRevision
-            browseCache = nil
+            updateGenreIndex()
+            invalidateBrowseSelection()
         }
     }
     @Published private(set) var serverName = "Remote Library"
@@ -333,8 +365,13 @@ final class RemoteLibraryStore: ObservableObject {
     @Published var playlistSearchText = ""
     @Published var grouping: RemoteBrowseGrouping = .artists
     @Published var sortDirection: SortDirection = .ascending {
-        didSet { browseCache = nil }
+        didSet { invalidateBrowseSelection() }
     }
+    @Published var content: LibraryContent = .all { didSet { invalidateBrowseSelection() } }
+    @Published var genreID: String? { didSet { invalidateBrowseSelection() } }
+    @Published var sort: LibrarySort? { didSet { invalidateBrowseSelection() } }
+    @Published private(set) var genres: [LibraryGenre] = []
+    @Published private(set) var taggedAudiobookAlbumKeys: Set<String> = []
 
     var hasConnectionIssue: Bool {
         guard !isLoading else { return false }
@@ -370,6 +407,24 @@ final class RemoteLibraryStore: ObservableObject {
         let trackRevision: Int
         let sortDirection: String
         let groupCompilationArtists: Bool
+        let filter: BrowseFilter?
+        let sort: LibrarySort?
+    }
+
+    private struct BrowseFilter: Equatable, Sendable {
+        let content: LibraryContent
+        let genreID: String?
+        let audiobookKeys: Set<String>
+
+        func matchesGenre(_ track: RemoteTrackItem) -> Bool {
+            guard let genreID else { return true }
+            let genres = track.browseGenres
+            return genreID.isEmpty ? genres.isEmpty : genres.contains { $0.id == genreID }
+        }
+
+        func isAudiobook(_ track: RemoteTrackItem) -> Bool {
+            audiobookKeys.contains(track.audiobookKey)
+        }
     }
 
     private enum BrowseNeed: Equatable, Sendable {
@@ -405,6 +460,7 @@ final class RemoteLibraryStore: ObservableObject {
         }
     }
 
+    private var audiobookKeys: Set<String> = []
     private var trackRevision = 0
     private var browseCache: BrowseCache?
     private var browsePrewarmTask: Task<BrowseCache, Never>?
@@ -493,11 +549,9 @@ final class RemoteLibraryStore: ObservableObject {
     }
 
     var filteredTracks: [RemoteTrackItem] { browseData(need: .filtered).filteredTracks }
-
-    var albums: [RemoteAlbum] { browseData(need: .albums).albums ?? [] }
-
-    var artists: [RemoteArtist] { browseData(groupCompilationArtists: false, need: .artists).artists ?? [] }
-    var albumArtists: [RemoteArtist] { browseData(groupCompilationArtists: false, need: .albumArtists).albumArtists ?? [] }
+    var browseAlbums: [RemoteAlbum] { browseData(need: .albums).albums ?? [] }
+    var albums: [RemoteAlbum] { browseData(need: .albums, applyFilters: false).albums ?? [] }
+    var artists: [RemoteArtist] { browseData(need: .artists, applyFilters: false).artists ?? [] }
 
     func artists(groupCompilationArtists: Bool) -> [RemoteArtist] {
         browseData(groupCompilationArtists: groupCompilationArtists, need: .artists).artists ?? []
@@ -507,15 +561,59 @@ final class RemoteLibraryStore: ObservableObject {
         browseData(groupCompilationArtists: groupCompilationArtists, need: .albumArtists).albumArtists ?? []
     }
 
+    func updateAudiobookSelection(_ selection: AudiobookAlbumSelection) {
+        let updatedKeys = selection.marked.union(selection.remoteTagged.subtracting(selection.remoteExcluded))
+        guard audiobookKeys != updatedKeys else { return }
+        audiobookKeys = updatedKeys
+        if content != .all { invalidateBrowseSelection() }
+    }
+
+    private func invalidateBrowseSelection() {
+        browseCache = nil
+        browseRevisionForViews &+= 1
+    }
+
+    private func updateGenreIndex() {
+        var genresByID: [String: LibraryGenre] = [:]
+        var taggedAlbums: Set<String> = []
+        for track in tracks {
+            for genre in track.browseGenres {
+                if genresByID[genre.id].map({ genre.name < $0.name }) ?? true {
+                    genresByID[genre.id] = genre
+                }
+                if genre.isAudiobook { taggedAlbums.insert(track.audiobookKey) }
+            }
+        }
+        let sortedGenres = genresByID.values.sorted {
+            $0.name.localizedStandardCompare($1.name) == .orderedAscending
+        }
+        if genres != sortedGenres { genres = sortedGenres }
+        if taggedAudiobookAlbumKeys != taggedAlbums { taggedAudiobookAlbumKeys = taggedAlbums }
+    }
+
+    private func browseCacheKey(groupCompilationArtists: Bool, applyFilters: Bool) -> BrowseCacheKey {
+        let filter = applyFilters && (content != .all || genreID != nil) ? BrowseFilter(
+            content: content,
+            genreID: genreID,
+            audiobookKeys: content == .all ? [] : audiobookKeys
+        ) : nil
+        return BrowseCacheKey(
+            trackRevision: trackRevision,
+            sortDirection: sortDirection.rawValue,
+            groupCompilationArtists: groupCompilationArtists,
+            filter: filter,
+            sort: applyFilters ? sort : nil
+        )
+    }
+
     func prewarmBrowseCache(
         groupCompilationArtists: Bool,
         grouping: RemoteBrowseGrouping
     ) async {
-        let revision = trackRevision
-        let direction = sortDirection.rawValue
+        let groupCompilations = (grouping == .artists || grouping == .albumArtists) && groupCompilationArtists
+        let key = browseCacheKey(groupCompilationArtists: groupCompilations, applyFilters: true)
         let input = tracks
         guard !input.isEmpty else { return }
-
         let need: BrowseNeed
         switch grouping {
         case .artists: need = .artists
@@ -523,45 +621,25 @@ final class RemoteLibraryStore: ObservableObject {
         case .albums: need = .albums
         default: need = .filtered
         }
-        let key = BrowseCacheKey(
-            trackRevision: revision,
-            sortDirection: direction,
-            groupCompilationArtists: groupCompilationArtists
-        )
-        if let browseCache,
-           browseCache.key == key,
-           browseCache.contains(need) {
-            return
-        }
+        if let browseCache, browseCache.key == key, browseCache.contains(need) { return }
 
-        if let browsePrewarmTask,
-           browsePrewarmTaskKey == key,
-           browsePrewarmTaskNeed == need {
+        if let browsePrewarmTask, browsePrewarmTaskKey == key, browsePrewarmTaskNeed == need {
             let cache = await browsePrewarmTask.value
-            guard trackRevision == revision,
-                  sortDirection.rawValue == direction else { return }
-            self.browseCache = cache
+            guard key == browseCacheKey(groupCompilationArtists: groupCompilations, applyFilters: true) else { return }
+            browseCache = cache
             return
         }
 
         let startedAt = Date()
-
         let task = Task.detached(priority: .utility) {
-            Self.makeBrowseCache(
-                tracks: input,
-                trackRevision: revision,
-                sortDirectionRawValue: direction,
-                groupCompilationArtists: groupCompilationArtists,
-                need: need
-            )
+            Self.makeBrowseCache(tracks: input, key: key, need: need)
         }
         browsePrewarmTask = task
         browsePrewarmTaskKey = key
         browsePrewarmTaskNeed = need
         let cache = await task.value
 
-        guard trackRevision == revision,
-              sortDirection.rawValue == direction else { return }
+        guard key == browseCacheKey(groupCompilationArtists: groupCompilations, applyFilters: true) else { return }
         browseCache = cache
         ResonanceDiagnostics.shared.recordDeferred(
             "remote.browse.prewarm",
@@ -575,109 +653,70 @@ final class RemoteLibraryStore: ObservableObject {
 
     private func browseData(
         groupCompilationArtists: Bool = false,
-        need: BrowseNeed
+        need: BrowseNeed,
+        applyFilters: Bool = true
     ) -> BrowseCache {
-        let key = BrowseCacheKey(
-            trackRevision: trackRevision,
-            sortDirection: sortDirection.rawValue,
-            groupCompilationArtists: groupCompilationArtists
-        )
-
+        let key = browseCacheKey(groupCompilationArtists: groupCompilationArtists, applyFilters: applyFilters)
         if var browseCache, browseCache.key == key {
             guard !browseCache.contains(need) else { return browseCache }
-            populate(&browseCache, need: need)
+            Self.populate(&browseCache, tracks: tracks, need: need)
             self.browseCache = browseCache
             return browseCache
         }
 
-        let input = tracks
-        let sorted = input.sorted {
-            ($0.artist, $0.album, $0.discNumber, $0.trackNumber, $0.title) <
-            ($1.artist, $1.album, $1.discNumber, $1.trackNumber, $1.title)
-        }
-        let filtered = sortDirection == .ascending ? sorted : Array(sorted.reversed())
-        var cache = BrowseCache(
-            key: key,
-            filteredTracks: filtered,
-            albums: nil,
-            artists: nil,
-            albumArtists: nil
-        )
-        populate(&cache, need: need)
+        let cache = Self.makeBrowseCache(tracks: tracks, key: key, need: need)
         browseCache = cache
         return cache
     }
 
     private nonisolated static func makeBrowseCache(
-        tracks: [RemoteTrackItem],
-        trackRevision: Int,
-        sortDirectionRawValue: String,
-        groupCompilationArtists: Bool,
-        need: BrowseNeed
+        tracks: [RemoteTrackItem], key: BrowseCacheKey, need: BrowseNeed
     ) -> BrowseCache {
-        let sorted = tracks.sorted {
-            ($0.artist, $0.album, $0.discNumber, $0.trackNumber, $0.title) <
-            ($1.artist, $1.album, $1.discNumber, $1.trackNumber, $1.title)
+        let source = key.filter.map { filter in
+            tracks.filter { filter.content.includes(isAudiobook: filter.isAudiobook($0)) && filter.matchesGenre($0) }
+        } ?? tracks
+        let direction = SortDirection(rawValue: key.sortDirection) ?? .ascending
+        let ordered: [RemoteTrackItem]
+        if let sort = key.sort {
+            ordered = sort.ordered(source, direction: direction)
+        } else {
+            let sorted = source.sorted {
+                ($0.artist, $0.album, $0.discNumber, $0.trackNumber, $0.title) <
+                ($1.artist, $1.album, $1.discNumber, $1.trackNumber, $1.title)
+            }
+            ordered = direction == .ascending ? sorted : Array(sorted.reversed())
         }
-        let filtered = sortDirectionRawValue == SortDirection.ascending.rawValue
-            ? sorted
-            : Array(sorted.reversed())
-        var cache = BrowseCache(
-            key: BrowseCacheKey(
-                trackRevision: trackRevision,
-                sortDirection: sortDirectionRawValue,
-                groupCompilationArtists: groupCompilationArtists
-            ),
-            filteredTracks: filtered,
-            albums: nil,
-            artists: nil,
-            albumArtists: nil
-        )
-        populate(
-            &cache,
-            tracks: tracks,
-            sortDirectionRawValue: sortDirectionRawValue,
-            need: need
-        )
+        var cache = BrowseCache(key: key, filteredTracks: ordered)
+        populate(&cache, tracks: tracks, need: need)
         return cache
     }
 
-    private func populate(_ cache: inout BrowseCache, need: BrowseNeed) {
-        Self.populate(
-            &cache,
-            tracks: tracks,
-            sortDirectionRawValue: sortDirection.rawValue,
-            need: need
-        )
-    }
-
-    private nonisolated static func populate(
-        _ cache: inout BrowseCache,
-        tracks: [RemoteTrackItem],
-        sortDirectionRawValue: String,
-        need: BrowseNeed
-    ) {
+    private nonisolated static func populate(_ cache: inout BrowseCache, tracks: [RemoteTrackItem], need: BrowseNeed) {
         guard !cache.contains(need) else { return }
+        let mixedArtistAlbumKeys = Self.multiArtistAlbumKeys(in: tracks)
         switch need {
         case .filtered:
             break
         case .albums:
-            cache.albums = makeAlbums(
-                from: cache.filteredTracks,
-                tracks: tracks,
-                sortDirectionRawValue: sortDirectionRawValue
+            let source = albumTracks(tracks, filter: cache.key.filter, variousAlbumKeys: mixedArtistAlbumKeys)
+            let albums = makeAlbums(
+                from: source,
+                variousAlbumKeys: mixedArtistAlbumKeys,
+                sortDirectionRawValue: cache.key.sortDirection
             )
+            let direction = SortDirection(rawValue: cache.key.sortDirection) ?? .ascending
+            cache.albums = cache.key.sort?.ordered(albums, direction: direction) ?? albums
         case .artists, .albumArtists:
-            let mixedArtistAlbumKeys = Self.multiArtistAlbumKeys(in: tracks)
             let explicitCompilationAlbumKeys = cache.key.groupCompilationArtists
                 ? Self.compilationAlbumKeys(in: tracks)
                 : Set<String>()
             let variousAlbumKeys = mixedArtistAlbumKeys.union(explicitCompilationAlbumKeys)
+            let source = albumTracks(tracks, filter: cache.key.filter, variousAlbumKeys: variousAlbumKeys)
             let artists = remoteArtists(
                 usingAlbumArtist: need == .albumArtists,
-                from: cache.filteredTracks,
+                from: source,
                 variousAlbumKeys: variousAlbumKeys,
-                sortDirectionRawValue: sortDirectionRawValue
+                sortDirectionRawValue: cache.key.sortDirection
             )
             if need == .artists {
                 cache.artists = artists
@@ -687,18 +726,29 @@ final class RemoteLibraryStore: ObservableObject {
         }
     }
 
+    private nonisolated static func albumTracks(
+        _ tracks: [RemoteTrackItem], filter: BrowseFilter?, variousAlbumKeys: Set<String>
+    ) -> [RemoteTrackItem] {
+        guard let filter else { return tracks }
+        let albums = Dictionary(grouping: tracks) { albumIdentity($0, variousAlbumKeys: variousAlbumKeys) }
+        return albums.values.flatMap { album -> [RemoteTrackItem] in
+            let isAudiobook = album.contains(where: filter.isAudiobook)
+            guard filter.content.includes(isAudiobook: isAudiobook), album.contains(where: filter.matchesGenre) else { return [] }
+            return album
+        }
+    }
+
+    private nonisolated static func albumIdentity(_ track: RemoteTrackItem, variousAlbumKeys: Set<String>) -> String {
+        let compilationKey = compilationAlbumIdentity(track)
+        return variousAlbumKeys.contains(compilationKey) ? "various|\(compilationKey)" : track.albumKey
+    }
+
     private nonisolated static func makeAlbums(
         from filteredTracks: [RemoteTrackItem],
-        tracks: [RemoteTrackItem],
+        variousAlbumKeys: Set<String>,
         sortDirectionRawValue: String
     ) -> [RemoteAlbum] {
-        let variousAlbumKeys = Self.multiArtistAlbumKeys(in: tracks)
-        let grouped = Dictionary(grouping: filteredTracks) { track in
-            if variousAlbumKeys.contains(Self.compilationAlbumIdentity(track)) {
-                return "various|\(Self.compilationAlbumIdentity(track))"
-            }
-            return track.albumKey
-        }
+        let grouped = Dictionary(grouping: filteredTracks) { albumIdentity($0, variousAlbumKeys: variousAlbumKeys) }
         let result = grouped.compactMap { key, values -> RemoteAlbum? in
             let unique = Self.uniqueTracks(values)
             let sorted = unique.sorted {
@@ -805,7 +855,7 @@ final class RemoteLibraryStore: ObservableObject {
                 )
             }
             .sorted { $0.title.localizedStandardCompare($1.title) == .orderedAscending }
-            return RemoteArtist(id: "\(usingAlbumArtist ? "album" : "track")|\(key)", name: displayName, albums: artistAlbums)
+            return RemoteArtist(id: "\(usingAlbumArtist ? "album" : "track")|\(key)", name: displayName, albums: artistAlbums, genreSummary: nil)
         }
 
         // Final display-name merge guarantees that visually identical artist
@@ -832,7 +882,12 @@ final class RemoteLibraryStore: ObservableObject {
                         tracks: sorted
                     )
                 }.sorted { $0.title.localizedStandardCompare($1.title) == .orderedAscending }
-                return RemoteArtist(id: "merged|\(usingAlbumArtist ? "album" : "track")|\(key)", name: name, albums: albums)
+                return RemoteArtist(
+                    id: "merged|\(usingAlbumArtist ? "album" : "track")|\(key)",
+                    name: name,
+                    albums: albums,
+                    genreSummary: LibraryGenre.summary(allTracks.lazy.flatMap(\.browseGenres))
+                )
             }
             .sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending }
         return sortDirectionRawValue == SortDirection.ascending.rawValue
@@ -1475,6 +1530,8 @@ final class RemoteLibraryStore: ObservableObject {
             trackNumber: cached.trackNumber,
             discNumber: cached.discNumber,
             releaseYear: cached.releaseYear,
+            genre: cached.genre,
+            genres: cached.genres,
             duration: cached.duration,
             fileSizeBytes: cached.fileSizeBytes,
             fileExtension: cached.fileExtension,
@@ -1627,6 +1684,8 @@ final class RemoteLibraryStore: ObservableObject {
             trackNumber: track.trackNumber,
             discNumber: track.discNumber,
             releaseYear: track.releaseYear,
+            genre: track.genre,
+            genres: track.genres,
             duration: track.duration,
             fileSizeBytes: track.fileSizeBytes,
             fileExtension: track.fileExtension,
@@ -1662,6 +1721,8 @@ final class RemoteLibraryStore: ObservableObject {
             trackNumber: max(0, record.trackNumber ?? 0),
             discNumber: max(1, record.discNumber ?? 1),
             releaseYear: max(0, record.releaseYear ?? 0),
+            genre: record.genre?.nonEmpty,
+            genres: record.genres,
             duration: max(0, record.duration ?? 0),
             fileSizeBytes: max(0, record.fileSize ?? 0),
             fileExtension: streamURL.pathExtension.nonEmpty,
@@ -1747,7 +1808,9 @@ private struct SubsonicClient: Sendable {
                 fallbackAlbum: album.name,
                 fallbackArtist: album.artist ?? summary.artist,
                 fallbackCoverArt: album.coverArt ?? summary.coverArt,
-                fallbackYear: album.year ?? summary.year
+                fallbackYear: album.year ?? summary.year,
+                fallbackGenre: album.genre,
+                fallbackGenres: album.genres?.map(\.name)
             )
         }
     }
@@ -1828,7 +1891,9 @@ private struct SubsonicClient: Sendable {
         fallbackAlbum: String?,
         fallbackArtist: String?,
         fallbackCoverArt: String?,
-        fallbackYear: Int?
+        fallbackYear: Int?,
+        fallbackGenre: String? = nil,
+        fallbackGenres: [String]? = nil
     ) throws -> RemoteTrackItem {
         let streamURL = try endpointURL(
             "stream.view",
@@ -1868,6 +1933,8 @@ private struct SubsonicClient: Sendable {
             trackNumber: max(0, song.track ?? 0),
             discNumber: max(1, song.discNumber ?? 1),
             releaseYear: max(0, song.year ?? fallbackYear ?? 0),
+            genre: song.genre?.nonEmpty ?? fallbackGenre,
+            genres: song.genres.flatMap { $0.isEmpty ? nil : $0.map(\.name) } ?? fallbackGenres,
             duration: max(0, song.duration ?? 0),
             fileSizeBytes: max(0, song.size ?? 0),
             fileExtension: song.suffix?.nonEmpty,
@@ -1910,6 +1977,8 @@ private struct SubsonicClient: Sendable {
             trackNumber: cached.trackNumber,
             discNumber: cached.discNumber,
             releaseYear: cached.releaseYear,
+            genre: cached.genre,
+            genres: cached.genres,
             duration: cached.duration,
             fileSizeBytes: cached.fileSizeBytes,
             fileExtension: cached.fileExtension,
@@ -2067,8 +2136,14 @@ private struct SubsonicAlbumEnvelope: Decodable, Sendable {
         let artist: String?
         let coverArt: String?
         let year: Int?
+        let genre: String?
+        let genres: [SubsonicItemGenre]?
         let song: [SubsonicSong]?
     }
+}
+
+private struct SubsonicItemGenre: Decodable, Sendable {
+    let name: String
 }
 
 private struct SubsonicSong: Decodable, Sendable {
@@ -2081,6 +2156,8 @@ private struct SubsonicSong: Decodable, Sendable {
     let track: Int?
     let discNumber: Int?
     let year: Int?
+    let genre: String?
+    let genres: [SubsonicItemGenre]?
     let duration: Double?
     let size: Int64?
     let suffix: String?

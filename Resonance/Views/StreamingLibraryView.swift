@@ -274,6 +274,8 @@ struct StreamingLibraryView: View {
                             RemoteAlbumCollectionView(
                                 albums: visibleAlbums,
                                 sortDirection: remote.sortDirection,
+                                sort: remote.sort,
+                                browseRevision: remote.browseRevisionForViews,
                                 selectionMode: $downloadSelectionMode,
                                 selectedIDs: $selectedAlbumIDs,
                                 onBeginSelection: { albumID in
@@ -283,9 +285,9 @@ struct StreamingLibraryView: View {
                                 }
                             )
                         case .songs:
-                            RemoteTrackCollectionView(tracks: remote.filteredTracks)
+                            RemoteTrackCollectionView(tracks: remote.filteredTracks, sort: remote.sort)
                         case .favorites:
-                            RemoteTrackCollectionView(tracks: remote.favoriteTracks)
+                            RemoteTrackCollectionView(tracks: remote.favoriteTracks, sort: remote.sort)
                         case .recentlyAdded:
                             RemoteTrackCollectionView(tracks: remote.recentlyAddedTracks)
                         case .recentlyPlayed:
@@ -295,9 +297,11 @@ struct StreamingLibraryView: View {
                     .overlay {
                         if !remote.isLoading && remote.filteredTracks.isEmpty {
                             ContentUnavailableView(
-                                "No Remote Music",
+                                remote.tracks.isEmpty ? "No Remote Music" : "No Matching Tracks",
                                 systemImage: "music.note.list",
-                                description: Text("Refresh the remote library, verify the selected backend, or change the current search.")
+                                description: Text(remote.tracks.isEmpty
+                                    ? "Refresh the remote library or verify the selected backend."
+                                    : "Change the filters in Streaming Library Options.")
                             )
                         }
                     }
@@ -412,7 +416,7 @@ struct StreamingLibraryView: View {
                 artistBrowseSnapshot = remote.albumArtists(groupCompilationArtists: settings.groupCompilationArtists)
                 albumBrowseSnapshot = []
             case .albums:
-                albumBrowseSnapshot = remote.albums
+                albumBrowseSnapshot = remote.browseAlbums
                 artistBrowseSnapshot = []
             default:
                 artistBrowseSnapshot = []
@@ -770,6 +774,7 @@ private struct RemoteLibraryOptionsSheet: View {
     @EnvironmentObject private var settings: AppSettings
     @EnvironmentObject private var remote: RemoteLibraryStore
     @State private var draftGrouping: RemoteBrowseGrouping = .artists
+    @State private var draftSort: LibrarySort?
     @State private var draftSortDirection: SortDirection = .ascending
     @State private var draftLayout: AlbumLayout = .grid
     @State private var draftThumbnailSize: LibraryThumbnailSize = .medium
@@ -778,6 +783,15 @@ private struct RemoteLibraryOptionsSheet: View {
     var body: some View {
         NavigationStack {
             Form {
+                Section("Filters") {
+                    LibraryBrowseFilters(content: $remote.content, genreID: $remote.genreID, genres: remote.genres)
+                    Button {
+                        Task { await remote.refresh(using: settings) }
+                    } label: {
+                        Label(remote.isLoading ? "Refreshing Library…" : "Refresh Genre Tags", systemImage: "arrow.clockwise")
+                    }
+                    .disabled(remote.isLoading || settings.streamHost.isEmpty)
+                }
                 Section("Browse Streaming Library By") {
                     Picker("Remote grouping", selection: $draftGrouping) {
                         ForEach(RemoteBrowseGrouping.allCases) { grouping in
@@ -788,17 +802,24 @@ private struct RemoteLibraryOptionsSheet: View {
                     .labelsHidden()
                 }
 
-                Section("Sort Order") {
-                    Picker("Sort direction", selection: $draftSortDirection) {
-                        ForEach(SortDirection.allCases) { direction in
-                            Label(
-                                direction.rawValue,
-                                systemImage: direction == .ascending ? "arrow.up" : "arrow.down"
-                            )
-                            .tag(direction)
+                if draftGrouping != .recentlyAdded && draftGrouping != .recentlyPlayed {
+                    Section("Sort Order") {
+                        if draftGrouping == .albums || draftGrouping == .songs || draftGrouping == .favorites {
+                            Picker("Sort by", selection: $draftSort) {
+                                Text("Library Order").tag(nil as LibrarySort?)
+                                ForEach(LibrarySort.allCases) { sort in
+                                    Text(sort.rawValue).tag(Optional(sort))
+                                }
+                            }
                         }
+                        Picker("Sort direction", selection: $draftSortDirection) {
+                            ForEach(SortDirection.allCases) { direction in
+                                Label(direction.rawValue, systemImage: direction == .ascending ? "arrow.up" : "arrow.down")
+                                    .tag(direction)
+                            }
+                        }
+                        .pickerStyle(.segmented)
                     }
-                    .pickerStyle(.segmented)
                 }
 
                 Section("View Style") {
@@ -839,6 +860,7 @@ private struct RemoteLibraryOptionsSheet: View {
                     Button("Cancel", role: .cancel) { dismiss() }
                     Button("Apply") {
                         remote.grouping = draftGrouping
+                        remote.sort = draftSort
                         remote.sortDirection = draftSortDirection
                         settings.albumLayout = draftLayout
                         settings.libraryThumbnailSize = draftThumbnailSize
@@ -849,6 +871,7 @@ private struct RemoteLibraryOptionsSheet: View {
             }
             .onAppear {
                 draftGrouping = remote.grouping
+                draftSort = remote.sort
                 draftSortDirection = remote.sortDirection
                 draftLayout = settings.albumLayout
                 draftThumbnailSize = settings.libraryThumbnailSize
@@ -891,7 +914,7 @@ private struct RemoteArtistCollectionView: View {
   @Binding var selectionMode: Bool
   @Binding var selectedIDs: Set<String>
   let onBeginSelection: (String) -> Void
-  private let artistIDs: [String]
+  private let sectionIdentities: [String]
   @State private var sections: [ArtistIndexSection<RemoteArtist>] = []
   @State private var destinationArtist: RemoteArtist?
   @State private var longPressRecognized = false
@@ -908,11 +931,11 @@ private struct RemoteArtistCollectionView: View {
     _selectionMode = selectionMode
     _selectedIDs = selectedIDs
     self.onBeginSelection = onBeginSelection
-    self.artistIDs = artists.map(\.id)
+    self.sectionIdentities = artists.map { "\($0.id)|\($0.genreSummary ?? "")" }
   }
 
   private var sectionInputKey: String {
-    "\(sortDirection.rawValue)|\(artistIDs.joined(separator: ","))"
+    "\(sortDirection.rawValue)|\(sectionIdentities.joined(separator: ","))"
   }
 
     private var columns: [GridItem] {
@@ -987,6 +1010,7 @@ private struct RemoteArtistCollectionView: View {
                         subtitle: "\(artist.albums.count) albums • \(artist.tracks.count) tracks",
                         artwork: RemoteArtworkContext(artist),
                         large: settings.albumLayout == .large,
+                        artistGenre: artist.genreSummary
                     )
                     if selectionMode {
                         DownloadSelectionBubble(isSelected: selectedIDs.contains(artist.id))
@@ -1131,6 +1155,7 @@ private struct RemoteArtistTile: View {
                 .font(.caption2)
                 .foregroundStyle(.secondary)
                 .lineLimit(1)
+            ArtistGenreLabel(summary: artist.genreSummary)
         }
     }
 }
@@ -1142,6 +1167,8 @@ private struct RemoteAlbumCollectionView: View {
   @EnvironmentObject private var layeredNavigation: ResonanceLayerNavigation
   let albums: [RemoteAlbum]
   let sortDirection: SortDirection
+  let sort: LibrarySort?
+  let browseRevision: Int
   @Binding var selectionMode: Bool
   @Binding var selectedIDs: Set<String>
   let onBeginSelection: (String) -> Void
@@ -1153,12 +1180,16 @@ private struct RemoteAlbumCollectionView: View {
   init(
     albums: [RemoteAlbum],
     sortDirection: SortDirection,
+    sort: LibrarySort?,
+    browseRevision: Int,
     selectionMode: Binding<Bool>,
     selectedIDs: Binding<Set<String>>,
     onBeginSelection: @escaping (String) -> Void
   ) {
     self.albums = albums
     self.sortDirection = sortDirection
+    self.sort = sort
+    self.browseRevision = browseRevision
     _selectionMode = selectionMode
     _selectedIDs = selectedIDs
     self.onBeginSelection = onBeginSelection
@@ -1166,7 +1197,7 @@ private struct RemoteAlbumCollectionView: View {
   }
 
   private var sectionInputKey: String {
-    "\(sortDirection.rawValue)|\(albumIDs.joined(separator: ","))"
+    "\(browseRevision)|\(sort?.rawValue ?? "")|\(sortDirection.rawValue)|\(albumIDs.joined(separator: ","))"
   }
 
     private var columns: [GridItem] {
@@ -1176,46 +1207,11 @@ private struct RemoteAlbumCollectionView: View {
         )
     }
 
-  private static func makeSections(
-    _ albums: [RemoteAlbum],
-    ascending: Bool
-  ) -> [ArtistIndexSection<RemoteAlbum>] {
-    let grouped = Dictionary(grouping: albums) { resonanceArtistIndexKey($0.title) }
-    let order = resonanceArtistIndexOrder(
-        for: Array(grouped.keys),
-            ascending: ascending
-        )
-        return order.compactMap { key in
-            guard let values = grouped[key], !values.isEmpty else { return nil }
-            let sorted = values.sorted { $0.title.localizedStandardCompare($1.title) == .orderedAscending }
-            return ArtistIndexSection(
-                key: key,
-              items: ascending ? sorted : Array(sorted.reversed())
-            )
-        }
-    }
-
   private func toggleSelection(_ album: RemoteAlbum) {
     if selectedIDs.contains(album.id) {
       selectedIDs.remove(album.id)
     } else {
       selectedIDs.insert(album.id)
-    }
-  }
-
-  @ViewBuilder
-  private func audiobookMenu(for album: RemoteAlbum) -> some View {
-    Button {
-      player.toggleAudiobook(albumArtist: album.artist, album: album.title)
-    } label: {
-      Label(
-        player.isAudiobook(albumArtist: album.artist, album: album.title)
-          ? "Unmark as Audiobook"
-          : "Mark as Audiobook",
-        systemImage: player.isAudiobook(albumArtist: album.artist, album: album.title)
-          ? "book.closed.fill"
-          : "book.closed"
-      )
     }
   }
 
@@ -1277,7 +1273,7 @@ private struct RemoteAlbumCollectionView: View {
         .buttonStyle(ResonanceSwipeAwareButtonStyle())
         .contentShape(Rectangle())
         .contextMenu {
-          audiobookMenu(for: album)
+          RemoteAudiobookAlbumActions(album: album)
         }
         .simultaneousGesture(
             LongPressGesture(minimumDuration: 0.45, maximumDistance: 12)
@@ -1328,8 +1324,9 @@ private struct RemoteAlbumCollectionView: View {
                                             .listRowSeparator(.hidden)
                                     }
                                 } header: {
-                                    Text(section.key)
-                                        .foregroundStyle(settings.textAccentColor)
+                                    if !section.key.isEmpty {
+                                        Text(section.key).foregroundStyle(settings.textAccentColor)
+                                    }
                                 }
                                 .listRowBackground(Color.clear)
                                 .listRowSeparator(.hidden)
@@ -1343,7 +1340,7 @@ private struct RemoteAlbumCollectionView: View {
                     }
                 }
 
-                if sections.count > 1 {
+                if (sort == nil || sort == .title) && sections.count > 1 {
                     VerticalArtistIndex(
                         keys: sections.map(\.key),
                         diagnosticSurface: "streaming-albums"
@@ -1369,7 +1366,7 @@ private struct RemoteAlbumCollectionView: View {
                 ResonanceThemeBackdrop()
             }
             .task(id: sectionInputKey) {
-                sections = Self.makeSections(albums, ascending: sortDirection == .ascending)
+                sections = libraryAlbumSections(albums, sort: sort, ascending: sortDirection == .ascending)
                 }
             }
             .fullScreenCover(item: $destinationAlbum) { album in
@@ -1389,6 +1386,7 @@ private struct RemoteTrackCollectionView: View {
     @State private var playlistItems: [RemoteTrackItem] = []
     @State private var showingPlaylistPicker = false
     let tracks: [RemoteTrackItem]
+    var sort: LibrarySort? = nil
 
     var body: some View {
         List {
@@ -1396,7 +1394,7 @@ private struct RemoteTrackCollectionView: View {
                 Button {
                     Task { await remote.play(track, in: tracks, using: player) }
                 } label: {
-                    RemoteTrackRow(track: track, isPlaying: player.currentTrack?.id == track.id)
+                    RemoteTrackRow(track: track, isPlaying: player.currentTrack?.id == track.id, sortDetail: sort?.detail(for: track))
                 }
                 .buttonStyle(.plain)
                 .remoteTrackSwipeActions(track)
@@ -1577,18 +1575,7 @@ struct RemoteArtistDetailView: View {
         .buttonStyle(.plain)
         .buttonStyle(ResonanceSwipeAwareButtonStyle())
         .contextMenu {
-            Button {
-                player.toggleAudiobook(albumArtist: album.artist, album: album.title)
-            } label: {
-                Label(
-                    player.isAudiobook(albumArtist: album.artist, album: album.title)
-                        ? "Unmark as Audiobook"
-                        : "Mark as Audiobook",
-                    systemImage: player.isAudiobook(albumArtist: album.artist, album: album.title)
-                        ? "book.closed.fill"
-                        : "book.closed"
-                )
-            }
+            RemoteAudiobookAlbumActions(album: album)
             Divider()
             Button {
                 downloads.requestDownload(album.tracks, into: library)
@@ -1729,18 +1716,7 @@ struct RemoteArtistDetailView: View {
                                             .buttonStyle(ResonanceSwipeAwareButtonStyle())
                                             .listRowBackground(Color.clear)
                                             .contextMenu {
-                                                Button {
-                                                    player.toggleAudiobook(albumArtist: album.artist, album: album.title)
-                                                } label: {
-                                                    Label(
-                                                        player.isAudiobook(albumArtist: album.artist, album: album.title)
-                                                            ? "Unmark as Audiobook"
-                                                            : "Mark as Audiobook",
-                                                        systemImage: player.isAudiobook(albumArtist: album.artist, album: album.title)
-                                                            ? "book.closed.fill"
-                                                            : "book.closed"
-                                                    )
-                                                }
+                                                RemoteAudiobookAlbumActions(album: album)
                                                 Divider()
                                                 Button {
                                                     downloads.requestDownload(album.tracks, into: library)
@@ -2172,7 +2148,10 @@ struct RemoteAlbumDetailView: View {
                 } else {
                 HStack(alignment: .center, spacing: 16) {
                     VStack(spacing: 10) {
-                        ResonanceHeroActionButton(title: "Play", systemImage: "play.fill", tint: settings.accentColor, prominent: true) {
+                        ResonanceHeroActionButton(
+                            title: player.remoteAudiobookResumeBookmark(in: album) == nil ? "Play" : "Resume",
+                            systemImage: "play.fill", tint: settings.accentColor, prominent: true
+                        ) {
                             Task { await remote.playAlbum(album, using: player) }
                         }
                         RemoteDownloadHeroMenu(scope: "Album", tracks: album.tracks)
@@ -2204,18 +2183,7 @@ struct RemoteAlbumDetailView: View {
             }
             .resonanceHeroSurface()
             .contextMenu {
-                Button {
-                    player.toggleAudiobook(albumArtist: album.artist, album: album.title)
-                } label: {
-                    Label(
-                        player.isAudiobook(albumArtist: album.artist, album: album.title)
-                            ? "Unmark as Audiobook"
-                            : "Mark as Audiobook",
-                        systemImage: player.isAudiobook(albumArtist: album.artist, album: album.title)
-                            ? "book.closed.fill"
-                            : "book.closed"
-                    )
-                }
+                RemoteAudiobookAlbumActions(album: album)
             }
             .resonanceTabSwipeObserver()
         }
@@ -2788,19 +2756,22 @@ private struct RemoteCollectionRow: View {
     let artwork: RemoteArtworkContext
     let large: Bool
     let artworkBorderColor: Color?
+    let artistGenre: String?
 
     init(
         title: String,
         subtitle: String,
         artwork: RemoteArtworkContext,
         large: Bool,
-        artworkBorderColor: Color? = nil
+        artworkBorderColor: Color? = nil,
+        artistGenre: String? = nil
     ) {
         self.title = title
         self.subtitle = subtitle
         self.artwork = artwork
         self.large = large
         self.artworkBorderColor = artworkBorderColor
+        self.artistGenre = artistGenre
     }
 
     var body: some View {
@@ -2818,9 +2789,31 @@ private struct RemoteCollectionRow: View {
                     .font(large ? .subheadline : .caption2)
                     .foregroundStyle(.secondary)
                     .lineLimit(1)
+                ArtistGenreLabel(summary: artistGenre)
             }
         }
         .padding(.vertical, large ? 2 : 0)
+    }
+}
+
+private struct RemoteAudiobookAlbumActions: View {
+    @EnvironmentObject private var player: PlayerController
+    let album: RemoteAlbum
+
+    var body: some View {
+        let marked = player.isRemoteAudiobook(album)
+        Button {
+            player.toggleRemoteAudiobook(album)
+        } label: {
+            Label(marked ? "Unmark as Audiobook" : "Mark as Audiobook", systemImage: marked ? "book.closed.fill" : "book.closed")
+        }
+        if player.hasRemoteAudiobookOverride(album) {
+            Button {
+                player.useRemoteAudiobookTags(album)
+            } label: {
+                Label("Use Genre Tag", systemImage: "tag")
+            }
+        }
     }
 }
 
@@ -2830,6 +2823,7 @@ private struct RemoteTrackRow: View {
     let isPlaying: Bool
     var showsArtist: Bool = true
     var large: Bool = false
+    var sortDetail: String? = nil
 
     var body: some View {
         HStack(spacing: large ? 12 : 10) {
@@ -2850,7 +2844,7 @@ private struct RemoteTrackRow: View {
             VStack(alignment: .leading, spacing: large ? 4 : 2) {
                 Text(track.title).lineLimit(1)
                 if showsArtist {
-                    Text("\(track.artist) • \(track.album)")
+                    Text([track.artist, track.album, sortDetail].compactMap { $0 }.joined(separator: " • "))
                         .font(large ? .subheadline : .caption)
                         .foregroundStyle(.secondary)
                         .lineLimit(1)

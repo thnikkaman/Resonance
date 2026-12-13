@@ -7,10 +7,10 @@ struct Track: Identifiable, Hashable, Codable, Sendable {
     var artist: String
     var albumArtist: String
     var album: String
-    var genre: String?
     var trackNumber: Int
     var discNumber: Int
     var releaseYear: Int
+    var genre: String?
     var duration: Double
     var fileURL: URL?
     var artworkData: Data?
@@ -20,8 +20,8 @@ struct Track: Identifiable, Hashable, Codable, Sendable {
 
     init(
         id: UUID = UUID(), title: String, artist: String, albumArtist: String = "",
-        album: String, trackNumber: Int = 0, discNumber: Int = 1, genre: String? = nil,
-        releaseYear: Int = 0, duration: Double = 0, fileURL: URL? = nil,
+        album: String, trackNumber: Int = 0, discNumber: Int = 1,
+        releaseYear: Int = 0, genre: String? = nil, duration: Double = 0, fileURL: URL? = nil,
         artworkData: Data? = nil, artworkIsEmbedded: Bool = false,
         dateAdded: Date = Date(), sourceByteSize: Int64 = 0
     ) {
@@ -30,10 +30,10 @@ struct Track: Identifiable, Hashable, Codable, Sendable {
         self.artist = artist
         self.albumArtist = albumArtist.isEmpty ? artist : albumArtist
         self.album = album
-        self.genre = genre
         self.trackNumber = trackNumber
         self.discNumber = discNumber
         self.releaseYear = releaseYear
+        self.genre = genre?.trimmingCharacters(in: .whitespacesAndNewlines).nilIfEmpty
         self.duration = duration
         self.fileURL = fileURL
         self.artworkData = artworkData
@@ -46,6 +46,10 @@ struct Track: Identifiable, Hashable, Codable, Sendable {
         return scheme == "https"
     }
 
+}
+
+private extension String {
+    var nilIfEmpty: String? { isEmpty ? nil : self }
 }
 
 struct Album: Identifiable, Hashable {
@@ -95,6 +99,7 @@ struct Artist: Identifiable, Hashable {
     let customArtworkData: Data?
     let hasArtworkOverride: Bool
     let hasMetadataOverride: Bool
+    let genreSummary: String?
 
     init(
         id: String,
@@ -103,7 +108,8 @@ struct Artist: Identifiable, Hashable {
         usesAlbumArtist: Bool = false,
         customArtworkData: Data? = nil,
         hasArtworkOverride: Bool = false,
-        hasMetadataOverride: Bool = false
+        hasMetadataOverride: Bool = false,
+        genreSummary: String? = nil
     ) {
         self.id = id
         self.name = name
@@ -112,6 +118,7 @@ struct Artist: Identifiable, Hashable {
         self.customArtworkData = customArtworkData
         self.hasArtworkOverride = hasArtworkOverride
         self.hasMetadataOverride = hasMetadataOverride
+        self.genreSummary = genreSummary
     }
 
     var artworkData: Data? {
@@ -141,6 +148,186 @@ enum SortDirection: String, CaseIterable, Identifiable {
     case ascending = "Ascending"
     case descending = "Descending"
     var id: String { rawValue }
+}
+
+enum LibraryContent: String, CaseIterable, Identifiable, Sendable {
+    case all = "All"
+    case music = "Music"
+    case audiobooks = "Audiobooks"
+    var id: String { rawValue }
+
+    func includes(isAudiobook: Bool) -> Bool {
+        switch self {
+        case .all: true
+        case .music: !isAudiobook
+        case .audiobooks: isAudiobook
+        }
+    }
+}
+
+protocol LibrarySortItem: Identifiable where ID: Comparable {
+    var title: String { get }
+    var artist: String { get }
+    var releaseYear: Int { get }
+    var browseGenre: LibraryGenre? { get }
+    var browseDateAdded: Date? { get }
+}
+
+extension Track: LibrarySortItem {
+    var browseGenre: LibraryGenre? { LibraryGenre(genre) }
+    var browseDateAdded: Date? { dateAdded }
+}
+
+extension Album: LibrarySortItem {
+    var browseGenre: LibraryGenre? { primaryGenre }
+    var browseDateAdded: Date? { tracks.map(\.dateAdded).min() }
+}
+
+enum LibrarySort: String, CaseIterable, Identifiable, Sendable {
+    case title = "Title"
+    case artist = "Artist"
+    case genre = "Genre"
+    case releaseYear = "Release Year"
+    case dateAdded = "Date Added"
+    var id: String { rawValue }
+
+    func ordered<Item: LibrarySortItem>(_ items: [Item], direction: SortDirection) -> [Item] {
+        switch self {
+        case .title:
+            ordered(items, direction: direction, title: \.title, key: { $0.title }, compare: Self.compareText)
+        case .artist:
+            ordered(items, direction: direction, title: \.title, key: { $0.artist }, compare: Self.compareText)
+        case .genre:
+            ordered(items, direction: direction, title: \.title, key: { $0.browseGenre?.id }, compare: Self.compareText)
+        case .releaseYear:
+            ordered(items, direction: direction, title: \.title, key: { $0.releaseYear > 0 ? $0.releaseYear : nil }, compare: Self.compareValues)
+        case .dateAdded:
+            ordered(items, direction: direction, title: \.title, key: \.browseDateAdded, compare: Self.compareValues)
+        }
+    }
+
+    func detail<Item: LibrarySortItem>(for item: Item) -> String? {
+        switch self {
+        case .genre: item.browseGenre?.name ?? "Untagged"
+        case .releaseYear: item.releaseYear > 0 ? String(item.releaseYear) : "Unknown year"
+        case .dateAdded: item.browseDateAdded?.formatted(date: .abbreviated, time: .omitted) ?? "Unknown date"
+        case .title, .artist: nil
+        }
+    }
+
+    private func ordered<Item: Identifiable, Key>(
+        _ items: [Item], direction: SortDirection, title: KeyPath<Item, String>,
+        key: (Item) -> Key?, compare: (Key, Key) -> ComparisonResult
+    ) -> [Item] where Item.ID: Comparable {
+        let forward: ComparisonResult = direction == .ascending ? .orderedAscending : .orderedDescending
+        return items.map { (item: $0, key: key($0)) }.sorted { lhs, rhs in
+            switch (lhs.key, rhs.key) {
+            case let (left?, right?):
+                let order = compare(left, right)
+                if order != .orderedSame { return order == forward }
+            case (_?, nil): return true
+            case (nil, _?): return false
+            case (nil, nil): break
+            }
+            let titleOrder = Self.compareText(lhs.item[keyPath: title], rhs.item[keyPath: title])
+            if titleOrder != .orderedSame { return titleOrder == forward }
+            return lhs.item.id < rhs.item.id
+        }.map(\.item)
+    }
+
+    private static func compareText(_ lhs: String, _ rhs: String) -> ComparisonResult {
+        lhs.localizedStandardCompare(rhs)
+    }
+
+    private static func compareValues<Value: Comparable>(_ lhs: Value, _ rhs: Value) -> ComparisonResult {
+        if lhs == rhs { return .orderedSame }
+        return lhs < rhs ? .orderedAscending : .orderedDescending
+    }
+}
+
+struct LibraryGenre: Identifiable, Equatable {
+    let id: String
+    let name: String
+
+    init?(_ tag: String?) {
+        guard let name = tag?.trimmingCharacters(in: .whitespacesAndNewlines), !name.isEmpty else { return nil }
+        self.name = name
+        id = name.folding(options: [.caseInsensitive, .diacriticInsensitive], locale: Locale(identifier: "en_US_POSIX"))
+    }
+
+    var isAudiobook: Bool {
+        ["audiobook", "audiobooks", "audio book", "audio books", "audio-book", "audio-books"].contains(id)
+    }
+
+    static func summary<S: Sequence>(_ genres: S) -> String? where S.Element == LibraryGenre {
+        var namesByID: [String: String] = [:]
+        for genre in genres {
+            namesByID[genre.id] = min(namesByID[genre.id] ?? genre.name, genre.name)
+        }
+        guard !namesByID.isEmpty else { return nil }
+        return namesByID.values.sorted { $0.localizedStandardCompare($1) == .orderedAscending }
+            .joined(separator: " • ")
+    }
+}
+
+extension Album {
+    var primaryGenre: LibraryGenre? {
+        tracks.lazy.compactMap { LibraryGenre($0.genre) }.first
+    }
+}
+
+struct AudiobookAlbumSelection: Equatable {
+    var marked: Set<String> = []
+    var tagged: Set<String> = []
+    var excluded: Set<String> = []
+    var remoteTagged: Set<String> = []
+    var remoteExcluded: Set<String> = []
+
+    func contains(_ key: String, local: Bool) -> Bool {
+        if local { return marked.contains(key) || (tagged.contains(key) && !excluded.contains(key)) }
+        return marked.contains(key) || (remoteTagged.contains(key) && !remoteExcluded.contains(key))
+    }
+
+    mutating func setLocal(_ isAudiobook: Bool, keys: Set<String>) {
+        if isAudiobook {
+            marked.formUnion(keys)
+            excluded.subtract(keys)
+        } else {
+            marked.subtract(keys)
+            excluded.formUnion(keys)
+        }
+    }
+
+    mutating func setRemote(_ isAudiobook: Bool, keys: Set<String>) {
+        if isAudiobook {
+            marked.formUnion(keys)
+            remoteExcluded.subtract(keys)
+        } else {
+            marked.subtract(keys)
+            remoteExcluded.formUnion(keys)
+        }
+    }
+
+    mutating func useTags(for keys: Set<String>, local: Bool = true) {
+        marked.subtract(keys)
+        if local {
+            excluded.subtract(keys)
+        } else {
+            remoteExcluded.subtract(keys)
+        }
+    }
+
+    static func key(albumArtist: String, album: String) -> String {
+        [albumArtist, album].map {
+            $0.trimmingCharacters(in: .whitespacesAndNewlines)
+                .folding(options: [.caseInsensitive, .diacriticInsensitive], locale: .current)
+                .lowercased()
+        }.joined(separator: "|")
+    }
+
+    static func key(for track: Track) -> String {
+        key(albumArtist: track.albumArtist, album: track.album)
+    }
 }
 
 enum AlbumLayout: String, CaseIterable, Identifiable {

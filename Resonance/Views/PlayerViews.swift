@@ -1,5 +1,6 @@
 import SwiftUI
 import UniformTypeIdentifiers
+import GoogleCast
 
 struct NowPlayingView: View {
   @EnvironmentObject private var player: PlayerController
@@ -7,6 +8,7 @@ struct NowPlayingView: View {
   @EnvironmentObject private var remote: RemoteLibraryStore
   @EnvironmentObject private var settings: AppSettings
   @EnvironmentObject private var lyricsStore: LyricsStore
+  @EnvironmentObject private var headphoneBattery: HeadphoneBatteryMonitor
   @EnvironmentObject private var layeredNavigationState: ResonanceLayerNavigation
   @State private var showingQueue = false
   @State private var showingBookmarks = false
@@ -34,7 +36,7 @@ struct NowPlayingView: View {
   }
 
   var body: some View {
-    VStack(spacing: settings.focusAlbumArt ? 8 : 18) {
+    VStack(spacing: 0) {
       VStack(spacing: settings.focusAlbumArt ? 6 : 14) {
         ZStack {
           NowPlayingArtworkPager(
@@ -64,19 +66,36 @@ struct NowPlayingView: View {
       TrackScrubber()
         .frame(maxWidth: 320)
 
+      Spacer(minLength: 10)
+
       NowPlayingTransportControls()
 
+      Spacer(minLength: 10)
+
       NowPlayingSecondaryControls(
-        showingQueue: $showingQueue,
         showingBookmarks: $showingBookmarks,
-        showingLyrics: $showingLyrics,
-        showingLyricsFileImporter: $showingLyricsFileImporter,
-        lyricsImportTrackID: $lyricsImportTrackID
+        showingPlaylistPicker: $showingPlaylistPicker
       )
+
+      Spacer(minLength: 10)
+
+      NowPlayingVolumeControls()
+
+      if player.sleepTimerOption != .off {
+        Spacer(minLength: 10)
+        Text("Sleep timer: \(player.sleepTimerLabel)")
+          .font(.caption)
+          .foregroundStyle(settings.textAccentColor.opacity(0.72))
+      }
+
+      Spacer(minLength: 10)
 
       NowPlayingLowerControls(
         openLibrary: openLibrary,
-        openVisualizer: openVisualizer
+        openVisualizer: openVisualizer,
+        showingLyrics: $showingLyrics,
+        showingLyricsFileImporter: $showingLyricsFileImporter,
+        lyricsImportTrackID: $lyricsImportTrackID
       )
     }
     .padding(.horizontal, 16)
@@ -202,6 +221,8 @@ struct NowPlayingView: View {
         searchLocalSiblingFile: player.isCurrentAudiobook
       )
     }
+    .onAppear { headphoneBattery.start() }
+    .onDisappear { headphoneBattery.stop() }
   }
 
   private var lyricsRequestKey: String {
@@ -487,92 +508,106 @@ private struct NowPlayingLowerControls: View {
   @EnvironmentObject private var settings: AppSettings
   let openLibrary: () -> Void
   let openVisualizer: () -> Void
+  @Binding var showingLyrics: Bool
+  @Binding var showingLyricsFileImporter: Bool
+  @Binding var lyricsImportTrackID: UUID?
 
   private var secondaryColor: Color {
     settings.textAccentColor.opacity(0.72)
   }
 
   var body: some View {
-    Group {
-      HStack(spacing: settings.focusAlbumArt ? 4 : 8) {
-        Image(systemName: "speaker.fill")
-          .font(.caption)
-          .foregroundStyle(secondaryColor)
-        VolumeSlider(value: $player.volume, tint: settings.accentColor)
-        Image(systemName: "speaker.wave.3.fill")
-          .font(.caption)
-          .foregroundStyle(secondaryColor)
-      }
-      .frame(maxWidth: 300)
-      .tint(settings.accentColor)
-
-      if player.sleepTimerOption != .off {
-        Label("Sleep timer: \(player.sleepTimerLabel)", systemImage: "moon.zzz.fill")
-          .font(.caption)
-          .foregroundStyle(secondaryColor)
-      }
-
-      HStack {
+      HStack(spacing: 0) {
         Button(action: openLibrary) {
-          HStack(spacing: settings.focusAlbumArt ? 4 : 6) {
-            Text("Browse Library")
-            Image(systemName: "chevron.right")
-          }
+          Image(systemName: "books.vertical")
         }
-        .buttonStyle(.bordered)
+        .accessibilityLabel("Open library")
+        .frame(maxWidth: .infinity)
+
+        NowPlayingLyricsControl(
+          showingLyrics: $showingLyrics,
+          showingFileImporter: $showingLyricsFileImporter,
+          importTrackID: $lyricsImportTrackID
+        )
+        .frame(maxWidth: .infinity)
 
         Button(action: openVisualizer) {
-          Label("Visualizer", systemImage: "sparkles.tv")
+          Image("MilkDrop")
+            .resizable()
+            .scaledToFit()
+            .frame(width: 24, height: 24)
         }
-        .buttonStyle(.bordered)
+        .accessibilityLabel("Open MilkDrop visualizer")
         .disabled(player.currentTrack == nil)
+        .frame(maxWidth: .infinity)
+
+        Menu {
+          ForEach(SleepTimerOption.allCases) { option in
+            Button {
+              player.setSleepTimer(option)
+            } label: {
+              if option == player.sleepTimerOption {
+                Label(option.rawValue, systemImage: "checkmark")
+              } else {
+                Text(option.rawValue)
+              }
+            }
+          }
+        } label: {
+          Image(systemName: player.sleepTimerOption == .off ? "moon.zzz" : "moon.zzz.fill")
+            .foregroundStyle(player.sleepTimerOption == .off ? secondaryColor : settings.accentColor)
+        }
+        .accessibilityLabel("Sleep timer: \(player.sleepTimerLabel)")
+        .frame(maxWidth: .infinity)
 
         Button(action: player.stop) {
-          Label("Stop", systemImage: "stop.fill")
+          Image(systemName: "stop.fill")
         }
-        .buttonStyle(.bordered)
+        .accessibilityLabel("Stop playback")
+        .frame(maxWidth: .infinity)
       }
+      .font(.title3)
+      .foregroundStyle(secondaryColor)
       .tint(settings.accentColor)
-      .controlSize(settings.focusAlbumArt ? .small : .regular)
+      .frame(maxWidth: 420)
+  }
+}
+
+private struct NowPlayingVolumeControls: View {
+  @EnvironmentObject private var player: PlayerController
+  @EnvironmentObject private var settings: AppSettings
+
+  private var secondaryColor: Color {
+    settings.textAccentColor.opacity(0.72)
+  }
+
+  var body: some View {
+    HStack(spacing: settings.focusAlbumArt ? 4 : 8) {
+      Image(systemName: "speaker.fill")
+        .font(.caption)
+        .foregroundStyle(secondaryColor)
+      VolumeSlider(value: $player.volume, tint: settings.accentColor)
+      Image(systemName: "speaker.wave.3.fill")
+        .font(.caption)
+        .foregroundStyle(secondaryColor)
     }
+    .frame(maxWidth: 300)
+    .tint(settings.accentColor)
   }
 }
 
 private struct NowPlayingSecondaryControls: View {
   @EnvironmentObject private var player: PlayerController
-  @EnvironmentObject private var library: LibraryStore
   @EnvironmentObject private var settings: AppSettings
-  @Binding var showingQueue: Bool
   @Binding var showingBookmarks: Bool
-  @Binding var showingLyrics: Bool
-  @Binding var showingLyricsFileImporter: Bool
-  @Binding var lyricsImportTrackID: UUID?
-
-  private var currentTrackIsFavorite: Bool {
-    guard let track = player.currentTrack else { return false }
-    return library.isFavorite(track)
-  }
+  @Binding var showingPlaylistPicker: Bool
 
   private var secondaryColor: Color {
     settings.textAccentColor.opacity(0.72)
   }
 
-  private func playbackRateLabel(_ rate: Double) -> String {
-    String(format: "%g×", rate)
-  }
-
   var body: some View {
     HStack(spacing: 0) {
-      Button {
-        if let track = player.currentTrack { library.toggleFavorite(track) }
-      } label: {
-        Image(systemName: currentTrackIsFavorite ? "heart.fill" : "heart")
-          .foregroundStyle(currentTrackIsFavorite ? settings.accentColor : secondaryColor)
-      }
-      .disabled(player.currentTrack == nil)
-      .accessibilityLabel(currentTrackIsFavorite ? "Remove from favorites" : "Add to favorites")
-      .frame(maxWidth: .infinity)
-
       Button {
         showingBookmarks = true
       } label: {
@@ -594,35 +629,6 @@ private struct NowPlayingSecondaryControls: View {
       .disabled(player.currentTrack == nil)
       .accessibilityLabel("Playback bookmarks")
       .frame(maxWidth: .infinity)
-
-      NowPlayingLyricsControl(
-        showingLyrics: $showingLyrics,
-        showingFileImporter: $showingLyricsFileImporter,
-        importTrackID: $lyricsImportTrackID
-      )
-      .frame(maxWidth: .infinity)
-
-      if player.isCurrentAudiobook {
-        Menu {
-          ForEach([0.75, 1.0, 1.25, 1.5, 1.75, 2.0], id: \.self) { rate in
-            Button {
-              player.setPlaybackRate(rate)
-            } label: {
-              if abs(player.playbackRate - rate) < 0.01 {
-                Label("\(rate, specifier: "%g")×", systemImage: "checkmark")
-              } else {
-                Text(playbackRateLabel(rate))
-              }
-            }
-          }
-        } label: {
-          Text(playbackRateLabel(player.playbackRate))
-            .font(.caption.weight(.bold).monospacedDigit())
-            .foregroundStyle(secondaryColor)
-        }
-        .accessibilityLabel("Audiobook playback speed")
-        .frame(maxWidth: .infinity)
-      }
 
       Button(action: player.toggleShuffle) {
         Image(systemName: "shuffle")
@@ -647,32 +653,17 @@ private struct NowPlayingSecondaryControls: View {
       .frame(maxWidth: .infinity)
 
       Button {
-        showingQueue = true
+        showingPlaylistPicker = true
       } label: {
-        Image(systemName: "list.bullet")
+        Image(systemName: "music.note.list")
       }
-      .accessibilityLabel("Show playback queue")
+      .disabled(player.currentTrack == nil)
+      .accessibilityLabel("Add current track to playlist")
       .frame(maxWidth: .infinity)
 
-      Menu {
-        ForEach(SleepTimerOption.allCases) { option in
-          Button {
-            player.setSleepTimer(option)
-          } label: {
-            if option == player.sleepTimerOption {
-              Label(option.rawValue, systemImage: "checkmark")
-            } else {
-              Text(option.rawValue)
-            }
-          }
-        }
-      } label: {
-        Image(systemName: player.sleepTimerOption == .off ? "moon.zzz" : "moon.zzz.fill")
-          .foregroundStyle(
-            player.sleepTimerOption == .off ? secondaryColor : settings.accentColor
-          )
-      }
-      .accessibilityLabel("Sleep timer: \(player.sleepTimerLabel)")
+      GoogleCastRoutePicker(tint: secondaryColor)
+        .frame(width: 36, height: 36)
+        .accessibilityLabel("Choose Google Cast output")
       .frame(maxWidth: .infinity)
     }
     .font(settings.focusAlbumArt ? .body : .title3)
@@ -684,6 +675,7 @@ private struct NowPlayingSecondaryControls: View {
 private struct NowPlayingTransportControls: View {
   @EnvironmentObject private var player: PlayerController
   @EnvironmentObject private var settings: AppSettings
+  @EnvironmentObject private var headphoneBattery: HeadphoneBatteryMonitor
 
   var body: some View {
     HStack(spacing: 0) {
@@ -726,6 +718,11 @@ private struct NowPlayingTransportControls: View {
     .font(settings.focusAlbumArt ? .title3 : .title2)
     .frame(maxWidth: 420)
     .padding(.horizontal, settings.focusAlbumArt ? 0 : 4)
+    .background {
+      HeadphoneBatteryBackdrop(monitor: headphoneBattery)
+        .allowsHitTesting(false)
+        .accessibilityHidden(true)
+    }
   }
 }
 
@@ -1147,12 +1144,12 @@ private struct TrackScrubber: View {
           Capsule()
             .fill(.secondary.opacity(0.28))
             .frame(height: 4)
-            .offset(y: 34)
+            .offset(y: settings.focusAlbumArt ? 8 : 34)
 
           Capsule()
             .fill(settings.accentColor)
             .frame(width: max(4, thumbX), height: 4)
-            .offset(y: 34)
+            .offset(y: settings.focusAlbumArt ? 8 : 34)
 
           Circle()
             .fill(settings.accentColor)
@@ -1163,7 +1160,9 @@ private struct TrackScrubber: View {
                 max(0, thumbX - (isScrubbing ? 11 : 8)),
                 width - (isScrubbing ? 22 : 16)
               ),
-              y: isScrubbing ? 25 : 28
+              y: settings.focusAlbumArt
+                ? (isScrubbing ? -1 : 2)
+                : (isScrubbing ? 25 : 28)
             )
             .animation(.easeOut(duration: 0.12), value: isScrubbing)
         }
@@ -1194,7 +1193,7 @@ private struct TrackScrubber: View {
           }
         }
       }
-      .frame(height: 50)
+      .frame(height: settings.focusAlbumArt ? 40 : 50)
 
       HStack {
         Text(format(displayedTime))
@@ -1496,5 +1495,113 @@ struct MiniPlayerView: View {
         .stroke(settings.accentColor.opacity(0.3), lineWidth: 1)
     }
     .shadow(radius: 5, y: 2)
+  }
+}
+
+private struct HeadphoneBatteryBackdrop: View {
+  @ObservedObject var monitor: HeadphoneBatteryMonitor
+
+  var body: some View {
+    if monitor.deviceName != nil {
+      let leftPresent = monitor.leftLevel.map { $0 > 0 } ?? true
+      let rightPresent = monitor.rightLevel.map { $0 > 0 } ?? true
+      if !monitor.isEarbudAccessory {
+        BatterySilhouette(image: "BatteryHeadset", level: monitor.headphoneLevel)
+          .frame(width: 592, height: 216)
+          .opacity(0.3)
+      } else if monitor.isEarbudAccessory {
+        let caseImage = !leftPresent ? "BatteryCaseLeft"
+          : (!rightPresent ? "BatteryCaseRight" : "BatteryCase")
+        let storedMask = !leftPresent ? "BatteryCaseLeftStoredMask"
+          : (!rightPresent ? "BatteryCaseRightStoredMask" : nil)
+        HStack(spacing: 0) {
+          if leftPresent {
+            BatterySilhouette(image: "BatteryEarbudLeft", level: monitor.leftLevel)
+              .frame(width: 128, height: 104)
+          } else {
+            Color.clear.frame(width: 128, height: 104)
+          }
+
+          BatterySilhouette(
+            image: caseImage,
+            level: monitor.caseLevel,
+            storedMasks: storedMask.map { [$0] } ?? []
+          )
+          .frame(width: 148, height: 104)
+
+          if rightPresent {
+            BatterySilhouette(image: "BatteryEarbudRight", level: monitor.rightLevel)
+              .frame(width: 128, height: 104)
+          } else {
+            Color.clear.frame(width: 128, height: 104)
+          }
+        }
+        .frame(maxWidth: 440)
+        .frame(height: 108)
+        .opacity(0.3)
+      }
+    }
+  }
+}
+
+private struct BatterySilhouette: View {
+  let image: String
+  let level: Int?
+  var storedMasks: [String] = []
+
+  var body: some View {
+    GeometryReader { geometry in
+      ZStack(alignment: .bottom) {
+        Image(image)
+          .resizable()
+          .scaledToFit()
+
+        if let level {
+          let fillHeight = geometry.size.height * CGFloat(level) / 100
+          Rectangle()
+            .fill(Color(red: 0, green: 1, blue: 0))
+            // Keep the battery mask in the icon's full coordinate space,
+            // then crop it from the bottom. Masking a short rectangle directly
+            // scales the source art into that short area (the nested-case bug).
+            .frame(width: geometry.size.width, height: geometry.size.height)
+            .mask {
+              Image(image)
+                .resizable()
+                .scaledToFit()
+                .frame(width: geometry.size.width, height: geometry.size.height)
+                .luminanceToAlpha()
+            }
+            .mask(alignment: .bottom) {
+              Rectangle()
+                .frame(width: geometry.size.width, height: fillHeight)
+            }
+        }
+
+        // Project Watch draws the stored-bud bitmap directly over the battery
+        // fill. Keep its white pixels and alpha independent of the case level.
+        ForEach(storedMasks, id: \.self) { maskName in
+          Image(maskName)
+            .resizable()
+            .scaledToFit()
+        }
+
+      }
+      .frame(width: geometry.size.width, height: geometry.size.height)
+    }
+  }
+}
+
+
+private struct GoogleCastRoutePicker: UIViewRepresentable {
+  let tint: Color
+
+  func makeUIView(context: Context) -> GCKUICastButton {
+    let button = GCKUICastButton(frame: CGRect(x: 0, y: 0, width: 36, height: 36))
+    button.tintColor = UIColor(tint)
+    return button
+  }
+
+  func updateUIView(_ button: GCKUICastButton, context: Context) {
+    button.tintColor = UIColor(tint)
   }
 }

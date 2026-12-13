@@ -2,17 +2,6 @@ import Foundation
 
 /// Shared URL construction for Manifest and Subsonic backends.
 enum RemoteURLSupport {
-    static func isHTTPS(_ url: URL) -> Bool {
-        url.scheme?.caseInsensitiveCompare("https") == .orderedSame
-    }
-
-    static func resolveHTTPS(_ path: String, relativeTo baseURL: URL) -> URL? {
-        guard isHTTPS(baseURL),
-              let resolved = resolve(path, relativeTo: baseURL),
-              isHTTPS(resolved) else { return nil }
-        return resolved
-    }
-
     static func appendingPath(
         _ path: String,
         to components: URLComponents,
@@ -37,5 +26,14 @@ enum RemoteURLSupport {
 
     static func resolve(_ path: String, relativeTo baseURL: URL) -> URL? {
         URL(string: path, relativeTo: baseURL)?.absoluteURL
+    }
+
+    static func isHTTPS(_ url: URL) -> Bool {
+        url.scheme?.lowercased() == "https" && url.host?.isEmpty == false
+    }
+
+    static func resolveHTTPS(_ path: String, relativeTo baseURL: URL) -> URL? {
+        guard let url = resolve(path, relativeTo: baseURL), isHTTPS(url) else { return nil }
+        return url
     }
 }

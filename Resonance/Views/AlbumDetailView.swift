@@ -78,7 +78,10 @@ struct AlbumDetailView: View {
                 } else {
                 HStack(alignment: .center, spacing: 16) {
                     VStack(spacing: 6) {
-                        ResonanceHeroActionButton(title: "Play", systemImage: "play.fill", tint: settings.accentColor, prominent: true) {
+                        ResonanceHeroActionButton(
+                            title: player.localAudiobookResumeBookmark(in: displayedTracks) == nil ? "Play" : "Resume",
+                            systemImage: "play.fill", tint: settings.accentColor, prominent: true
+                        ) {
                             player.resumeAudiobookAlbum(
                                 liveAlbum.tracks,
                                 albumArtist: liveAlbum.artist,
@@ -122,18 +125,7 @@ struct AlbumDetailView: View {
                 Button { showingMetadataEditor = true } label: {
                     Label("Edit Album Metadata", systemImage: "pencil")
                 }
-                Button {
-                    player.toggleAudiobook(albumArtist: liveAlbum.artist, album: liveAlbum.title)
-                } label: {
-                    Label(
-                        player.isAudiobook(albumArtist: liveAlbum.artist, album: liveAlbum.title)
-                            ? "Unmark as Audiobook"
-                            : "Mark as Audiobook",
-                        systemImage: player.isAudiobook(albumArtist: liveAlbum.artist, album: liveAlbum.title)
-                            ? "book.closed.fill"
-                            : "book.closed"
-                    )
-                }
+                LocalAudiobookAlbumActions(album: liveAlbum)
                 Divider()
                 Button { showingRemovalOptions = true } label: {
                     Label("Remove or Delete Album", systemImage: "trash")
@@ -147,7 +139,10 @@ struct AlbumDetailView: View {
     private func trackRow(_ track: Track) -> some View {
         let leadingNumber = track.trackNumber > 0 ? "\(track.trackNumber)" : "–"
         Button { player.play(track, in: liveAlbum.tracks) } label: {
-            TrackListRow(track: track, leadingNumber: leadingNumber, showsArtwork: true, large: settings.focusAlbumArt, showsAlbum: false)
+            TrackListRow(
+                track: track, leadingNumber: leadingNumber, showsArtwork: true, large: settings.focusAlbumArt,
+                showsAlbum: false, sortDetail: LibraryGenre(track.genre)?.name
+            )
         }
         .buttonStyle(.plain)
         .trackLibraryActions(track)
@@ -512,6 +507,27 @@ struct AllAlbumsTrackListView: View {
 
 }
 
+struct LocalAudiobookAlbumActions: View {
+    @EnvironmentObject private var player: PlayerController
+    let album: Album
+
+    var body: some View {
+        let marked = player.isLocalAudiobook(album)
+        Button {
+            player.toggleLocalAudiobook(album)
+        } label: {
+            Label(marked ? "Unmark as Audiobook" : "Mark as Audiobook", systemImage: marked ? "book.closed.fill" : "book.closed")
+        }
+        if player.hasLocalAudiobookOverride(album) {
+            Button {
+                player.useLocalAudiobookTags(album)
+            } label: {
+                Label("Use Genre Tag", systemImage: "tag")
+            }
+        }
+    }
+}
+
 struct TrackListRow: View {
     @EnvironmentObject private var settings: AppSettings
     @EnvironmentObject private var library: LibraryStore
@@ -521,6 +537,7 @@ struct TrackListRow: View {
     var large: Bool
     var showsAlbum: Bool
     var showsArtist: Bool = true
+    var sortDetail: String? = nil
 
     var body: some View {
         HStack(spacing: large ? 12 : 8) {
@@ -559,12 +576,12 @@ struct TrackListRow: View {
                     }
                 }
                 if showsAlbum {
-                    Text("\(track.artist) — \(track.album)")
+                    Text([track.artist, track.album, sortDetail].compactMap { $0 }.joined(separator: " • "))
                         .font(large ? .subheadline : .caption)
                         .foregroundStyle(.secondary)
                         .lineLimit(1)
                 } else if showsArtist {
-                    Text(track.artist)
+                    Text([track.artist, sortDetail].compactMap { $0 }.joined(separator: " • "))
                         .font(.caption)
                         .foregroundStyle(.secondary)
                         .lineLimit(1)

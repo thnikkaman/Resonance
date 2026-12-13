@@ -9,6 +9,30 @@ enum PersistentMusicFolderBookmarkStore {
     private static let service = "com.briangarcia.Resonance.persistent-library"
     private static let account = "music-folder-bookmark"
 
+    /// Reattach a cached Files-provider URL to the selected folder bookmark.
+    /// Providers can change their container UUID while the selected folder
+    /// remains the user's authorized library root.
+    static func rebasedCachedTrackURL(_ cachedURL: URL, selectedFolder: URL) -> URL? {
+        guard cachedURL.isFileURL, selectedFolder.isFileURL else { return nil }
+        let components = cachedURL.pathComponents
+        guard components.contains("Shared"),
+              components.contains("AppGroup"),
+              let storageIndex = components.lastIndex(of: "File Provider Storage") else {
+            return nil
+        }
+
+        let folderIndex = storageIndex + 1
+        guard components.indices.contains(folderIndex),
+              components[folderIndex] == selectedFolder.lastPathComponent else {
+            return nil
+        }
+        let relativeStart = folderIndex + 1
+        guard relativeStart < components.endIndex else { return nil }
+        return components[relativeStart...].reduce(selectedFolder) { result, component in
+            result.appendingPathComponent(component)
+        }
+    }
+
     static func load() -> Data? {
         let query: [String: Any] = [
             kSecClass as String: kSecClassGenericPassword,

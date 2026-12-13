@@ -7,6 +7,7 @@ struct SmartTrackCollectionView: View {
     let tracks: [Track]
     let systemImage: String
     let emptyDescription: String
+    var sort: LibrarySort = .title
 
     var body: some View {
         if tracks.isEmpty {
@@ -29,7 +30,7 @@ struct SmartTrackCollectionView: View {
                 .padding(.vertical, 10)
                 .background(.bar)
 
-                TrackCollectionView(tracks: tracks)
+                TrackCollectionView(tracks: tracks, sort: sort)
             }
         }
     }

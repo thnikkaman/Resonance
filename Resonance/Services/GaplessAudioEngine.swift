@@ -50,6 +50,7 @@ final class GaplessAudioEngine: @unchecked Sendable {
   private let engine = AVAudioEngine()
   private let playerNode = AVAudioPlayerNode()
   private let timePitch = AVAudioUnitTimePitch()
+  private let equalizer = AVAudioUnitEQ(numberOfBands: PlaybackEqualizer.frequencies.count)
   private let matrixMixer: AVAudioUnit?
   private let stereoMixer = AVAudioMixerNode()
   private let meterState = AudioMeterState()
@@ -77,11 +78,24 @@ final class GaplessAudioEngine: @unchecked Sendable {
   var meterLevel: Double { meterState.value }
   var outputChannelCount: AVAudioChannelCount { 2 }
 
+  func setEqualizer(enabled: Bool, gainsDecibels: [Double]) {
+    for (index, frequency) in PlaybackEqualizer.frequencies.enumerated() {
+      guard equalizer.bands.indices.contains(index) else { continue }
+      let band = equalizer.bands[index]
+      band.filterType = .parametric
+      band.frequency = Float(frequency)
+      band.bandwidth = 1
+      band.gain = Float(gainsDecibels.indices.contains(index) ? gainsDecibels[index] : 0)
+      band.bypass = !enabled
+    }
+  }
+
   init(completionHandler: CompletionHandler? = nil) {
     self.completionHandler = completionHandler
     self.matrixMixer = Self.instantiateMatrixMixer()
     engine.attach(playerNode)
     engine.attach(timePitch)
+    engine.attach(equalizer)
     if let matrixMixer {
       engine.attach(matrixMixer)
     }
@@ -300,6 +314,8 @@ final class GaplessAudioEngine: @unchecked Sendable {
     engine.disconnectNodeOutput(playerNode)
     engine.disconnectNodeInput(timePitch)
     engine.disconnectNodeOutput(timePitch)
+    engine.disconnectNodeInput(equalizer)
+    engine.disconnectNodeOutput(equalizer)
     engine.disconnectNodeInput(stereoMixer)
     if let matrixMixer {
       engine.disconnectNodeInput(matrixMixer)
@@ -321,6 +337,8 @@ final class GaplessAudioEngine: @unchecked Sendable {
     engine.disconnectNodeOutput(playerNode)
     engine.disconnectNodeInput(timePitch)
     engine.disconnectNodeOutput(timePitch)
+    engine.disconnectNodeInput(equalizer)
+    engine.disconnectNodeOutput(equalizer)
     engine.disconnectNodeInput(stereoMixer)
     if let matrixMixer {
       engine.disconnectNodeInput(matrixMixer)
@@ -341,7 +359,8 @@ final class GaplessAudioEngine: @unchecked Sendable {
       channels: outputChannelCount
     ) else {
       engine.connect(playerNode, to: timePitch, format: sourceFormat)
-      engine.connect(timePitch, to: stereoMixer, format: sourceFormat)
+      engine.connect(timePitch, to: equalizer, format: sourceFormat)
+      engine.connect(equalizer, to: stereoMixer, format: sourceFormat)
       downmixRoutingDescription = "System stereo routing"
       return nil
     }
@@ -356,7 +375,8 @@ final class GaplessAudioEngine: @unchecked Sendable {
 
     guard sourceFormat.channelCount > 2, let matrixMixer else {
       engine.connect(playerNode, to: timePitch, format: sourceFormat)
-      engine.connect(timePitch, to: stereoMixer, format: sourceFormat)
+      engine.connect(timePitch, to: equalizer, format: sourceFormat)
+      engine.connect(equalizer, to: stereoMixer, format: sourceFormat)
       stereoMixer.outputVolume = 1
       downmixRoutingDescription = sourceFormat.channelCount == 1
         ? "Mono duplicated to left and right"
@@ -365,7 +385,8 @@ final class GaplessAudioEngine: @unchecked Sendable {
     }
 
     engine.connect(playerNode, to: timePitch, format: sourceFormat)
-    engine.connect(timePitch, to: matrixMixer, format: sourceFormat)
+    engine.connect(timePitch, to: equalizer, format: sourceFormat)
+    engine.connect(equalizer, to: matrixMixer, format: sourceFormat)
     engine.connect(matrixMixer, to: stereoMixer, format: stereoFormat)
     // Multiple source channels are summed into each stereo output. Preserve
     // headroom so full-scale center, LFE, and surround content doesn't clip.

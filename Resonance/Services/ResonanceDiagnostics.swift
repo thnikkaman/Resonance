@@ -27,7 +27,11 @@ final class ResonanceDiagnostics: @unchecked Sendable {
   }
 
   var debuggingEnabled: Bool {
+    #if RESONANCE_TEST_BUILD
+      return true
+    #else
     UserDefaults.standard.bool(forKey: Self.debuggingEnabledKey)
+    #endif
   }
 
   func setDebuggingEnabled(_ enabled: Bool) {

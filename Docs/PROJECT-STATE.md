@@ -1,6 +1,16 @@
 # Resonance verified project state
 
-Last verified: 2026-08-19
+Last verified: 2026-12-13
+
+## Current handoff — MeiKyo 1.2.0 feature port — 2026-12-13
+
+- Source checkout: `agent/meikyo-build354-port`, rebased onto GitHub `main` at `5b42bc5`; it contains the 1.2.0 feature port and current build 368 fixes from the live MeiKyo 1.1.1/build 354 baseline.
+- Test artifact: MeiKyo 1.2.0/build 368 is installed on the user's iPhone 17 Pro. The user confirms the JBL Live 770NC battery percentage is now visible.
+- JBL battery evidence: iOS connected to `JBL Live 770NC-LE`, discovered the Excelpoint service, and received `AA EE 02 06 00` when the earlier incorrect command was sent. Build 368 uses the JBL battery request (`0x25`); the user confirmed the meter now displays a level. Build 367 logs also verified automatic playback recovery after headset reconnect (`engineRunning=true`, `nodePlaying=true`, `resumed=true`).
+- User-confirmed working: audiobook support; genre, sorting, content filters, and Album Artist grouping in both libraries; library options; Android-matching player controls and MilkDrop icon; earbud/headphone battery display; and audible 10-band equalizer changes. Preserve the live Lyrics module, cached library startup, and existing gapless playback.
+- CarPlay source/scene work is included. App Store distribution is not required for development testing, but Apple approval must enable the CarPlay Audio entitlement in the App ID and development provisioning profile. Inspection confirmed build 368 lacks it, so the car surface is not yet available. Google Cast device acceptance remains outstanding. Wear OS is deferred until the user has an Apple Watch to test with.
+- Test-build diagnostics remain enabled for new feature testing. Disable temporary verbose debugging for App Store builds after issues are resolved.
+- `Tools/ProjectStateCheck.sh --source-only` was run, but its hard-coded branch guard accepts only `agent/alpha-3.7.4-source`; it refuses the active `agent/meikyo-build354-port` branch. The referenced Downloads handoff DOCX is absent, so this repository handoff is authoritative for this update.
 
 ## Simulator launch — parity build 354 — 2026-09-14
 

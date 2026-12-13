@@ -32,6 +32,7 @@ actor LibraryDatabase {
           id TEXT PRIMARY KEY, title TEXT NOT NULL, artist TEXT NOT NULL,
           album_artist TEXT NOT NULL, album_name TEXT NOT NULL,
           track_number INTEGER, disc_number INTEGER, release_year INTEGER DEFAULT 0,
+          genre TEXT,
           duration REAL, file_url TEXT UNIQUE, artwork BLOB, artwork_embedded INTEGER,
           date_added REAL DEFAULT 0
         );
@@ -40,6 +41,7 @@ actor LibraryDatabase {
         """
         sqlite3_exec(db, sql, nil, nil, nil)
         sqlite3_exec(db, "ALTER TABLE tracks ADD COLUMN release_year INTEGER DEFAULT 0;", nil, nil, nil)
+        sqlite3_exec(db, "ALTER TABLE tracks ADD COLUMN genre TEXT;", nil, nil, nil)
         sqlite3_exec(db, "ALTER TABLE tracks ADD COLUMN date_added REAL DEFAULT 0;", nil, nil, nil)
     }
 
@@ -48,8 +50,8 @@ actor LibraryDatabase {
         sqlite3_exec(db, "BEGIN; CREATE TEMP TABLE IF NOT EXISTS resonance_incoming_track_ids (id TEXT PRIMARY KEY); DELETE FROM resonance_incoming_track_ids;", nil, nil, nil)
         let sql = """
         INSERT INTO tracks
-        (id,title,artist,album_artist,album_name,track_number,disc_number,release_year,duration,file_url,artwork,artwork_embedded,date_added)
-        VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)
+        (id,title,artist,album_artist,album_name,track_number,disc_number,release_year,genre,duration,file_url,artwork,artwork_embedded,date_added)
+        VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?)
         ON CONFLICT(id) DO UPDATE SET
           title=excluded.title,
           artist=excluded.artist,
@@ -58,6 +60,7 @@ actor LibraryDatabase {
           track_number=excluded.track_number,
           disc_number=excluded.disc_number,
           release_year=excluded.release_year,
+          genre=excluded.genre,
           duration=excluded.duration,
           file_url=excluded.file_url,
           artwork=COALESCE(excluded.artwork, tracks.artwork),
@@ -91,15 +94,16 @@ actor LibraryDatabase {
             sqlite3_bind_int(statement, 6, Int32(track.trackNumber))
             sqlite3_bind_int(statement, 7, Int32(track.discNumber))
             sqlite3_bind_int(statement, 8, Int32(track.releaseYear))
-            sqlite3_bind_double(statement, 9, track.duration)
-            bind(persistedPath(for: track.fileURL), 10, statement)
+            bind(track.genre, 9, statement)
+            sqlite3_bind_double(statement, 10, track.duration)
+            bind(persistedPath(for: track.fileURL), 11, statement)
             if let data = track.artworkData {
                 _ = data.withUnsafeBytes { buffer in
-                    sqlite3_bind_blob(statement, 11, buffer.baseAddress, Int32(data.count), SQLITE_TRANSIENT)
+                    sqlite3_bind_blob(statement, 12, buffer.baseAddress, Int32(data.count), SQLITE_TRANSIENT)
                 }
-            } else { sqlite3_bind_null(statement, 11) }
-            sqlite3_bind_int(statement, 12, track.artworkIsEmbedded ? 1 : 0)
-            sqlite3_bind_double(statement, 13, track.dateAdded.timeIntervalSince1970)
+            } else { sqlite3_bind_null(statement, 12) }
+            sqlite3_bind_int(statement, 13, track.artworkIsEmbedded ? 1 : 0)
+            sqlite3_bind_double(statement, 14, track.dateAdded.timeIntervalSince1970)
             sqlite3_step(statement)
 
             sqlite3_reset(idStatement)
@@ -113,8 +117,8 @@ actor LibraryDatabase {
         guard let db else { return }
         let sql = """
         INSERT INTO tracks
-        (id,title,artist,album_artist,album_name,track_number,disc_number,release_year,duration,file_url,artwork,artwork_embedded,date_added)
-        VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)
+        (id,title,artist,album_artist,album_name,track_number,disc_number,release_year,genre,duration,file_url,artwork,artwork_embedded,date_added)
+        VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?)
         ON CONFLICT(id) DO UPDATE SET
           title=excluded.title,
           artist=excluded.artist,
@@ -123,6 +127,7 @@ actor LibraryDatabase {
           track_number=excluded.track_number,
           disc_number=excluded.disc_number,
           release_year=excluded.release_year,
+          genre=excluded.genre,
           duration=excluded.duration,
           file_url=excluded.file_url,
           artwork=COALESCE(excluded.artwork, tracks.artwork),
@@ -140,15 +145,16 @@ actor LibraryDatabase {
         sqlite3_bind_int(statement, 6, Int32(track.trackNumber))
         sqlite3_bind_int(statement, 7, Int32(track.discNumber))
         sqlite3_bind_int(statement, 8, Int32(track.releaseYear))
-        sqlite3_bind_double(statement, 9, track.duration)
-        bind(persistedPath(for: track.fileURL), 10, statement)
+        bind(track.genre, 9, statement)
+        sqlite3_bind_double(statement, 10, track.duration)
+        bind(persistedPath(for: track.fileURL), 11, statement)
         if let data = track.artworkData {
             _ = data.withUnsafeBytes { buffer in
-                sqlite3_bind_blob(statement, 11, buffer.baseAddress, Int32(data.count), SQLITE_TRANSIENT)
+                sqlite3_bind_blob(statement, 12, buffer.baseAddress, Int32(data.count), SQLITE_TRANSIENT)
             }
-        } else { sqlite3_bind_null(statement, 11) }
-        sqlite3_bind_int(statement, 12, track.artworkIsEmbedded ? 1 : 0)
-        sqlite3_bind_double(statement, 13, track.dateAdded.timeIntervalSince1970)
+        } else { sqlite3_bind_null(statement, 12) }
+        sqlite3_bind_int(statement, 13, track.artworkIsEmbedded ? 1 : 0)
+        sqlite3_bind_double(statement, 14, track.dateAdded.timeIntervalSince1970)
         sqlite3_step(statement)
     }
 
@@ -169,7 +175,7 @@ actor LibraryDatabase {
         guard let db else { return [] }
         let sql = """
         SELECT id,title,artist,album_artist,album_name,track_number,disc_number,
-               release_year,duration,file_url,artwork,artwork_embedded,date_added
+               release_year,genre,duration,file_url,artwork,artwork_embedded,date_added
         FROM tracks;
         """
         var statement: OpaquePointer?
@@ -179,8 +185,8 @@ actor LibraryDatabase {
         while sqlite3_step(statement) == SQLITE_ROW {
             let artwork: Data? = {
                 guard includeArtwork else { return nil }
-                guard let bytes = sqlite3_column_blob(statement, 10) else { return nil }
-                let data = Data(bytes: bytes, count: Int(sqlite3_column_bytes(statement, 10)))
+                guard let bytes = sqlite3_column_blob(statement, 11) else { return nil }
+                let data = Data(bytes: bytes, count: Int(sqlite3_column_bytes(statement, 11)))
                 return MetadataReader.renderableArtworkData(from: data)
             }()
             result.append(Track(
@@ -190,10 +196,13 @@ actor LibraryDatabase {
                 trackNumber: Int(sqlite3_column_int(statement, 5)),
                 discNumber: Int(sqlite3_column_int(statement, 6)),
                 releaseYear: Int(sqlite3_column_int(statement, 7)),
-                duration: sqlite3_column_double(statement, 8),
-                fileURL: resolvedURL(from: text(statement, 9)), artworkData: artwork,
-                artworkIsEmbedded: sqlite3_column_int(statement, 11) == 1,
-                dateAdded: Self.dateAdded(from: sqlite3_column_double(statement, 12), fileURL: resolvedURL(from: text(statement, 9)))
+                genre: text(statement, 8).trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+                    ? nil
+                    : text(statement, 8),
+                duration: sqlite3_column_double(statement, 9),
+                fileURL: resolvedURL(from: text(statement, 10)), artworkData: artwork,
+                artworkIsEmbedded: sqlite3_column_int(statement, 12) == 1,
+                dateAdded: Self.dateAdded(from: sqlite3_column_double(statement, 13), fileURL: resolvedURL(from: text(statement, 10)))
             ))
         }
         return result
