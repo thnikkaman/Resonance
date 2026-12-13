@@ -17,29 +17,93 @@ final class ProjectMActivityCoordinator: @unchecked Sendable {
   }
 }
 
-private struct ResonanceProjectMPreset: Identifiable, Hashable {
+private struct ResonanceProjectMPreset: Identifiable, Hashable, Sendable {
   let id: String
   let displayName: String
   let url: URL
+  let isFocused: Bool
+}
+
+private actor ProjectMPresetCatalogStore {
+  private var presets: [ResonanceProjectMPreset] = []
+  private var didLoad = false
+
+  func load(from projectMRoot: URL?) {
+    guard !didLoad else { return }
+    let focused = ProjectMFullscreenView.loadFocusedPresets(from: projectMRoot)
+    let archive = ProjectMFullscreenView.archivePresets(from: projectMRoot)
+    presets = focused + archive
+    didLoad = true
+  }
+
+  func isReady() -> Bool {
+    didLoad
+  }
+
+  func count() -> Int {
+    presets.count
+  }
+
+  func allPresets() -> [ResonanceProjectMPreset] {
+    presets
+  }
+
+  func nextPreset(
+    after selectedID: String,
+    offset: Int,
+    banishedIDs: Set<String>,
+    favoriteIDs: Set<String>,
+    shuffle: Bool
+  ) -> ResonanceProjectMPreset? {
+    let choices = presets.filter { !banishedIDs.contains($0.id) }
+    guard !choices.isEmpty else { return nil }
+
+    if shuffle, offset > 0 {
+      let candidates = choices.filter { $0.id != selectedID }
+      guard !candidates.isEmpty else { return choices.first }
+      let totalWeight = candidates.reduce(into: 0) { total, candidate in
+        total += favoriteIDs.contains(candidate.id) ? 10 : 1
+      }
+      var roll = Int.random(in: 0..<max(totalWeight, 1))
+      for candidate in candidates {
+        let weight = favoriteIDs.contains(candidate.id) ? 10 : 1
+        if roll < weight { return candidate }
+        roll -= weight
+      }
+      return candidates.last
+    }
+
+    guard let currentIndex = choices.firstIndex(where: { $0.id == selectedID }) else {
+      return choices.first
+    }
+    let nextIndex = (currentIndex + offset + choices.count) % choices.count
+    return choices[nextIndex]
+  }
 }
 
 struct ProjectMFullscreenView: View {
   @Environment(\.dismiss) private var dismiss
   @Environment(\.scenePhase) private var scenePhase
+  @EnvironmentObject private var player: PlayerController
+  @EnvironmentObject private var settings: AppSettings
+  @EnvironmentObject private var lyricsStore: LyricsStore
   @State private var presets: [ResonanceProjectMPreset] = []
-  @State private var selectedID = ""
+  @State private var selectedArchivePreset: ResonanceProjectMPreset?
+  @State private var presetCatalog = ProjectMPresetCatalogStore()
+  @State private var fullCatalogReady = false
+  @State private var presetAdvanceInFlight = false
+  @AppStorage("resonance.projectmd.selectedPresetID") private var selectedID = ""
   @State private var isLoadingPresets = true
   @State private var controlsVisible = false
-  @State private var lyricsEnabled = true
   @State private var rendererActive = false
   @State private var rendererGeneration = 0
   @State private var lowFPSBanishing = false
+  @State private var displayedFPS: Int?
+  @State private var showingPresetBrowser = false
+  @State private var presetSearchText = ""
   @StateObject private var lyricsFeed = ProjectMLyricsFeed()
   @AppStorage("resonance.projectmd.favoritePresetIDs") private var favoriteIDsRaw = ""
   @AppStorage("resonance.projectmd.banishedPresetIDs") private var banishedIDsRaw = ""
-  @AppStorage("resonance.projectmd.shufflePresets") private var shufflePresets = true
-  @AppStorage("resonance.projectmd.autoCyclePresets") private var autoCyclePresets = true
-  @AppStorage("resonance.projectmd.fullscreenDefaultsConfigured") private var fullscreenDefaultsConfigured = false
   private let presetCycleTimer = Timer.publish(every: 20, on: .main, in: .common).autoconnect()
 
   private var favoriteIDs: Set<String> {
@@ -51,11 +115,23 @@ struct ProjectMFullscreenView: View {
   }
 
   private var availablePresets: [ResonanceProjectMPreset] {
-    presets.filter { !banishedIDs.contains($0.id) }
+    var runtimePresets = presets
+    if let selectedArchivePreset, !runtimePresets.contains(where: { $0.id == selectedArchivePreset.id }) {
+      runtimePresets.append(selectedArchivePreset)
+    }
+    return runtimePresets.filter { !banishedIDs.contains($0.id) }
+  }
+
+  private var rotationPresets: [ResonanceProjectMPreset] {
+    availablePresets.filter { $0.isFocused }
   }
 
   private var selectedPreset: ResonanceProjectMPreset? {
     availablePresets.first(where: { $0.id == selectedID }) ?? availablePresets.first
+  }
+
+  private var projectMRoot: URL? {
+    Bundle.main.resourceURL?.appendingPathComponent("ProjectMD", isDirectory: true)
   }
 
   var body: some View {
@@ -66,8 +142,12 @@ struct ProjectMFullscreenView: View {
         ProjectMFullscreenGLView(
           preset: selectedPreset,
           isActive: rendererActive,
-          lyricsEnabled: lyricsEnabled,
+          lyricsEnabled: settings.projectMFullscreenLyricsEnabled,
           lyricsFeed: lyricsFeed,
+          onFPSUpdate: { value in
+            guard settings.showVisualizerFPSCounter else { return }
+            displayedFPS = value
+          },
           onSustainedLowFPS: { fps, duration in
             handleSustainedLowFPS(fps: fps, duration: duration)
           }
@@ -80,7 +160,7 @@ struct ProjectMFullscreenView: View {
             withAnimation(.easeOut(duration: 0.22)) {
               controlsVisible.toggle()
             }
-            ResonanceDiagnostics.shared.recordDeferred(
+            ResonanceDiagnostics.shared.recordDeferredAlways(
               "projectm.controls.toggle",
               details: ["visible": String(controlsVisible)]
             )
@@ -94,9 +174,82 @@ struct ProjectMFullscreenView: View {
                 let horizontal = value.translation.width
                 let vertical = abs(value.translation.height)
                 guard abs(horizontal) >= 60, abs(horizontal) > vertical else { return }
-                movePreset(by: horizontal < 0 ? 1 : -1)
+                requestPresetAdvance(by: horizontal < 0 ? 1 : -1)
               }
           )
+          .overlay {
+            if controlsVisible {
+              VStack {
+                HStack {
+                  fullscreenControl(title: "Exit", systemImage: "xmark") {
+                    dismiss()
+                  }
+                  .accessibilityLabel("Exit visualizer")
+                    .transition(.move(edge: .leading).combined(with: .opacity))
+                  Spacer()
+                  fullscreenControl(title: settings.projectMFullscreenLyricsEnabled ? "Lyrics On" : "Lyrics Off", systemImage: "text.quote") {
+                    settings.projectMFullscreenLyricsEnabled.toggle()
+                    ResonanceDiagnostics.shared.recordDeferredAlways(
+                      "projectm.lyrics.toggle",
+                      details: ["enabled": String(settings.projectMFullscreenLyricsEnabled)]
+                    )
+                  }
+                  .transition(.move(edge: .leading).combined(with: .opacity))
+                  Spacer()
+                  fullscreenControl(
+                    title: settings.projectMShufflePresets ? "Shuffle On" : "Shuffle Off",
+                    systemImage: "shuffle"
+                  ) {
+                    settings.projectMShufflePresets.toggle()
+                  }
+                  .transition(.move(edge: .top).combined(with: .opacity))
+                  Spacer()
+                  fullscreenControl(
+                    title: favoriteIDs.contains(selectedID) ? "Favorited" : "Favorite",
+                    systemImage: favoriteIDs.contains(selectedID) ? "star.fill" : "star"
+                  ) {
+                    toggleFavorite()
+                  }
+                  .transition(.move(edge: .trailing).combined(with: .opacity))
+                }
+                Spacer()
+                VStack(spacing: 12) {
+                  HStack {
+                    fullscreenControl(title: "Browse", systemImage: "list.bullet") {
+                      showingPresetBrowser = true
+                      ResonanceDiagnostics.shared.recordDeferredAlways(
+                        "projectm.preset.browser.open",
+                        details: [
+                          "catalog_count": "deferred",
+                          "focused_count": String(rotationPresets.count),
+                          "archive_mode": "staged",
+                          "catalog_ready": String(fullCatalogReady)
+                        ]
+                      )
+                    }
+                    .transition(.move(edge: .leading).combined(with: .opacity))
+                    Spacer()
+                    HStack(spacing: 16) {
+                      ProjectMTransportButton(title: "Previous track", systemImage: "backward.fill", action: player.previous)
+                      ProjectMPlaybackControl()
+                      ProjectMTransportButton(title: "Next track", systemImage: "forward.fill", action: player.next)
+                    }
+                    Spacer()
+                    fullscreenControl(title: "Banish", systemImage: "nosign") {
+                      banishCurrentPreset()
+                    }
+                    .disabled(availablePresets.count <= 1)
+                    .opacity(availablePresets.count > 1 ? 1 : 0.5)
+                    .transition(.move(edge: .trailing).combined(with: .opacity))
+                  }
+                  ProjectMTrackSeekBar().frame(maxWidth: 430)
+                }
+              }
+              .padding(.horizontal, 18)
+              .padding(.vertical, 30)
+              .animation(.easeOut(duration: 0.22), value: controlsVisible)
+            }
+          }
       } else if isLoadingPresets {
         ProgressView("Loading visualizations…")
           .tint(.white)
@@ -106,56 +259,33 @@ struct ProjectMFullscreenView: View {
           .foregroundStyle(.white)
       }
 
-      if controlsVisible {
-        VStack {
-          HStack {
-            ProjectMPlaybackControl()
-              .transition(.move(edge: .leading).combined(with: .opacity))
-            Spacer()
-            fullscreenControl(title: lyricsEnabled ? "Lyrics On" : "Lyrics Off", systemImage: "text.quote") {
-              lyricsEnabled.toggle()
-              ResonanceDiagnostics.shared.recordDeferred(
-                "projectm.lyrics.toggle",
-                details: ["enabled": String(lyricsEnabled)]
-              )
-            }
-            .transition(.move(edge: .leading).combined(with: .opacity))
-            Spacer()
-            fullscreenControl(
-              title: shufflePresets ? "Shuffle On" : "Shuffle Off",
-              systemImage: "shuffle"
-            ) {
-              shufflePresets.toggle()
-            }
-            .transition(.move(edge: .top).combined(with: .opacity))
-            Spacer()
-            fullscreenControl(
-              title: favoriteIDs.contains(selectedID) ? "Favorited" : "Favorite",
-              systemImage: favoriteIDs.contains(selectedID) ? "star.fill" : "star"
-            ) {
-              toggleFavorite()
-            }
-            .transition(.move(edge: .trailing).combined(with: .opacity))
-          }
-          Spacer()
-          HStack {
-            Spacer()
-            fullscreenControl(title: "Banish", systemImage: "nosign") {
-              banishCurrentPreset()
-            }
-            .disabled(availablePresets.count <= 1)
-            .opacity(availablePresets.count > 1 ? 1 : 0.5)
-            .transition(.move(edge: .trailing).combined(with: .opacity))
-          }
-        }
-        .padding(.horizontal, 18)
-        .padding(.vertical, 30)
-        .animation(.easeOut(duration: 0.22), value: controlsVisible)
+      ProjectMLyricsFeedHost(feed: lyricsFeed, enabled: settings.projectMFullscreenLyricsEnabled)
+
+      if settings.showVisualizerFPSCounter, let displayedFPS {
+        Text("\(displayedFPS)")
+          .font(.system(size: 18, weight: .medium, design: .monospaced))
+          .foregroundStyle(.white)
+          .padding(.top, 14)
+          .padding(.trailing, 16)
+          .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topTrailing)
+          .allowsHitTesting(false)
+          .accessibilityLabel("Visualizer frames per second")
       }
 
-      ProjectMLyricsFeedHost(feed: lyricsFeed, enabled: lyricsEnabled)
-
       ProjectMDownloadFlushOnDisappear()
+    }
+    .sheet(isPresented: $showingPresetBrowser) {
+      ProjectMPresetBrowser(
+        focusedPresets: availablePresets.filter(\.isFocused),
+        catalog: presetCatalog,
+        projectMRoot: projectMRoot,
+        selectedID: $selectedID,
+        searchText: $presetSearchText,
+        onSelect: { preset in
+          selectedArchivePreset = preset.isFocused ? nil : preset
+          selectedID = preset.id
+        }
+      )
     }
     .statusBarHidden(true)
     .interactiveDismissDisabled()
@@ -163,7 +293,20 @@ struct ProjectMFullscreenView: View {
       ResonanceOrientationCoordinator.shared.setFullscreenEnabled(true)
       ProjectMActivityCoordinator.shared.setActive(true)
       rendererActive = scenePhase == .active
-      UIApplication.shared.isIdleTimerDisabled = lyricsEnabled && rendererActive
+      UIApplication.shared.isIdleTimerDisabled = settings.projectMFullscreenLyricsEnabled && rendererActive
+    }
+    .task(id: [
+      player.currentTrack?.id.uuidString ?? "none",
+      settings.lyricsProviderConfiguration?.cacheKey ?? "none"
+    ].joined(separator: ":")) {
+      // The fullscreen cover can become the first active lyrics consumer.
+      // Refresh here so opening the visualizer never depends on the parent
+      // Now Playing task having completed first.
+      lyricsStore.load(
+        for: player.currentTrack,
+        provider: settings.lyricsProviderConfiguration,
+        searchLocalSiblingFile: true
+      )
     }
     .onDisappear {
       ResonanceOrientationCoordinator.shared.setFullscreenEnabled(false)
@@ -176,43 +319,73 @@ struct ProjectMFullscreenView: View {
       // the native renderer so it cannot keep consuming GPU/CPU and audio
       // staging work while no frame can be presented.
       rendererActive = phase == .active
-      UIApplication.shared.isIdleTimerDisabled = lyricsEnabled && rendererActive
-      ResonanceDiagnostics.shared.recordDeferred(
+      UIApplication.shared.isIdleTimerDisabled = settings.projectMFullscreenLyricsEnabled && rendererActive
+      ResonanceDiagnostics.shared.recordDeferredAlways(
         "projectm.scene.renderer",
         details: ["phase": String(describing: phase), "active": String(phase == .active)]
       )
     }
-    .onChange(of: lyricsEnabled) { _, enabled in
+    .onChange(of: showingPresetBrowser) { _, showing in
+      // The live OpenGL renderer does not need to compete with the archive
+      // browser. The browser owns its catalog and can load it lazily while
+      // the renderer is fully quiescent.
+      rendererActive = scenePhase == .active && !showing
+    }
+    .onChange(of: settings.projectMFullscreenLyricsEnabled) { _, enabled in
       UIApplication.shared.isIdleTimerDisabled = enabled && rendererActive && scenePhase == .active
-      ResonanceDiagnostics.shared.recordDeferred(
+      ResonanceDiagnostics.shared.recordDeferredAlways(
         "projectm.idle_timer",
         details: ["disabled": String(enabled && rendererActive && scenePhase == .active)]
       )
     }
+    .onChange(of: settings.showVisualizerFPSCounter) { _, enabled in
+      if !enabled { displayedFPS = nil }
+    }
     .onReceive(presetCycleTimer) { _ in
-      guard scenePhase == .active, autoCyclePresets, !isLoadingPresets, !availablePresets.isEmpty else { return }
-      movePreset(by: 1)
+      guard scenePhase == .active,
+            settings.projectMAutoCyclePresets,
+            !isLoadingPresets,
+            fullCatalogReady,
+            !availablePresets.isEmpty
+      else { return }
+      requestPresetAdvance(by: 1)
     }
     .task {
-      if !fullscreenDefaultsConfigured {
+      if !settings.projectMDefaultsConfigured {
         // Resonance did not previously expose these fullscreen options. Make
         // the first integrated experience match ProjectMD's default behavior,
         // while preserving any later user choice.
-        shufflePresets = true
-        autoCyclePresets = true
-        fullscreenDefaultsConfigured = true
+        settings.projectMShufflePresets = true
+        settings.projectMAutoCyclePresets = true
+        settings.projectMDefaultsConfigured = true
       }
-      guard presets.isEmpty else { return }
-      let projectMRoot = Bundle.main.resourceURL?.appendingPathComponent(
-        "ProjectMD",
-        isDirectory: true
+      let root = projectMRoot
+      if presets.isEmpty {
+        let loaded = await Task.detached(priority: .utility) {
+          Self.loadFocusedPresets(from: root)
+        }.value
+        presets = loaded.filter { !banishedIDs.contains($0.id) }
+        if let selectedArchive = Self.archivePreset(for: selectedID, from: root),
+           !banishedIDs.contains(selectedArchive.id) {
+          selectedArchivePreset = selectedArchive
+        } else if !presets.contains(where: { $0.id == selectedID && $0.isFocused }) {
+          selectedID = presets.first(where: { $0.isFocused })?.id ?? presets.first?.id ?? ""
+        }
+        isLoadingPresets = false
+      }
+
+      await presetCatalog.load(from: root)
+      guard !Task.isCancelled else { return }
+      fullCatalogReady = await presetCatalog.isReady()
+      let catalogCount = await presetCatalog.count()
+      ResonanceDiagnostics.shared.recordDeferredAlways(
+        "projectm.preset.catalog.loaded",
+        details: [
+          "catalog_count": String(catalogCount),
+          "focused_count": String(presets.count),
+          "mode": "staged"
+        ]
       )
-      let loaded = await Task.detached(priority: .utility) {
-        Self.loadPresets(from: projectMRoot)
-      }.value
-      presets = loaded.filter { !banishedIDs.contains($0.id) }
-      selectedID = presets.first?.id ?? ""
-      isLoadingPresets = false
     }
   }
 
@@ -243,36 +416,38 @@ struct ProjectMFullscreenView: View {
       updated.insert(selectedPreset.id)
     }
     favoriteIDsRaw = updated.sorted().joined(separator: ",")
-    ResonanceDiagnostics.shared.recordDeferred(
+    ResonanceDiagnostics.shared.recordDeferredAlways(
       "projectm.preset.favorite",
-      details: ["preset": selectedPreset.id, "enabled": String(updated.contains(selectedPreset.id))]
+      details: [
+        "preset_hash": String(selectedPreset.id.hashValue),
+        "enabled": String(updated.contains(selectedPreset.id))
+      ]
     )
   }
 
-  private func banishCurrentPreset() {
+  private func banishCurrentPreset(nextChoices: [ResonanceProjectMPreset]? = nil) {
     guard let selectedPreset, availablePresets.count > 1 else { return }
     let remaining = availablePresets.filter { $0.id != selectedPreset.id }
-    guard let next = nextPreset(from: remaining) else { return }
+    let preferred = (nextChoices ?? availablePresets).filter { $0.id != selectedPreset.id }
+    guard let next = nextPreset(from: preferred) ?? remaining.first else { return }
     let oldID = selectedPreset.id
-    rendererActive = false
     var updated = banishedIDs
     updated.insert(oldID)
     banishedIDsRaw = updated.sorted().joined(separator: ",")
     selectedID = next.id
     controlsVisible = false
-    rendererGeneration += 1
-    ResonanceDiagnostics.shared.recordDeferred(
+    ResonanceDiagnostics.shared.recordDeferredAlways(
       "projectm.preset.banished",
-      details: ["preset": oldID, "next": next.id]
+      details: [
+        "preset_hash": String(oldID.hashValue),
+        "next_hash": String(next.id.hashValue)
+      ]
     )
-    DispatchQueue.main.async {
-      rendererActive = true
-    }
   }
 
   private func nextPreset(from choices: [ResonanceProjectMPreset]) -> ResonanceProjectMPreset? {
     guard !choices.isEmpty else { return nil }
-    if shufflePresets {
+    if settings.projectMShufflePresets {
       var weighted: [ResonanceProjectMPreset] = []
       weighted.reserveCapacity(choices.count * 2)
       for choice in choices {
@@ -293,42 +468,68 @@ struct ProjectMFullscreenView: View {
       lowFPSBanishing = false
       return
     }
-    ResonanceDiagnostics.shared.recordDeferred(
+    ResonanceDiagnostics.shared.recordDeferredAlways(
       "projectm.preset.auto_banished",
       details: [
-        "preset": selectedPreset.id,
+        "preset_hash": String(selectedPreset.id.hashValue),
         "fps": String(format: "%.1f", fps),
         "duration_seconds": String(format: "%.1f", duration)
       ]
     )
-    banishCurrentPreset()
+    if settings.visualizerTelemetryEnabled {
+      let telemetryID = selectedPreset.id
+      Task.detached(priority: .utility) {
+        await VisualizerTelemetryService.shared.enqueueLowFramerateBanish(
+          visualizationID: telemetryID,
+          measuredFPS: fps
+        )
+      }
+    }
+    banishCurrentPreset(nextChoices: rotationPresets)
     lowFPSBanishing = false
   }
 
-  private func movePreset(by offset: Int) {
-    guard !availablePresets.isEmpty else { return }
-    guard let currentIndex = availablePresets.firstIndex(where: { $0.id == selectedID }) else {
-      selectedID = availablePresets.first?.id ?? ""
-      return
-    }
-    if shufflePresets, offset > 0 {
-      let candidates = availablePresets.filter { $0.id != selectedID }
-      var weighted: [ResonanceProjectMPreset] = []
-      weighted.reserveCapacity(candidates.count)
-      for candidate in candidates {
-        weighted.append(contentsOf: Array(
-          repeating: candidate,
-          count: favoriteIDs.contains(candidate.id) ? 10 : 1
-        ))
+  private func requestPresetAdvance(by offset: Int) {
+    guard fullCatalogReady, !presetAdvanceInFlight else { return }
+    presetAdvanceInFlight = true
+    let catalog = presetCatalog
+    let currentID = selectedID
+    let favorites = favoriteIDs
+    let banished = banishedIDs
+    let shuffle = settings.projectMShufflePresets
+    Task { [catalog] in
+      let next = await catalog.nextPreset(
+        after: currentID,
+        offset: offset,
+        banishedIDs: banished,
+        favoriteIDs: favorites,
+        shuffle: shuffle
+      )
+      guard !Task.isCancelled else {
+        presetAdvanceInFlight = false
+        return
       }
-      selectedID = weighted.randomElement()?.id ?? selectedID
-      return
+      guard scenePhase == .active else {
+        presetAdvanceInFlight = false
+        return
+      }
+      if let next {
+        selectedArchivePreset = next.isFocused ? nil : next
+        selectedID = next.id
+        ResonanceDiagnostics.shared.recordDeferredAlways(
+          "projectm.preset.cycle",
+          details: [
+            "catalog": next.isFocused ? "focused" : "archive",
+            "offset": String(offset),
+            "shuffle": String(shuffle)
+          ]
+        )
+      }
+      presetAdvanceInFlight = false
     }
-    let nextIndex = (currentIndex + offset + availablePresets.count) % availablePresets.count
-    selectedID = availablePresets[nextIndex].id
   }
 
-  nonisolated private static func loadPresets(from projectMRoot: URL?) -> [ResonanceProjectMPreset] {
+  nonisolated fileprivate static func loadFocusedPresets(from projectMRoot: URL?) -> [ResonanceProjectMPreset] {
     guard let projectMRoot, FileManager.default.fileExists(atPath: projectMRoot.path) else { return [] }
 
     // Keep the exact visible startup set and ordering used by ProjectMD. The
@@ -353,33 +554,180 @@ struct ProjectMFullscreenView: View {
       return ResonanceProjectMPreset(
         id: "resonance.projectmd.milkdrop3.\(fixture.resourceName)",
         displayName: fixture.displayName,
-        url: url
+        url: url,
+        isFocused: true
       )
     }
 
-    let root = projectMRoot.appendingPathComponent("CreamOfTheCrop", isDirectory: true)
-    guard FileManager.default.fileExists(atPath: root.path) else { return focusedPresets }
-    let rootPath = root.path.hasSuffix("/") ? root.path : root.path + "/"
-    let urls = FileManager.default.enumerator(
-      at: root,
-      includingPropertiesForKeys: nil,
-      options: [.skipsHiddenFiles]
+    return focusedPresets
+  }
+
+  nonisolated private static func archivePreset(
+    for id: String,
+    from projectMRoot: URL?
+  ) -> ResonanceProjectMPreset? {
+    let prefix = "resonance.projectm.cream-of-the-crop."
+    guard let projectMRoot,
+          id.hasPrefix(prefix)
+    else { return nil }
+    let relativePath = String(id.dropFirst(prefix.count))
+    guard !relativePath.isEmpty,
+          !relativePath.contains("..")
+    else { return nil }
+    let archiveRoot = projectMRoot.appendingPathComponent("CreamOfTheCrop", isDirectory: true)
+    let url = archiveRoot.appendingPathComponent(relativePath)
+    guard url.pathExtension.caseInsensitiveCompare("milk") == .orderedSame,
+          FileManager.default.fileExists(atPath: url.path),
+          (try? url.resourceValues(forKeys: [.isRegularFileKey]).isRegularFile) == true
+    else { return nil }
+    return archivePreset(url: url, relativePath: relativePath)
+  }
+
+  nonisolated fileprivate static func archivePresets(from projectMRoot: URL?) -> [ResonanceProjectMPreset] {
+    guard let projectMRoot else { return [] }
+    let archiveRoot = projectMRoot.appendingPathComponent("CreamOfTheCrop", isDirectory: true)
+    guard FileManager.default.fileExists(atPath: archiveRoot.path) else { return [] }
+    let rootPath = archiveRoot.path.hasSuffix("/") ? archiveRoot.path : archiveRoot.path + "/"
+    let archiveURLs = FileManager.default.enumerator(
+      at: archiveRoot,
+      includingPropertiesForKeys: [.isRegularFileKey, .isDirectoryKey],
+      options: [.skipsHiddenFiles, .skipsPackageDescendants]
     )?.compactMap { $0 as? URL }.filter { url in
-      url.pathExtension.caseInsensitiveCompare("milk") == .orderedSame
+      guard url.pathExtension.caseInsensitiveCompare("milk") == .orderedSame else { return false }
+      return (try? url.resourceValues(forKeys: [.isRegularFileKey]).isRegularFile) == true
     }.sorted { $0.path.localizedStandardCompare($1.path) == .orderedAscending } ?? []
 
-    let catalogPresets = urls.map { url in
+    return archiveURLs.map { url in
       let relativePath = String(url.path.dropFirst(rootPath.count))
-      let components = relativePath.split(separator: "/").map(String.init)
-      let filename = url.deletingPathExtension().lastPathComponent
-      let category = components.dropLast().joined(separator: " / ")
-      return ResonanceProjectMPreset(
-        id: "resonance.projectmd.\(relativePath)",
-        displayName: category.isEmpty ? filename : "\(category) · \(filename)",
-        url: url
-      )
+      return archivePreset(url: url, relativePath: relativePath)
     }
-    return focusedPresets + catalogPresets
+  }
+
+  nonisolated private static func archivePreset(url: URL, relativePath: String) -> ResonanceProjectMPreset {
+    let components = relativePath.split(separator: "/").map(String.init)
+    let filename = url.deletingPathExtension().lastPathComponent
+    let category = components.dropLast().joined(separator: " / ")
+    return ResonanceProjectMPreset(
+      id: "resonance.projectm.cream-of-the-crop.\(relativePath)",
+      displayName: category.isEmpty ? filename : "\(category) · \(filename)",
+      url: url,
+      isFocused: false
+    )
+  }
+}
+
+private struct ProjectMPresetBrowser: View {
+  @Environment(\.dismiss) private var dismiss
+  let focusedPresets: [ResonanceProjectMPreset]
+  let catalog: ProjectMPresetCatalogStore
+  let projectMRoot: URL?
+  @Binding var selectedID: String
+  @Binding var searchText: String
+  let onSelect: (ResonanceProjectMPreset) -> Void
+  @State private var archivePresets: [ResonanceProjectMPreset] = []
+  @State private var isLoadingArchive = true
+
+  private var presets: [ResonanceProjectMPreset] {
+    focusedPresets + archivePresets
+  }
+
+  private var filteredPresets: [ResonanceProjectMPreset] {
+    let query = searchText.trimmingCharacters(in: .whitespacesAndNewlines)
+    guard !query.isEmpty else { return presets }
+    return presets.filter { preset in
+      preset.displayName.localizedCaseInsensitiveContains(query)
+    }
+  }
+
+  private var filteredFocusedPresets: [ResonanceProjectMPreset] {
+    filteredPresets.filter { $0.isFocused }
+  }
+
+  private var filteredArchivePresets: [ResonanceProjectMPreset] {
+    filteredPresets.filter { !$0.isFocused }
+  }
+
+  var body: some View {
+    NavigationStack {
+      List {
+        Section {
+          Text(isLoadingArchive
+               ? "The focused set is ready. Loading the full catalog…"
+               : "\(presets.count) visualizations available. Automatic rotation loads one preset at a time; archive entries use hard cuts.")
+            .font(.footnote)
+            .foregroundStyle(.secondary)
+        }
+
+        if !filteredFocusedPresets.isEmpty {
+          Section("Focused smooth set") {
+            ForEach(filteredFocusedPresets) { presetRow($0) }
+          }
+        }
+
+        if !filteredArchivePresets.isEmpty {
+          Section("Cream of the Crop catalog") {
+            ForEach(filteredArchivePresets) { presetRow($0) }
+          }
+        }
+      }
+      .listStyle(.insetGrouped)
+      .searchable(text: $searchText, prompt: "Search visualizations")
+      .navigationTitle("Visualizations")
+      .navigationBarTitleDisplayMode(.inline)
+      .toolbar {
+        ToolbarItem(placement: .confirmationAction) {
+          Button("Done") { dismiss() }
+        }
+      }
+    }
+    .presentationDetents([.medium, .large])
+    .task {
+      await catalog.load(from: projectMRoot)
+      let loaded = await catalog.allPresets()
+      guard !Task.isCancelled else { return }
+      archivePresets = loaded.filter { !$0.isFocused }
+      isLoadingArchive = false
+    }
+  }
+
+  @ViewBuilder
+  private func presetRow(_ preset: ResonanceProjectMPreset) -> some View {
+    Button {
+      selectedID = preset.id
+      onSelect(preset)
+      ResonanceDiagnostics.shared.recordDeferredAlways(
+        "projectm.preset.browser.select",
+        details: [
+          "preset_hash": String(preset.id.hashValue),
+          "catalog": preset.isFocused ? "focused" : "archive"
+        ]
+      )
+      dismiss()
+    } label: {
+      HStack(spacing: 12) {
+        VStack(alignment: .leading, spacing: 3) {
+          Text(preset.displayName)
+            .font(.system(size: 9))
+            .foregroundStyle(.primary)
+            .lineLimit(4)
+            .minimumScaleFactor(0.5)
+          if !preset.isFocused {
+            Text("Archive preset · hard cut")
+              .font(.caption)
+              .foregroundStyle(.secondary)
+          }
+        }
+        Spacer(minLength: 8)
+        if preset.id == selectedID {
+          Image(systemName: "checkmark.circle.fill")
+            .foregroundStyle(.tint)
+            .accessibilityHidden(true)
+        }
+      }
+    }
+    .buttonStyle(.plain)
+    .accessibilityLabel(preset.displayName)
+    .accessibilityValue(preset.id == selectedID ? "Selected" : "")
   }
 }
 
@@ -390,7 +738,7 @@ private struct ProjectMPlaybackControl: View {
     Button {
       let willPlay = !player.isPlaying
       player.toggle()
-      ResonanceDiagnostics.shared.recordDeferred(
+      ResonanceDiagnostics.shared.recordDeferredAlways(
         "projectm.playback.toggle",
         details: ["playing": String(willPlay)]
       )
@@ -412,6 +760,67 @@ private struct ProjectMPlaybackControl: View {
   }
 }
 
+private struct ProjectMTransportButton: View {
+  let title: String
+  let systemImage: String
+  let action: () -> Void
+
+  var body: some View {
+    Button(action: action) {
+      Image(systemName: systemImage)
+        .font(.headline.weight(.bold))
+        .foregroundStyle(.white)
+        .frame(width: 46, height: 42)
+        .background(.black.opacity(0.72), in: Capsule())
+        .overlay { Capsule().stroke(Color.black, lineWidth: 3) }
+        .shadow(color: .black.opacity(0.85), radius: 3, x: 0, y: 2)
+    }
+    .buttonStyle(.plain)
+    .accessibilityLabel(title)
+  }
+}
+
+private struct ProjectMTrackSeekBar: View {
+  @EnvironmentObject private var player: PlayerController
+  @State private var position = 0.0
+  @State private var isEditing = false
+
+  private var range: ClosedRange<Double> { 0...max(player.duration, 0.001) }
+
+  var body: some View {
+    VStack(spacing: 3) {
+      Slider(value: $position, in: range, onEditingChanged: { editing in
+        isEditing = editing
+        if editing {
+          position = min(max(player.elapsed, range.lowerBound), range.upperBound)
+        } else {
+          player.seek(to: position)
+        }
+      })
+      .tint(.white)
+      .accessibilityLabel("Track position")
+
+      HStack {
+        Text(format(position))
+        Spacer()
+        Text(format(player.duration))
+      }
+      .font(.caption.monospacedDigit())
+      .foregroundStyle(.white.opacity(0.9))
+    }
+    .onAppear { position = player.elapsed }
+    .onChange(of: player.elapsed) { _, value in
+      if !isEditing { position = value }
+    }
+    .onChange(of: player.currentTrack?.id) { _, _ in position = player.elapsed }
+  }
+
+  private func format(_ value: Double) -> String {
+    let total = max(0, Int(value.rounded()))
+    return String(format: "%d:%02d", total / 60, total % 60)
+  }
+}
+
 @MainActor
 private final class ProjectMLyricsFeed: ObservableObject {
   struct Snapshot {
@@ -421,7 +830,9 @@ private final class ProjectMLyricsFeed: ObservableObject {
   }
 
   private var trackKey = ""
+  private var trackTitle = ""
   private var trackDuration: TimeInterval = 0
+  private let titleDisplayDuration: TimeInterval = 10
   private var document: LyricsDocument?
   private var elapsed: TimeInterval = 0
   private var elapsedAnchorMediaTime = CACurrentMediaTime()
@@ -430,6 +841,7 @@ private final class ProjectMLyricsFeed: ObservableObject {
 
   func updateTrack(_ track: Track?) {
     let nextKey = track?.id.uuidString ?? ""
+    trackTitle = track?.title.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
     guard nextKey != trackKey else {
       trackDuration = track?.duration ?? 0
       return
@@ -463,9 +875,25 @@ private final class ProjectMLyricsFeed: ObservableObject {
     let currentElapsed = isPlaying
       ? elapsed + max(0, CACurrentMediaTime() - elapsedAnchorMediaTime)
       : elapsed
-    guard enabled,
-          !trackKey.isEmpty,
-          let lines = document?.syncedLines,
+    guard enabled, !trackKey.isEmpty else { return nil }
+
+    // Give the native lyric renderer an immediate opening cue. This provides
+    // useful context while a lyric document is absent or its first synced line
+    // has not started yet, but yields immediately when lyrics begin. If no
+    // lyric starts promptly, the title uses the same ten-second timeout as a
+    // lyric line with no timely successor.
+    let firstLyricStart = document?.syncedLines.first?.startTime
+    let titleEndTime = min(titleDisplayDuration, max(0, firstLyricStart ?? .greatestFiniteMagnitude))
+    if currentElapsed < titleEndTime, !trackTitle.isEmpty {
+      let progress = Float(min(1, max(0, currentElapsed / max(0.8, titleEndTime))))
+      return Snapshot(
+        key: "\(trackKey):title",
+        text: trackTitle,
+        progress: progress
+      )
+    }
+
+    guard let lines = document?.syncedLines,
           !lines.isEmpty,
           currentElapsed >= lines[0].startTime
     else { return nil }
@@ -485,9 +913,9 @@ private final class ProjectMLyricsFeed: ObservableObject {
     let nextStart = index + 1 < lines.count ? lines[index + 1].startTime : nil
     // Keep a line visible for its normal interval when the next line arrives
     // promptly. If the next line is delayed or absent, let MilkDrop's
-    // progress-driven text animation fade it out after five seconds instead
+    // progress-driven text animation fade it out after ten seconds instead
     // of holding the last lyric until the end of the track.
-    let timeoutStart = line.startTime + 5
+    let timeoutStart = line.startTime + 10
     let endTime: TimeInterval
     if let nextStart, nextStart <= timeoutStart {
       endTime = nextStart
@@ -507,10 +935,10 @@ private final class ProjectMLyricsFeed: ObservableObject {
 
 private struct ProjectMLyricsFeedHost: View {
   @EnvironmentObject private var player: PlayerController
-  @EnvironmentObject private var playbackProgress: PlaybackProgress
-  @StateObject private var lyricsStore = LyricsStore()
+  @EnvironmentObject private var lyricsStore: LyricsStore
   let feed: ProjectMLyricsFeed
   let enabled: Bool
+  private let elapsedTimer = Timer.publish(every: 0.25, on: .main, in: .common).autoconnect()
 
   var body: some View {
     Color.clear
@@ -518,13 +946,12 @@ private struct ProjectMLyricsFeedHost: View {
       .onAppear {
         feed.updateTrack(player.currentTrack)
         feed.update(document: lyricsStore.document)
-        feed.update(elapsed: playbackProgress.elapsed)
+        feed.update(elapsed: player.elapsed)
         feed.update(isPlaying: player.isPlaying)
         feed.update(enabled: enabled)
       }
       .onChange(of: enabled) { _, value in
         feed.update(enabled: value)
-        lyricsStore.load(for: value ? player.currentTrack : nil)
       }
       .onChange(of: player.currentTrack?.id) { _, _ in
         feed.updateTrack(player.currentTrack)
@@ -532,14 +959,17 @@ private struct ProjectMLyricsFeedHost: View {
       .onChange(of: player.isPlaying) { _, value in
         feed.update(isPlaying: value)
       }
-      .onReceive(playbackProgress.$elapsed) { elapsed in
-        feed.update(elapsed: elapsed)
+      // Do not observe PlaybackProgress here. It publishes every 120 ms and
+      // invalidates this fullscreen SwiftUI subtree while the renderer's
+      // CADisplayLink is also running on the main run loop. The lyric feed
+      // interpolates between these lower-rate anchors, so the visual lyric
+      // animation remains smooth without making controls and preset changes
+      // compete with a high-frequency SwiftUI update.
+      .onReceive(elapsedTimer) { _ in
+        feed.update(elapsed: player.elapsed)
       }
       .onReceive(lyricsStore.$document) { document in
         feed.update(document: document)
-      }
-      .task(id: "\(player.currentTrack?.id.uuidString ?? "none"):\(enabled)") {
-        lyricsStore.load(for: enabled ? player.currentTrack : nil)
       }
   }
 }
@@ -561,6 +991,7 @@ private struct ProjectMFullscreenGLView: UIViewRepresentable, Equatable {
   let isActive: Bool
   let lyricsEnabled: Bool
   let lyricsFeed: ProjectMLyricsFeed
+  let onFPSUpdate: @MainActor (Int?) -> Void
   let onSustainedLowFPS: @MainActor (Double, TimeInterval) -> Void
 
   nonisolated static func == (lhs: Self, rhs: Self) -> Bool {
@@ -571,11 +1002,17 @@ private struct ProjectMFullscreenGLView: UIViewRepresentable, Equatable {
 
   @MainActor
   final class Coordinator: NSObject, @preconcurrency GLKViewDelegate {
-    private let maximumDrawableScale: CGFloat = 0.75
+    // The fullscreen renderer shares the main run loop with SwiftUI controls.
+    // The device log showed 23–26 ms frames at 0.75 scale and pathological
+    // presets reaching 183–400 ms. A fixed half-resolution drawable keeps
+    // ProjectM's expensive pixel work bounded without reallocating the
+    // drawable during interaction.
+    private let maximumDrawableScale: CGFloat = 0.5
     private var bridge: OpaquePointer?
     private weak var view: GLKView?
     private var displayLink: CADisplayLink?
     private var loadedPresetID = ""
+    private var loadedPresetWasFocused = false
     private var lastDrawableSize = CGSize.zero
     private var targetFramebuffer: UInt32?
     private var lastPresetChangeAt: CFTimeInterval?
@@ -597,6 +1034,9 @@ private struct ProjectMFullscreenGLView: UIViewRepresentable, Equatable {
     private var lowPerformanceTriggered = false
     private var lowPerformanceEligibleAt = 0.0
     private var lowFPSCallback: (@MainActor (Double, TimeInterval) -> Void)?
+    private var fpsCallback: (@MainActor (Int?) -> Void)?
+    private var fpsWindowStart: CFTimeInterval?
+    private var fpsWindowFrames = 0
     private var renderMetricFrames = 0
     private var renderMetricTotal = 0.0
     private var renderMetricMaximum = 0.0
@@ -610,9 +1050,11 @@ private struct ProjectMFullscreenGLView: UIViewRepresentable, Equatable {
       isActive: Bool,
       lyricsEnabled: Bool,
       lyricsFeed: ProjectMLyricsFeed,
+      onFPSUpdate: @escaping @MainActor (Int?) -> Void,
       onSustainedLowFPS: @escaping @MainActor (Double, TimeInterval) -> Void
     ) {
       self.view = view
+      self.fpsCallback = onFPSUpdate
       self.lowFPSCallback = onSustainedLowFPS
       self.lyricsEnabled = lyricsEnabled
       self.lyricsFeed = lyricsFeed
@@ -631,13 +1073,14 @@ private struct ProjectMFullscreenGLView: UIViewRepresentable, Equatable {
     func setActive(_ isActive: Bool, preset: ResonanceProjectMPreset) {
       if isActive {
         guard bridge == nil, let view else { return }
-        ResonanceDiagnostics.shared.recordDeferred(
+        ResonanceDiagnostics.shared.recordDeferredAlways(
           "projectm.display.start",
           details: ["reason": "active"]
         )
         EAGLContext.setCurrent(view.context)
         bridge = resonance_native_projectm_create()
         loadedPresetID = ""
+        loadedPresetWasFocused = false
         update(preset: preset)
         let link = CADisplayLink(target: self, selector: #selector(displayTick))
         link.preferredFramesPerSecond = 60
@@ -645,7 +1088,7 @@ private struct ProjectMFullscreenGLView: UIViewRepresentable, Equatable {
         displayLink = link
       } else {
         guard bridge != nil || displayLink != nil else { return }
-        ResonanceDiagnostics.shared.recordDeferred(
+        ResonanceDiagnostics.shared.recordDeferredAlways(
           "projectm.display.stop",
           details: ["reason": "inactive"]
         )
@@ -655,6 +1098,7 @@ private struct ProjectMFullscreenGLView: UIViewRepresentable, Equatable {
           resonance_native_projectm_destroy(bridge)
         }
         bridge = nil
+        loadedPresetWasFocused = false
         lastDrawableSize = .zero
         targetFramebuffer = nil
         lastFrameStart = 0
@@ -664,12 +1108,17 @@ private struct ProjectMFullscreenGLView: UIViewRepresentable, Equatable {
         lowPerformanceSince = nil
         lowPerformanceTriggered = false
         lowPerformanceEligibleAt = 0
+        resetFPSCounter(notify: true)
         resetLyricState()
       }
     }
 
     func setLowFPSCallback(_ callback: @escaping @MainActor (Double, TimeInterval) -> Void) {
       lowFPSCallback = callback
+    }
+
+    func setFPSCallback(_ callback: @escaping @MainActor (Int?) -> Void) {
+      fpsCallback = callback
     }
 
     func setLyrics(enabled: Bool, feed: ProjectMLyricsFeed) {
@@ -681,10 +1130,14 @@ private struct ProjectMFullscreenGLView: UIViewRepresentable, Equatable {
 
     func update(preset: ResonanceProjectMPreset) {
       guard loadedPresetID != preset.id else { return }
-      let smooth = !loadedPresetID.isEmpty
+      // Archive entries remain available for explicit inspection, but their
+      // one-time native setup must not add a second live renderer during a
+      // transition. The focused set keeps the smooth transition behavior.
+      let smooth = !loadedPresetID.isEmpty && loadedPresetWasFocused && preset.isFocused
       loadedPresetID = preset.id
+      loadedPresetWasFocused = preset.isFocused
       lastPresetChangeAt = CACurrentMediaTime()
-      ResonanceDiagnostics.shared.recordDeferred(
+      ResonanceDiagnostics.shared.recordDeferredAlways(
         "projectm.preset.transition.begin",
         details: [
           "smooth": String(smooth),
@@ -695,6 +1148,7 @@ private struct ProjectMFullscreenGLView: UIViewRepresentable, Equatable {
       lowPerformanceTriggered = false
       // Do not classify the intentional preset transition as a failed preset.
       lowPerformanceEligibleAt = CACurrentMediaTime() + 1.5
+      resetFPSCounter(notify: true)
       let projectMRoot = Bundle.main.resourceURL?.appendingPathComponent(
         "ProjectMD",
         isDirectory: true
@@ -705,7 +1159,7 @@ private struct ProjectMFullscreenGLView: UIViewRepresentable, Equatable {
       )
       let bundledTextureRoot = projectMRoot?.appendingPathComponent("MilkDrop3Test/textures", isDirectory: true)
       let bundledSpritesRoot = projectMRoot?.appendingPathComponent("MilkDrop3Test/sprites", isDirectory: true)
-      ResonanceDiagnostics.shared.record(
+      ResonanceDiagnostics.shared.recordDeferredAlways(
         "projectm.resource.paths",
         details: [
           "preset": preset.url.lastPathComponent,
@@ -749,6 +1203,17 @@ private struct ProjectMFullscreenGLView: UIViewRepresentable, Equatable {
       EAGLContext.setCurrent(view.context)
       guard let bridge, resonance_native_projectm_is_ready(bridge) else { return }
       let frameStart = CACurrentMediaTime()
+      if fpsWindowStart == nil {
+        fpsWindowStart = frameStart
+      }
+      fpsWindowFrames += 1
+      if let fpsWindowStart,
+         frameStart - fpsWindowStart >= 1 {
+        let fps = Double(fpsWindowFrames) / (frameStart - fpsWindowStart)
+        fpsCallback?(Int(fps.rounded()))
+        self.fpsWindowStart = frameStart
+        fpsWindowFrames = 0
+      }
       if lastFrameStart > 0 {
         let interval = frameStart - lastFrameStart
         if interval > 0, interval < 0.5 {
@@ -756,7 +1221,7 @@ private struct ProjectMFullscreenGLView: UIViewRepresentable, Equatable {
           if interval >= (1.0 / 30.0) { frameGapsOver33ms += 1 }
           if interval >= 0.05 { frameGapsOver50ms += 1 }
           if interval >= 0.1 {
-            ResonanceDiagnostics.shared.recordDeferred(
+            ResonanceDiagnostics.shared.recordDeferredAlways(
               "projectm.frame.stall",
               details: [
                 "gap_ms": String(format: "%.1f", interval * 1000),
@@ -791,17 +1256,17 @@ private struct ProjectMFullscreenGLView: UIViewRepresentable, Equatable {
           Int(view.drawableHeight)
         )
       }
-      // GLKView binds the same drawable framebuffer for each frame. Query it
-      // only on first use or after a drawable resize; glGetIntegerv is a
-      // synchronous driver round trip and doing it at 60 Hz makes button
-      // animations and transitions compete with the renderer.
-      if targetFramebuffer == nil || drawableResized {
-        var framebuffer: GLint = 0
-        glGetIntegerv(GLenum(GL_FRAMEBUFFER_BINDING), &framebuffer)
-        let resolved = UInt32(max(framebuffer, 0))
-        targetFramebuffer = resolved
-        resonance_native_projectm_set_target_framebuffer(bridge, resolved)
-      }
+      // GLKView can recreate its drawable framebuffer when SwiftUI changes
+      // the surrounding hierarchy, even when the drawable size is unchanged.
+      // Controls, favorites, and preset transitions all cause those updates.
+      // Reacquire the framebuffer while GLKView's draw callback has made the
+      // current drawable active; retaining an ID across callbacks can point
+      // ProjectM at a stale FBO and produce GL_INVALID_FRAMEBUFFER_OPERATION.
+      var framebuffer: GLint = 0
+      glGetIntegerv(GLenum(GL_FRAMEBUFFER_BINDING), &framebuffer)
+      let resolved = UInt32(max(framebuffer, 0))
+      targetFramebuffer = resolved
+      resonance_native_projectm_set_target_framebuffer(bridge, resolved)
       prepareNativeLyric(bridge: bridge)
       resonance_native_projectm_render(bridge)
       installPendingLyric(bridge: bridge)
@@ -963,7 +1428,7 @@ private struct ProjectMFullscreenGLView: UIViewRepresentable, Equatable {
       renderMetricTotal += duration
       renderMetricMaximum = max(renderMetricMaximum, duration)
       guard renderMetricFrames >= 120 else { return }
-      ResonanceDiagnostics.shared.recordDeferred(
+      ResonanceDiagnostics.shared.recordDeferredAlways(
         "projectm.performance.window",
         details: [
           "frames": String(renderMetricFrames),
@@ -982,11 +1447,22 @@ private struct ProjectMFullscreenGLView: UIViewRepresentable, Equatable {
       frameGapsOver50ms = 0
     }
 
+    private func resetFPSCounter(notify: Bool) {
+      fpsWindowStart = nil
+      fpsWindowFrames = 0
+      if notify { fpsCallback?(nil) }
+    }
+
     func stop() {
-      ResonanceDiagnostics.shared.recordDeferred(
+      ResonanceDiagnostics.shared.recordDeferredAlways(
         "projectm.display.stop",
         details: ["reason": "dismantle"]
       )
+      // SwiftUI may be destroying the view graph while dismantleUIView runs.
+      // Do not call back into @State from this teardown path: the FPS callback
+      // is only valid while the representable is actively rendering.
+      fpsCallback = nil
+      lowFPSCallback = nil
       displayLink?.invalidate()
       displayLink = nil
       if let bridge {
@@ -994,9 +1470,11 @@ private struct ProjectMFullscreenGLView: UIViewRepresentable, Equatable {
       }
       resetLyricState()
       bridge = nil
+      loadedPresetWasFocused = false
       lastDrawableSize = .zero
       targetFramebuffer = nil
       view = nil
+      resetFPSCounter(notify: false)
     }
 
   }
@@ -1016,12 +1494,14 @@ private struct ProjectMFullscreenGLView: UIViewRepresentable, Equatable {
       isActive: isActive,
       lyricsEnabled: lyricsEnabled,
       lyricsFeed: lyricsFeed,
+      onFPSUpdate: onFPSUpdate,
       onSustainedLowFPS: onSustainedLowFPS
     )
     return view
   }
 
   func updateUIView(_ view: GLKView, context: Context) {
+    context.coordinator.setFPSCallback(onFPSUpdate)
     context.coordinator.setLowFPSCallback(onSustainedLowFPS)
     context.coordinator.setLyrics(enabled: lyricsEnabled, feed: lyricsFeed)
     context.coordinator.setActive(isActive, preset: preset)

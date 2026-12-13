@@ -76,7 +76,7 @@ now_playing = views.split('struct NowPlayingView: View {', 1)[1].split(
 assert 'RemoteLibraryStore.swift in Sources' in pbx
 assert 'StreamingLibraryView.swift in Sources' in pbx
 assert 'AppErrorLog.swift in Sources' in pbx
-assert pbx.count('CURRENT_PROJECT_VERSION = 335;') == 2
+assert pbx.count('CURRENT_PROJECT_VERSION = 354;') == 2
 assert pbx.count('PRODUCT_BUNDLE_IDENTIFIER = com.briangarcia.meikyo;') == 2
 assert pbx.count('PRODUCT_NAME = MeiKyo;') == 2
 assert '@EnvironmentObject private var settings: AppSettings' in projectm_view
@@ -102,7 +102,8 @@ assert 'kMaximumCustomShapeInstances = 128' in projectm_shape
 assert 'std::clamp(parsedFile.GetInt(shapecodePrefix + "num_inst", m_instances)' in projectm_shape
 assert 'num_inst so their' in projectm_shape
 assert 'private var trackTitle = ""' in projectm_view
-assert 'private let titleDisplayDuration: TimeInterval = 5' in projectm_view
+assert 'private let titleDisplayDuration: TimeInterval = 10' in projectm_view
+assert 'let timeoutStart = line.startTime + 10' in projectm_view
 assert 'key: "\\(trackKey):title"' in projectm_view
 assert 'yields immediately when lyrics begin' in projectm_view
 assert "await presetCatalog.load(from: root)" in projectm_view
@@ -128,7 +129,8 @@ assert "gAudioMutex" not in projectm_bridge
 assert "gPendingPCM" not in projectm_bridge
 assert "pcm.swap" not in projectm_bridge
 assert "elapsedAnchorMediaTime" in projectm_view
-assert 'lrclib.net' not in lyrics_service
+assert 'https://lrclib.net/api/get' in lyrics_service
+assert 'static let lrclib = LyricsProviderConfiguration(' in lyrics_service
 assert 'configuration: LyricsProviderConfiguration' in lyrics_service
 assert 'var hasReadableLyrics: Bool' in lyrics_service
 assert 'var displayText: String' in lyrics_service
@@ -142,8 +144,7 @@ assert 'SearchCandidate' in lyrics_service
 assert 'makeSearchRequest' in lyrics_service
 assert 'performSearchRequest' in lyrics_service
 assert 'caseInsensitiveCompare("LRCLIB")' in lyrics_service
-assert 'lyricsProviderEnabled = false' in settings
-assert 'lyricsProviderToken' in settings
+assert 'LyricsProviderConfiguration.lrclib' in settings
 assert 'settingsVisualizerExpanded' in settings
 assert 'VisualizerTelemetryService.swift in Sources' in pbx
 assert 'https://music.koolkidz.us/resonance/telemetry/events' in telemetry
@@ -158,18 +159,20 @@ assert 'INSERT OR IGNORE' in telemetry
 assert 'UserDefaults.standard.bool(forKey: VisualizerTelemetryConfiguration.enabledKey)' in telemetry
 assert '@AppStorage(VisualizerTelemetryConfiguration.enabledKey) var visualizerTelemetryEnabled = false' in settings
 assert '@AppStorage("showVisualizerFPSCounter") var showVisualizerFPSCounter = false' in settings
-assert 'Lyrics Provider' in settings_view
-assert 'Enable user-configured lyrics service' in settings_view
+assert 'Lyrics Provider' not in settings_view
+assert 'Enable user-configured lyrics service' not in settings_view
 assert 'Visualizer' in settings_view
 assert 'Share anonymous visualizer diagnostics' in settings_view
 assert 'Show FPS counter' in settings_view
+assert 'Lyrics provided by LRCLIB' in settings_view
+assert 'https://lrclib.net/' in settings_view
 assert 'updated once per second' in settings_view
 assert 'music.koolkidz.us' in settings_view
 assert 'iOS major version' in settings_view
-assert 'showingLyricsProviderQRCodeScanner' in settings_view
-assert 'Scan lyrics provider QR code' in settings_view
-assert 'LyricsProviderQRCodeConfiguration' in settings_view
-assert 'resonance.lyrics.provider' in settings_view
+assert 'showingLyricsProviderQRCodeScanner' not in settings_view
+assert 'Scan lyrics provider QR code' not in settings_view
+assert 'LyricsProviderQRCodeConfiguration' not in settings_view
+assert 'resonance.lyrics.provider' not in settings_view
 assert 'Music Library Storage' in settings_view
 assert 'Choose Persistent Music Folder' in settings_view
 assert 'persistentMusicFolderIsConnected' in library_store
@@ -187,9 +190,9 @@ assert 'scanGeneration == libraryMutationGeneration' in library_store
 assert '"library.scan.discarded"' in library_store
 assert 'libraryMutationGeneration &+= 1' in library_store
 assert 'persistentMusicFolderURL = url' in library_store
-assert 'lyricsProviderTitleParameter = payload.titleParameter' in settings_view
-assert 'lyricsProviderSyncedResponsePath = syncedResponsePath' in settings_view
-assert 'lyricsProviderToken = token' in settings_view
+assert 'lyricsProviderTitleParameter' not in settings_view
+assert 'lyricsProviderSyncedResponsePath' not in settings_view
+assert 'lyricsProviderToken' not in settings_view
 assert 'VISUALIZER_TELEMETRY_BEARER_TOKEN' in plist
 assert 'NSPrivacyCollectedDataTypePerformanceData' not in privacy_manifest
 assert 'NSPrivacyCollectedDataTypePerformanceData' in internal_privacy_manifest
@@ -241,6 +244,7 @@ assert 'playbackRestartID' in player
 assert 'func reloadForPlayback(' in lyrics_service
 assert 'lyrics.local.rescan.begin' in lyrics_service
 assert 'lyricsStore.reloadForPlayback(' in now_playing
+assert 'await library.scanSharedMusicFolder(forceMetadataRefresh: false)' not in now_playing
 assert 'Date().timeIntervalSince(playbackAnchorDate) * effectiveRate' in player
 assert 'if isPlaying {\n      updateElapsedFromClock()\n    }' in player
 assert 'onMaximizeLyrics' in now_playing
@@ -267,7 +271,8 @@ assert 'CharacterSet.alphanumerics.contains($0)' in lyrics_matcher
 assert 'resonance.lyricsCompanionCache.v3' in library_store
 assert 'LyricsCompanionMatcher.matchKey(' in lyrics_service
 assert 'lyricsCompanionCacheCompletedKey' in library_store
-assert 'ExternalFileCoordinator.read(at: selectedRoot)' in lyrics_service
+assert 'var directories = [folderURL]' in lyrics_service
+assert 'contentsOfDirectory(' in lyrics_service
 assert 'rebaseTrackIntoSelectedMusicFolder' in library_store
 assert 'legacySharedMusicFolderURL' in library_store
 assert 'LyricsOverrides' in lyrics_service
@@ -275,10 +280,11 @@ assert '@EnvironmentObject private var lyricsStore: LyricsStore' in projectm_vie
 assert settings_view.index('Finder File Sharing') < settings_view.index('Visualizer') < settings_view.index('Reported Errors')
 assert 'ArtworkSearchService.swift in Sources' in pbx
 assert 'OnlineArtworkSearchView.swift in Sources' in pbx
-assert pbx.count('MARKETING_VERSION = 1.0;') == 2
-assert pbx.count('CURRENT_PROJECT_VERSION = 335;') == 2
+assert pbx.count('MARKETING_VERSION = 1.1.1;') == 2
+assert pbx.count('CURRENT_PROJECT_VERSION = 354;') == 2
 assert 'let originalFileName: String?' in remote
 assert 'let path: String?' in remote
+assert 'record.fileName.flatMap { remoteOriginalFileName(fromPath: $0) }' in remote
 assert 'preferredFileName: response.suggestedFilename' in remote_download
 assert '[track.originalFileName, preferredFileName]' in remote_download
 assert '.compactMap(Self.preservedServerFileName)' in remote_download

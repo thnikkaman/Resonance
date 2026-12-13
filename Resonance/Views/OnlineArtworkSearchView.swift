@@ -1,5 +1,10 @@
 import SwiftUI
 
+private enum OnlineArtworkProviderNotice {
+    static let title = "About Online Artwork"
+    static let message = "This feature uses the MusicBrainz API to find community-maintained release metadata and the Cover Art Archive to retrieve cover images. MusicBrainz requires a meaningful application User-Agent and no more than one API request per second; MeiKyo follows those requirements. MusicBrainz states that non-commercial API use is free, while commercial use may require a commercial plan or contact with MetaBrainz. MusicBrainz core data is CC0; supplementary data is CC BY-NC-SA 3.0 and may require attribution and ShareAlike. The Cover Art Archive supplies the images, and MusicBrainz does not grant you rights to them. Use each image only if you have the necessary permission or other legal rights, and respect artist and label rights. MeiKyo does not verify rights or grant licenses. Searches and image requests send the relevant search and network information to these public services. More information: musicbrainz.org/doc/MusicBrainz_API, musicbrainz.org/doc/About/Data_License, and musicbrainz.org/doc/Cover_Art_Archive."
+}
+
 struct OnlineArtworkSearchSheet: View {
     @Environment(\.dismiss) private var dismiss
     @EnvironmentObject private var settings: AppSettings
@@ -35,6 +40,8 @@ struct OnlineArtworkSearchSheet: View {
     @State private var isSaving = false
     @State private var errorMessage: String?
     @State private var archiveSearchQuery = ""
+    @State private var showingProviderNotice = false
+    @State private var hasStartedSearch = false
     @FocusState private var isArchiveSearchFocused: Bool
 
     var body: some View {
@@ -116,12 +123,34 @@ struct OnlineArtworkSearchSheet: View {
             } message: {
                 Text(errorMessage ?? "The artwork could not be loaded.")
             }
-            .task { await search() }
+            .alert(OnlineArtworkProviderNotice.title, isPresented: $showingProviderNotice) {
+                Button("OK") { acknowledgeProviderNotice() }
+            } message: {
+                Text(OnlineArtworkProviderNotice.message)
+            }
+            .task { await beginSearch() }
             .simultaneousGesture(
                 TapGesture().onEnded { isArchiveSearchFocused = false }
             )
         }
         .tint(settings.accentColor)
+    }
+
+    private func beginSearch() async {
+        guard !hasStartedSearch else { return }
+        guard settings.musicBrainzArtworkNoticeAcknowledged else {
+            showingProviderNotice = true
+            return
+        }
+        hasStartedSearch = true
+        await search()
+    }
+
+    private func acknowledgeProviderNotice() {
+        settings.musicBrainzArtworkNoticeAcknowledged = true
+        guard !hasStartedSearch else { return }
+        hasStartedSearch = true
+        Task { await search() }
     }
 
     private func search() async {

@@ -5,16 +5,20 @@ import PhotosUI
 
 struct SettingsView: View {
     @EnvironmentObject private var settings: AppSettings
+    @Environment(\.horizontalSizeClass) private var horizontalSizeClass
     @EnvironmentObject private var library: LibraryStore
     @EnvironmentObject private var player: PlayerController
     @EnvironmentObject private var remote: RemoteLibraryStore
     @EnvironmentObject private var errorLog: AppErrorLog
     @EnvironmentObject private var gestureCoordinator: ResonanceGestureCoordinator
+    @EnvironmentObject private var accessoryBatteries: AccessoryBatteryStore
     let closeSettings: () -> Void
     @FocusState private var isTextFieldFocused: Bool
     @State private var accentHexDraft = ""
     @State private var showingServerQRCodeScanner = false
     @State private var serverQRCodeError: String?
+    @State private var showingPersistentMusicFolderPicker = false
+    @State private var persistentMusicFolderError: String?
     @State private var customThemePickerItem: PhotosPickerItem?
     @State private var customThemeImportFailed = false
     @State private var customThemeCropImage: UIImage?
@@ -27,10 +31,17 @@ struct SettingsView: View {
     private var buildDescription: String {
         let version = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "Unknown"
         let build = Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String ?? "Unknown"
-        return "Beta \(version) (\(build))"
+        return "\(version) (\(build))"
+    }
+
+    private var remoteHostUsesHTTP: Bool {
+        settings.streamHost.trimmingCharacters(in: .whitespacesAndNewlines)
+            .lowercased()
+            .hasPrefix("http://")
     }
 
     var body: some View {
+        ScrollViewReader { scrollProxy in
         Form {
             SettingsCategory(
                 "Appearance",
@@ -80,7 +91,7 @@ struct SettingsView: View {
                         .buttonStyle(ResonanceSettingsActionButtonStyle())
                     }
 
-                    Text("Choose an image at least 1206 × 2622 pixels. It will be center-cropped and stored privately on this iPhone.")
+                    Text("Choose an image at least 1206 × 2622 pixels. It will be center-cropped and stored privately on this device.")
                         .font(.caption)
                         .foregroundStyle(.secondary)
                 }
@@ -96,6 +107,11 @@ struct SettingsView: View {
                     .foregroundStyle(.secondary)
 
                 HeroButtonStylePreview()
+
+                Toggle("Focus Album Art", isOn: $settings.focusAlbumArt)
+                Text("Use full-width artwork with text-only hero buttons below it in album, artist, track, and Now Playing views.")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
 
                 HStack {
                     ForEach(palette, id: \.self) { hex in
@@ -143,11 +159,6 @@ struct SettingsView: View {
                 Text("Draws a gold border around albums made entirely from FLAC files.")
                     .font(.caption)
                     .foregroundStyle(.secondary)
-                Toggle("Show frame diagnostics", isOn: $settings.showFrameDiagnostics)
-                Text("Draws a 1-pixel red outline and a small label around the app's major layout surfaces. This is useful for locating clipping, safe-area, and background-sizing problems.")
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-
                 Toggle("Left Handed Mode", isOn: $settings.leftHandedAlphabet)
                 Text("Places the alphabet index on the left and moves the browse gutter to the right.")
                     .font(.caption)
@@ -156,6 +167,7 @@ struct SettingsView: View {
                 ThemePreview()
 
             }
+            .id("settings-top")
 
             SettingsCategory(
                 "Playback",
@@ -204,6 +216,19 @@ struct SettingsView: View {
                 }
                 Toggle("Show album artwork on Lock Screen", isOn: $settings.showLockScreenArtwork)
                 LabeledContent("Audio channels", value: player.audioFormatStatus)
+                if !accessoryBatteries.batteries.isEmpty {
+                    Text("Bluetooth accessory battery")
+                        .font(.subheadline.weight(.semibold))
+                        .foregroundStyle(settings.accentColor)
+                    ForEach(accessoryBatteries.batteries) { accessory in
+                        LabeledContent(accessory.name, value: "(accessory.percentage)%")
+                    }
+                    Button {
+                        accessoryBatteries.refresh()
+                    } label: {
+                        Label("Refresh accessory battery", systemImage: "arrow.clockwise")
+                    }
+                }
                 VStack(alignment: .leading, spacing: 5) {
                     Text("Active channel routing")
                         .font(.caption.weight(.semibold))
@@ -251,7 +276,7 @@ struct SettingsView: View {
                 }
 
                 HStack(spacing: 10) {
-                    TextField("Server URL or Tailscale host", text: $settings.streamHost)
+                    TextField("HTTPS server URL or hostname", text: $settings.streamHost)
                         .focused($isTextFieldFocused)
                         .textInputAutocapitalization(.never)
                         .autocorrectionDisabled()
@@ -266,16 +291,28 @@ struct SettingsView: View {
                     .accessibilityLabel("Scan server address QR code")
                 }
 
-                TextField(
-                    settings.streamBackend == .subsonic
-                        ? "Port (blank uses the URL or HTTPS default)"
-                        : "Port (8080 for the included test server)",
-                    text: $settings.streamPort
-                )
+                if remoteHostUsesHTTP {
+                    Label("HTTP addresses are not supported. Use an https:// address.", systemImage: "exclamationmark.triangle.fill")
+                        .font(.caption)
+                        .foregroundStyle(.red)
+                }
+
+                TextField("Port (blank uses the HTTPS default)", text: $settings.streamPort)
                 .focused($isTextFieldFocused)
                 .keyboardType(.numberPad)
 
-                Toggle("Use HTTPS", isOn: $settings.streamUseHTTPS)
+                Label("HTTPS is required for remote servers.", systemImage: "lock.shield.fill")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+
+                Label {
+                    Text("Streaming is intended only for private, non-commercial use with music you lawfully purchased or otherwise lawfully acquired and are legally entitled to access, play, and stream. You are solely responsible for obtaining all licenses, permissions, and other rights required for the music and any other content on your server. Do not use MeiKyo to access, stream, download, copy, share, or distribute unauthorized or infringing content, or to operate a public or commercial music service. MeiKyo does not grant rights to content, verify your rights, or assume responsibility for your server or its contents. Use Streaming only in compliance with applicable law and the terms governing your server and content.")
+                        .fixedSize(horizontal: false, vertical: true)
+                } icon: {
+                    Image(systemName: "exclamationmark.shield.fill")
+                }
+                .font(.caption)
+                .foregroundStyle(.secondary)
                 LabeledContent(settings.streamBackend == .subsonic ? "API path" : "Manifest path") {
                     TextField(
                         settings.streamBackend == .subsonic ? "/rest" : "/resonance/library.json",
@@ -311,6 +348,7 @@ struct SettingsView: View {
                 }
                 .disabled(
                     remote.isLoading
+                    || remoteHostUsesHTTP
                     || settings.streamHost.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
                     || (settings.streamBackend == .subsonic
                         && (settings.streamUsername.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
@@ -328,7 +366,7 @@ struct SettingsView: View {
                 }
 
                 Toggle("Experimental background downloads", isOn: $settings.experimentalBackgroundDownloads)
-                Text("Uses iOS background transfers so requested music can continue while the screen is locked. iOS may delay transfers, and force-quitting Resonance cancels them.")
+                Text("Uses iOS background transfers so requested music can continue while the screen is locked. iOS may delay transfers, and force-quitting MeiKyo cancels them.")
                     .font(.caption)
                     .foregroundStyle(.secondary)
 
@@ -339,6 +377,7 @@ struct SettingsView: View {
                 }
                 .disabled(
                     remote.isLoading
+                    || remoteHostUsesHTTP
                     || settings.streamHost.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
                     || (settings.streamBackend == .subsonic
                         && (settings.streamUsername.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
@@ -352,6 +391,7 @@ struct SettingsView: View {
                 }
                 .disabled(
                     remote.isLoading
+                    || remoteHostUsesHTTP
                     || settings.streamHost.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
                     || (settings.streamBackend == .subsonic
                         && (settings.streamUsername.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
@@ -365,14 +405,47 @@ struct SettingsView: View {
                 }
 
                 if settings.streamBackend == .subsonic {
-                    Text("Use the HTTPS server URL or Tailscale hostname, leave the port blank for standard HTTPS (or enter 443), and use /rest as the API path. Resonance authenticates with a salted Subsonic token and requests JSON responses.")
+                    Text("Use the HTTPS server URL or Tailscale hostname, leave the port blank for standard HTTPS (or enter 443), and use /rest as the API path. MeiKyo authenticates with a salted Subsonic token and requests JSON responses.")
                         .font(.caption)
                         .foregroundStyle(.secondary)
                 } else {
-                    Text("The Resonance Manifest backend uses the included companion server, normally on port 8080 with /resonance/library.json as the manifest path.")
+                    Text("The Resonance Manifest backend requires an HTTPS server. Use /resonance/library.json as the manifest path and leave the port blank for standard HTTPS (or enter 443).")
                         .font(.caption)
                         .foregroundStyle(.secondary)
                 }
+            }
+
+            SettingsCategory(
+                "Music Library Storage",
+                key: "music-library-storage",
+                isExpanded: $settings.settingsMusicLibraryExpanded
+            ) {
+                if library.usesPersistentMusicFolder && library.persistentMusicFolderIsConnected {
+                    Label("Persistent Files folder connected", systemImage: "externaldrive.fill.badge.checkmark")
+                        .foregroundStyle(.green)
+                    LabeledContent("Library folder", value: library.activeMusicFolderName)
+                    Text("Music and its subfolders are stored in a user-owned Files folder outside MeiKyo. They remain on the device when MeiKyo is deleted. The app will reconnect to this folder after reinstall when iOS preserves the folder bookmark.")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                } else {
+                    Label("Using the app's temporary music folder", systemImage: "exclamationmark.triangle.fill")
+                        .foregroundStyle(.orange)
+                    Text("Music in MeiKyo’s Finder/File Sharing folder is inside the app container and is deleted when MeiKyo is deleted. Choose a folder in Files to preserve the music and folder structure across app deletion.")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                }
+
+                Button {
+                    showingPersistentMusicFolderPicker = true
+                } label: {
+                    Label(
+                        library.usesPersistentMusicFolder ? "Change Persistent Folder" : "Choose Persistent Music Folder",
+                        systemImage: "folder.badge.plus"
+                    )
+                }
+                Text("Choose or create a folder in the Files app, such as On My Device or iCloud Drive. MeiKyo copies the current library into it without deleting the existing copy, then uses the selected folder for scans, imports, downloads, metadata edits, and removal actions.")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
             }
 
             SettingsCategory(
@@ -387,7 +460,7 @@ struct SettingsView: View {
                     )
                     .foregroundStyle(library.sharedFolderIsReady ? Color.green : Color.orange)
                 }
-                LabeledContent("Shared folder", value: LibraryStore.sharedMusicFolderName)
+                LabeledContent("Active folder", value: library.activeMusicFolderName)
                 LabeledContent("Files in shared folder", value: "\(library.sharedFolderTrackCount)")
                 if let lastScan = library.lastSharedFolderScan {
                     LabeledContent(
@@ -405,7 +478,9 @@ struct SettingsView: View {
                 }
                 .disabled(library.isScanning)
 
-                Text("Connect the iPhone to your Mac, open it in Finder, choose Resonance Alpha, and drop music or folders into ‘\(LibraryStore.sharedMusicFolderName)’. Resonance scans subfolders automatically.")
+                Text(library.usesPersistentMusicFolder
+                     ? "The persistent Files folder is now the active library. Finder File Sharing remains available only as the legacy app-container transfer location; use the Files app or the Library import button for new music so it remains outside the app container."
+                     : "Connect the device to your Mac, open it in Finder, choose MeiKyo, and drop music or folders into ‘\(LibraryStore.sharedMusicFolderName)’. This legacy folder is inside the app container and will be deleted with MeiKyo; choose a persistent Files folder above to preserve it.")
                     .font(.caption)
                     .foregroundStyle(.secondary)
                 Text(library.sharedMusicFolderDisplayPath)
@@ -414,6 +489,45 @@ struct SettingsView: View {
                 Text(library.scanStatus)
                     .font(.caption2)
                     .foregroundStyle(.secondary)
+            }
+
+            SettingsCategory(
+                "Visualizer",
+                key: "visualizer",
+                isExpanded: $settings.settingsVisualizerExpanded
+            ) {
+                Text("ProjectM / MilkDrop")
+                    .font(.subheadline.weight(.semibold))
+                    .foregroundStyle(settings.accentColor)
+
+                Toggle("Show synchronized lyrics", isOn: $settings.projectMFullscreenLyricsEnabled)
+                Toggle("Automatically cycle visualizations", isOn: $settings.projectMAutoCyclePresets)
+                Toggle("Shuffle visualization rotation", isOn: $settings.projectMShufflePresets)
+                Toggle("Show frame diagnostics", isOn: $settings.showFrameDiagnostics)
+                Toggle("Show FPS counter", isOn: $settings.showVisualizerFPSCounter)
+                Text("Displays only the current visualizer frames-per-second number in the corner, updated once per second. It does not show a frame, response time, or other metrics.")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+
+                LabeledContent("Bundled catalog", value: "9,795 visualizations")
+                Text("The complete catalog is indexed away from the live renderer. Fullscreen rotation loads one archive preset at a time so the visualizer does not keep the entire library in live renderer state.")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                Text("Visualizations that remain below the sustained frame-rate threshold are automatically banished. Manual and automatic banishments are recorded separately in the privacy-safe diagnostics log for later review.")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+
+                Link("Lyrics provided by LRCLIB", destination: URL(string: "https://lrclib.net/")!)
+                    .font(.caption)
+
+                if settings.visualizerTelemetryAvailable {
+                    Toggle("Share anonymous visualizer diagnostics", isOn: $settings.visualizerTelemetryEnabled)
+                    Text("When enabled, this internal testing build sends low-framerate automatic-banishment reports to music.koolkidz.us. Reports contain only a stable event ID, bundled visualization ID, app build, iOS major version, measured FPS, estimated frame gap, banishment reason, and event time. They contain no tracks, lyrics, credentials, configured server URLs, account IDs, or device IDs. Public App Store builds compile without this diagnostic capability.")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                    LabeledContent("Diagnostic server", value: "music.koolkidz.us")
+                }
+
             }
 
             SettingsCategory(
@@ -521,7 +635,7 @@ struct SettingsView: View {
             }
 
             SettingsCategory(
-                "Prototype Status",
+                "App Feature List",
                 key: "prototype-status",
                 isExpanded: $settings.settingsPrototypeExpanded
             ) {
@@ -541,7 +655,7 @@ struct SettingsView: View {
                 StatusRow(title: "Favorites and smart library collections", detail: "Persistent", icon: "checkmark.circle.fill")
                 StatusRow(title: "Recently added and recently played", detail: "Up to 100 tracks", icon: "checkmark.circle.fill")
                 StatusRow(title: "User playlists", detail: "Create, reorder, rename, and delete", icon: "checkmark.circle.fill")
-                StatusRow(title: "Streaming library browser", detail: "Navidrome/Subsonic and Resonance manifest backends", icon: "checkmark.circle.fill")
+                StatusRow(title: "Streaming library browser", detail: "Navidrome/Subsonic and Resonance Manifest backends", icon: "checkmark.circle.fill")
                 StatusRow(title: "Streaming browse parity", detail: "Artists, album artists, albums, songs, favorites, recents, view modes, and alphabet index", icon: "checkmark.circle.fill")
                 StatusRow(title: "Navidrome playlists", detail: "Create, rename, delete, add, remove, reorder, and play", icon: "checkmark.circle.fill")
                 StatusRow(title: "Remote playback crash shield", detail: "Stable single-item AVPlayer path", icon: "checkmark.circle.fill")
@@ -550,58 +664,98 @@ struct SettingsView: View {
                 StatusRow(title: "Direct audio-file tag writing", detail: "FLAC and MP3", icon: "checkmark.circle.fill")
                 StatusRow(title: "Remote downloads", detail: "Progress, cancellation, replacement, and local indexing", icon: "checkmark.circle.fill")
                 StatusRow(title: "QR server setup", detail: "Camera scan", icon: "checkmark.circle.fill")
-                StatusRow(title: "Online artwork search", detail: "Apple and MusicBrainz / Cover Art Archive sources", icon: "checkmark.circle.fill")
+                StatusRow(title: "Online artwork search", detail: "MusicBrainz / Cover Art Archive sources", icon: "checkmark.circle.fill")
+                StatusRow(title: "Fullscreen ProjectM / MilkDrop visualizer", detail: "Landscape renderer with touch controls", icon: "checkmark.circle.fill")
+                StatusRow(title: "Complete visualization catalog", detail: "9,795 presets indexed off the live renderer", icon: "checkmark.circle.fill")
+                StatusRow(title: "Staged visualization loading", detail: "One active archive preset at a time", icon: "checkmark.circle.fill")
+                StatusRow(title: "Visualizer rotation", detail: "Swipe, auto-cycle, shuffle, and persistent selection", icon: "checkmark.circle.fill")
+                StatusRow(title: "Visualizer favorites and banishment", detail: "Manual exclusions persist", icon: "checkmark.circle.fill")
+                StatusRow(title: "Low-framerate auto-banish", detail: "Manual and automatic events are distinguished in diagnostics", icon: "checkmark.circle.fill")
+                StatusRow(title: "Visualizer FPS counter", detail: "Optional once-per-second corner readout", icon: "checkmark.circle.fill")
+                StatusRow(title: "Native synchronized visualizer lyrics", detail: "MilkDrop feedback animation from a user-configured provider", icon: "checkmark.circle.fill")
+                StatusRow(title: "User-configured lyrics providers", detail: "HTTPS GET/POST JSON or LRC responses", icon: "checkmark.circle.fill")
+                StatusRow(title: "Visualizer diagnostics", detail: "Frame stalls, transitions, PCM staging, and teardown", icon: "checkmark.circle.fill")
 
-                VStack(alignment: .leading, spacing: 6) {
-                    HStack {
-                        Text("Stage completion")
-                        Spacer()
-                        Text("100%").font(.caption.monospacedDigit())
-                    }
-                    ProgressView(value: 1.0)
-                    Text("This percentage represents prototype feature coverage, not App Store readiness.")
-                        .font(.caption2)
-                        .foregroundStyle(.secondary)
+            }
+
+            SettingsCategory(
+                "About",
+                key: "about",
+                isExpanded: $settings.settingsAboutExpanded
+            ) {
+                LabeledContent("Application", value: "MeiKyo 鳴響")
+                LabeledContent("Version", value: buildDescription)
+                Text("MeiKyo 鳴響 is an iOS music player for local audio libraries and user-authorized private music servers. Music can remain in a persistent Files folder selected by the user, outside the app container.")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+
+                Text("ProjectM and MilkDrop")
+                    .font(.subheadline.weight(.semibold))
+                    .foregroundStyle(settings.accentColor)
+                Text("The fullscreen visualizer uses projectM, an open-source library that reimplements the MilkDrop visualizer in a modern cross-platform engine. MeiKyo includes a native iOS bridge, synchronized visualizer lyrics, touch controls, and bundled user-contributed preset collections. The projectM library is licensed under LGPL-2.1; individual presets and textures may have separate creators and licenses.")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                HStack {
+                    Link("ProjectM", destination: ResonanceAppInformation.projectMURL)
+                    Spacer()
+                    Link("Preset project", destination: ResonanceAppInformation.projectMPresetsURL)
                 }
-                .padding(.vertical, 4)
+
+                Text("Privacy and network services")
+                    .font(.subheadline.weight(.semibold))
+                    .foregroundStyle(settings.accentColor)
+                Text("MeiKyo does not select a lyrics provider by default. Optional user-configured lyrics services, MusicBrainz/Cover Art Archive artwork lookup, and a configured music server receive only the requests needed for the features you use. Review each provider’s terms and privacy practices.")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                Link(destination: ResonanceAppInformation.privacyPolicyURL) {
+                    Label("Read the MeiKyo Privacy Policy", systemImage: "hand.raised")
+                        .frame(maxWidth: .infinity)
+                }
+                .buttonStyle(ResonanceSettingsActionButtonStyle())
+
+                Text("© 2026 Brian Garcia. MeiKyo is independent of the projectM developers and the original MilkDrop authors.")
+                    .font(.caption2)
+                    .foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
             }
         }
         .navigationTitle("Settings")
+        .navigationBarTitleDisplayMode(horizontalSizeClass == .regular ? .inline : .large)
         .tint(settings.accentColor)
         .buttonStyle(ResonanceSettingsActionButtonStyle())
         .scrollContentBackground(.hidden)
         .listRowBackground(Color.clear)
         .listSectionSpacing(4)
         .listRowSpacing(2)
-        // Keep the final categories and Prototype Status above the custom tab
-        // bar so they can be scrolled fully into view on every theme.
+        // Form ignores the normal safe-area inset here and places its first
+        // rows beneath the fixed iPad hierarchy toolbar. Reserve the actual
+        // toolbar/category clearance in the content instead.
+        .padding(.top, horizontalSizeClass == .regular ? 320 : 0)
+        // The category hub is a fixed page. Each category owns its scrolling
+        // once pushed onto the navigation stack.
+        // The iPad category hub fits in the available height. It must not
+        // inherit a stale Form offset from the phone navigation pager.
+        .scrollDisabled(horizontalSizeClass == .regular)
         .safeAreaInset(edge: .bottom, spacing: 0) {
-            Color.clear.frame(height: 112)
+            if horizontalSizeClass != .regular {
+                Color.clear.frame(height: 112)
+            }
         }
             .background {
                 ResonanceThemeBackdrop()
             }
         .scrollDismissesKeyboard(.interactively)
-        .simultaneousGesture(
-            TapGesture().onEnded {
-                guard isTextFieldFocused else { return }
-                isTextFieldFocused = false
-                UIApplication.shared.endEditing()
+        .onAppear {
+            guard horizontalSizeClass == .regular else { return }
+            // Form/List can retain the old phone pager's content offset when
+            // this page is recreated on iPad. Explicitly restore the hub top.
+            DispatchQueue.main.async {
+                scrollProxy.scrollTo("settings-top", anchor: .top)
             }
-        )
+        }
         .onChange(of: settings.showLockScreenArtwork) { _, _ in
             player.refreshNowPlayingMetadata()
         }
-        .simultaneousGesture(
-            DragGesture(minimumDistance: 45)
-                .onEnded { value in
-                    if value.startLocation.x < 36 && value.translation.width > 70 {
-                        isTextFieldFocused = false
-                        UIApplication.shared.endEditing()
-                        closeSettings()
-                    }
-                }
-        )
         .toolbar {
             ToolbarItem(placement: .topBarLeading) {
                 ResonanceToolbarTextButton(
@@ -633,6 +787,18 @@ struct SettingsView: View {
             }
             .ignoresSafeArea()
         }
+        .fileImporter(
+            isPresented: $showingPersistentMusicFolderPicker,
+            allowedContentTypes: [.folder],
+            allowsMultipleSelection: false
+        ) { result in
+            guard case .success(let urls) = result, let url = urls.first else { return }
+            Task { @MainActor in
+                if let error = await library.configurePersistentMusicFolder(at: url) {
+                    persistentMusicFolderError = error
+                }
+            }
+        }
         .alert(
             "Could Not Read Server QR Code",
             isPresented: Binding(
@@ -643,6 +809,17 @@ struct SettingsView: View {
             Button("OK", role: .cancel) { serverQRCodeError = nil }
         } message: {
             Text(serverQRCodeError ?? "The QR code did not contain a usable server address.")
+        }
+        .alert(
+            "Could Not Use Persistent Music Folder",
+            isPresented: Binding(
+                get: { persistentMusicFolderError != nil },
+                set: { if !$0 { persistentMusicFolderError = nil } }
+            )
+        ) {
+            Button("OK", role: .cancel) { persistentMusicFolderError = nil }
+        } message: {
+            Text(persistentMusicFolderError ?? "MeiKyo could not access that Files folder.")
         }
         .onChange(of: settings.accentHex) { _, value in
             if accentHexDraft != value { accentHexDraft = value }
@@ -693,6 +870,7 @@ struct SettingsView: View {
                     customThemeCropImage = nil
                 }
             }
+        }
         }
     }
 
@@ -747,9 +925,123 @@ struct SettingsView: View {
     }
 }
 
+private enum LyricsProviderQRCodeError: LocalizedError {
+    case empty
+    case unsupported
+    case missingField(String)
+    case insecureEndpoint
+    case invalidRequestMethod
+    case invalidResponseFormat
+    case invalidAuthorization
+
+    var errorDescription: String? {
+        switch self {
+        case .empty:
+            "The QR code was empty."
+        case .unsupported:
+            "Use a JSON QR code with type resonance.lyrics.provider and version 1."
+        case .missingField(let field):
+            "The lyrics provider QR code is missing \(field)."
+        case .insecureEndpoint:
+            "Lyrics providers must use an https:// endpoint."
+        case .invalidRequestMethod:
+            "The QR code contains an unsupported lyrics request method."
+        case .invalidResponseFormat:
+            "The QR code contains an unsupported lyrics response format."
+        case .invalidAuthorization:
+            "The QR code contains incomplete authorization settings."
+        }
+    }
+}
+
+private struct LyricsProviderQRCodePayload: Decodable {
+    let type: String?
+    let version: Int?
+    let enabled: Bool?
+    let name: String?
+    let endpoint: String?
+    let requestMethod: String?
+    let responseFormat: String?
+    let titleParameter: String?
+    let artistParameter: String?
+    let albumParameter: String?
+    let durationParameter: String?
+    let plainResponsePath: String?
+    let syncedResponsePath: String?
+    let authorizationMode: String?
+    let authorizationName: String?
+    let token: String?
+    let userAgent: String?
+}
+
+@MainActor
+private enum LyricsProviderQRCodeConfiguration {
+    private static let profileType = "resonance.lyrics.provider"
+    private static let defaultUserAgent = "MeiKyo/1.0 (https://github.com/thnikkaman/Resonance)"
+
+    static func apply(_ rawValue: String, to settings: AppSettings) throws {
+        let raw = rawValue.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !raw.isEmpty else { throw LyricsProviderQRCodeError.empty }
+        guard let data = raw.data(using: .utf8),
+              let payload = try? JSONDecoder().decode(LyricsProviderQRCodePayload.self, from: data),
+              payload.type == profileType,
+              payload.version == 1
+        else {
+            throw LyricsProviderQRCodeError.unsupported
+        }
+
+        func required(_ value: String?, _ field: String) throws -> String {
+            let normalized = value?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+            guard !normalized.isEmpty else { throw LyricsProviderQRCodeError.missingField(field) }
+            return normalized
+        }
+
+        let name = try required(payload.name, "name")
+        let endpoint = try required(payload.endpoint, "endpoint")
+        guard let endpointURL = URL(string: endpoint),
+              endpointURL.scheme?.caseInsensitiveCompare("https") == .orderedSame,
+              endpointURL.host?.isEmpty == false
+        else {
+            throw LyricsProviderQRCodeError.insecureEndpoint
+        }
+
+        let requestMethodRaw = try required(payload.requestMethod, "requestMethod")
+        guard let requestMethod = LyricsRequestMethod(rawValue: requestMethodRaw) else {
+            throw LyricsProviderQRCodeError.invalidRequestMethod
+        }
+        _ = name
+        _ = requestMethod
+        let responseFormatRaw = try required(payload.responseFormat, "responseFormat")
+        guard let responseFormat = LyricsResponseFormat(rawValue: responseFormatRaw) else {
+            throw LyricsProviderQRCodeError.invalidResponseFormat
+        }
+        let authorizationModeRaw = try required(payload.authorizationMode, "authorizationMode")
+        guard let authorizationMode = LyricsAuthorizationMode(rawValue: authorizationModeRaw) else {
+            throw LyricsProviderQRCodeError.invalidAuthorization
+        }
+
+        let authorizationName = payload.authorizationName?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        let token = payload.token ?? ""
+        if authorizationMode != .none {
+            guard !token.isEmpty else { throw LyricsProviderQRCodeError.invalidAuthorization }
+            if authorizationMode == .customHeader || authorizationMode == .queryParameter {
+                guard !authorizationName.isEmpty else { throw LyricsProviderQRCodeError.invalidAuthorization }
+            }
+        }
+
+        let plainResponsePath = payload.plainResponsePath?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        let syncedResponsePath = payload.syncedResponsePath?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        if responseFormat == .json && plainResponsePath.isEmpty && syncedResponsePath.isEmpty {
+            throw LyricsProviderQRCodeError.missingField("plainResponsePath or syncedResponsePath")
+        }
+
+    }
+}
+
 private enum ServerQRCodeError: LocalizedError {
     case empty
     case missingHost
+    case insecureHTTP
     case unsupported
 
     var errorDescription: String? {
@@ -758,6 +1050,8 @@ private enum ServerQRCodeError: LocalizedError {
             "The QR code was empty."
         case .missingHost:
             "The QR code did not contain a server host or URL."
+        case .insecureHTTP:
+            "Remote servers must use HTTPS. Scan an https:// address."
         case .unsupported:
             "Use a server URL, hostname, or a JSON object containing a url or host value."
         }
@@ -795,17 +1089,24 @@ private enum ServerQRCodeConfiguration {
         }
         guard !address.isEmpty else { throw ServerQRCodeError.missingHost }
 
-        let candidate = address.contains("://") ? address : "http://\(address)"
+        let candidate = address.contains("://") ? address : "https://\(address)"
         guard var components = URLComponents(string: candidate),
               let host = components.host,
               !host.isEmpty
         else {
             throw ServerQRCodeError.unsupported
         }
+        guard components.scheme?.caseInsensitiveCompare("https") == .orderedSame else {
+            if components.scheme?.caseInsensitiveCompare("http") == .orderedSame {
+                throw ServerQRCodeError.insecureHTTP
+            }
+            throw ServerQRCodeError.unsupported
+        }
+        if jsonHTTPS == false { throw ServerQRCodeError.insecureHTTP }
 
         settings.streamHost = host
         settings.streamPort = components.port.map(String.init) ?? jsonPort ?? ""
-        settings.streamUseHTTPS = jsonHTTPS ?? (components.scheme?.lowercased() == "https")
+        settings.streamUseHTTPS = true
 
         let path = jsonPath ?? components.path
         if let jsonBackend {
@@ -1081,8 +1382,12 @@ private struct CenteredSettingsPicker<Value: Hashable>: View {
 
 private struct SettingsCategory<Content: View>: View {
     @EnvironmentObject private var settings: AppSettings
+    @State private var isShowingPage = false
     let title: String
     let key: String
+    // Kept in the interface so existing AppStorage-backed call sites remain
+    // source-compatible. Category expansion is now represented by navigation;
+    // the persisted keys remain harmless upgrade-compatibility state.
     @Binding var isExpanded: Bool
     let content: () -> Content
 
@@ -1100,27 +1405,41 @@ private struct SettingsCategory<Content: View>: View {
 
     var body: some View {
         Section {
-            DisclosureGroup(isExpanded: $isExpanded) {
-                if isExpanded {
-                    content()
-                }
+            Button {
+                isShowingPage = true
             } label: {
-                HStack {
-                    Text(title)
-                        .font(.headline.weight(.bold))
-                        .foregroundStyle(settings.textAccentColor)
-                    Spacer(minLength: 0)
+                HStack(spacing: 13) {
+                    Image(systemName: systemImage)
+                        .font(.headline.weight(.semibold))
+                        .foregroundStyle(settings.accentColor)
+                        .frame(width: 42, height: 42)
+                        .background(
+                            settings.accentColor.opacity(0.14),
+                            in: RoundedRectangle(cornerRadius: 13, style: .continuous)
+                        )
+
+                    VStack(alignment: .leading, spacing: 3) {
+                        Text(title)
+                            .font(.headline.weight(.bold))
+                            .foregroundStyle(settings.textAccentColor)
+                        Text(summary)
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                            .lineLimit(2)
+                    }
+
+                    Spacer(minLength: 8)
+
+                    Image(systemName: "chevron.right")
+                        .font(.subheadline.weight(.bold))
+                        .foregroundStyle(.secondary)
+                        .accessibilityHidden(true)
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(.vertical, 8)
                 .contentShape(Rectangle())
-                .onTapGesture {
-                    withAnimation(.easeInOut(duration: 0.2)) {
-                        isExpanded.toggle()
-                    }
-                }
             }
-            .padding(.horizontal, 8)
-            .padding(.vertical, 4)
+            .buttonStyle(.plain)
             .background {
                 ResonanceSettingsCardSurface(cornerRadius: 18)
             }
@@ -1130,15 +1449,81 @@ private struct SettingsCategory<Content: View>: View {
             }
             .listRowBackground(Color.clear)
             .listRowInsets(EdgeInsets(top: 1, leading: 8, bottom: 1, trailing: 8))
-            .onChange(of: isExpanded) { _, expanded in
-                ResonanceDiagnostics.shared.record(
-                    "settings.category.changed",
-                    details: [
-                        "category": key,
-                        "expanded": String(expanded)
-                    ]
-                )
+        }
+        .navigationDestination(isPresented: $isShowingPage) {
+            SettingsCategoryPage(
+                title: title,
+                key: key,
+                content: content
+            )
+        }
+    }
+
+    private var systemImage: String {
+        switch key {
+        case "appearance": return "paintbrush.pointed"
+        case "playback": return "waveform"
+        case "streaming": return "network"
+        case "music-library-storage": return "externaldrive"
+        case "finder-file-sharing": return "folder"
+        case "visualizer": return "sparkles.tv"
+        case "reported-errors": return "exclamationmark.triangle"
+        case "prototype-status": return "checklist"
+        case "about": return "info.circle"
+        default: return "gearshape"
+        }
+    }
+
+    private var summary: String {
+        switch key {
+        case "appearance": return "Themes, colors, artwork, and browse preferences"
+        case "playback": return "Audio engine, preload, buffers, and Lock Screen artwork"
+        case "streaming": return "Server connection, backend, downloads, and remote catalog"
+        case "music-library-storage": return "Persistent Files folder and library location"
+        case "finder-file-sharing": return "Legacy transfer folder and library scanning"
+        case "visualizer": return "ProjectM, lyrics, rotation, and visualizer diagnostics"
+        case "reported-errors": return "Privacy-safe diagnostics and reported problems"
+        case "prototype-status": return "Implemented features and current build details"
+        case "about": return "App identity, licenses, privacy, and network services"
+        default: return "Configure \(title.lowercased())"
+        }
+    }
+}
+
+private struct SettingsCategoryPage<Content: View>: View {
+    @EnvironmentObject private var settings: AppSettings
+    @Environment(\.horizontalSizeClass) private var horizontalSizeClass
+    let title: String
+    let key: String
+    let content: () -> Content
+
+    var body: some View {
+        Form {
+            Section {
+                content()
             }
+        }
+        .navigationTitle(title)
+        .navigationBarTitleDisplayMode(.inline)
+        .tint(settings.accentColor)
+        .buttonStyle(ResonanceSettingsActionButtonStyle())
+        .scrollContentBackground(.hidden)
+        .listRowBackground(Color.clear)
+        .listSectionSpacing(4)
+        .listRowSpacing(2)
+        .safeAreaInset(edge: .bottom, spacing: 0) {
+            if horizontalSizeClass != .regular {
+                Color.clear.frame(height: 112)
+            }
+        }
+        .background {
+            ResonanceThemeBackdrop()
+        }
+        .onAppear {
+            ResonanceDiagnostics.shared.record(
+                "settings.category.opened",
+                details: ["category": key]
+            )
         }
     }
 }

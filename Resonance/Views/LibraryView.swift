@@ -2,6 +2,28 @@ import SwiftUI
 import UniformTypeIdentifiers
 import UIKit
 
+@MainActor
+enum ResonanceGridMetrics {
+    static func columnCount(for size: LibraryThumbnailSize) -> Int {
+        guard UIDevice.current.userInterfaceIdiom == .pad else {
+            return size.gridColumnCount
+        }
+        switch size {
+        case .small: return 6
+        case .medium: return 5
+        case .large: return 4
+        }
+    }
+
+    static var columnSpacing: CGFloat {
+        UIDevice.current.userInterfaceIdiom == .pad ? 4 : 12
+    }
+
+    static var rowSpacing: CGFloat {
+        UIDevice.current.userInterfaceIdiom == .pad ? 8 : 18
+    }
+}
+
 struct LibraryView: View {
     @EnvironmentObject private var library: LibraryStore
     @EnvironmentObject private var settings: AppSettings
@@ -57,6 +79,16 @@ struct LibraryView: View {
                             tracks: library.recentlyPlayedTracks,
                             systemImage: "clock.arrow.circlepath",
                             emptyDescription: "Tracks appear here after playback begins."
+                        )
+                    case .audiobooks:
+                        SmartTrackCollectionView(
+                            title: "Audiobooks",
+                            tracks: library.tracks.filter { track in
+                                track.genre?.localizedCaseInsensitiveContains("audiobook") == true
+                                    || track.genre?.localizedCaseInsensitiveContains("spoken") == true
+                            },
+                            systemImage: "book.closed.fill",
+                            emptyDescription: "Files tagged Audiobook or Spoken Word will appear here after the library refreshes."
                         )
                     }
                 }
@@ -127,7 +159,7 @@ struct LibraryView: View {
             ToolbarItemGroup(placement: .topBarTrailing) {
                 HStack(spacing: 4) {
                     ResonanceToolbarIconButton(
-                        accessibilityLabel: "Scan Resonance Music folder",
+                        accessibilityLabel: "Scan MeiKyo Music folder",
                         systemImage: "arrow.clockwise"
                     ) {
                         Task { await library.scanSharedMusicFolder(forceMetadataRefresh: false) }
@@ -146,6 +178,7 @@ struct LibraryView: View {
         .sheet(isPresented: $showingLibraryOptions) {
             LibraryOptionsSheet()
                 .presentationDetents([.medium, .large])
+                .presentationDragIndicator(.visible)
         }
         .fileImporter(
             isPresented: $importing,
@@ -163,12 +196,17 @@ struct LibraryOptionsSheet: View {
     @Environment(\.dismiss) private var dismiss
     @EnvironmentObject private var library: LibraryStore
     @EnvironmentObject private var settings: AppSettings
+    @State private var draftGrouping: LibraryGrouping = .artists
+    @State private var draftSortDirection: SortDirection = .ascending
+    @State private var draftLayout: AlbumLayout = .grid
+    @State private var draftThumbnailSize: LibraryThumbnailSize = .medium
+    @State private var draftTextSize: LibraryTextSize = .standard
 
     var body: some View {
         NavigationStack {
             Form {
                 Section("Browse Library By") {
-                    Picker("Library grouping", selection: $library.grouping) {
+                    Picker("Library grouping", selection: $draftGrouping) {
                         ForEach(LibraryGrouping.allCases) { grouping in
                             Text(grouping.rawValue).tag(grouping)
                         }
@@ -178,7 +216,7 @@ struct LibraryOptionsSheet: View {
                 }
 
                 Section("Sort Order") {
-                    Picker("Sort direction", selection: $library.sortDirection) {
+                    Picker("Sort direction", selection: $draftSortDirection) {
                         ForEach(SortDirection.allCases) { direction in
                             Label(
                                 direction.rawValue,
@@ -191,7 +229,7 @@ struct LibraryOptionsSheet: View {
                 }
 
                 Section("View Style") {
-                    Picker("Library view style", selection: $settings.albumLayout) {
+                    Picker("Library view style", selection: $draftLayout) {
                         ForEach(AlbumLayout.allCases) { layout in
                             Text(layout.displayName).tag(layout)
                         }
@@ -201,12 +239,12 @@ struct LibraryOptionsSheet: View {
                 }
 
                 Section("View Options") {
-                    Picker("Artwork size", selection: $settings.libraryThumbnailSize) {
+                    Picker("Artwork size", selection: $draftThumbnailSize) {
                         ForEach(LibraryThumbnailSize.allCases) { size in
                             Text(size.rawValue).tag(size)
                         }
                     }
-                    Picker("Text size", selection: $settings.libraryTextSize) {
+                    Picker("Text size", selection: $draftTextSize) {
                         ForEach(LibraryTextSize.allCases) { size in
                             Text(size.rawValue).tag(size)
                         }
@@ -217,8 +255,23 @@ struct LibraryOptionsSheet: View {
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .confirmationAction) {
-                    Button("Done") { dismiss() }
+                    Button("Cancel", role: .cancel) { dismiss() }
+                    Button("Apply") {
+                        library.grouping = draftGrouping
+                        library.sortDirection = draftSortDirection
+                        settings.albumLayout = draftLayout
+                        settings.libraryThumbnailSize = draftThumbnailSize
+                        settings.libraryTextSize = draftTextSize
+                        dismiss()
+                    }
                 }
+            }
+            .onAppear {
+                draftGrouping = library.grouping
+                draftSortDirection = library.sortDirection
+                draftLayout = settings.albumLayout
+                draftThumbnailSize = settings.libraryThumbnailSize
+                draftTextSize = settings.libraryTextSize
             }
         }
     }
@@ -298,7 +351,7 @@ struct ResonanceAlphabetGrid<Item: Identifiable, Tile: View>: View {
     }
 
     var body: some View {
-        LazyVGrid(columns: columns, alignment: .leading, spacing: 18) {
+        LazyVGrid(columns: columns, alignment: .leading, spacing: ResonanceGridMetrics.rowSpacing) {
             if let leadingContent {
                 if firstRowNeedsHeaderSpace {
                     VStack(alignment: .leading, spacing: 0) {
@@ -661,7 +714,20 @@ struct VerticalArtistIndex: View {
     }
 }
 
+private struct ResonanceArtistSwipeStyle: ViewModifier {
+    let enabled: Bool
+
+    func body(content: Content) -> some View {
+        if enabled {
+            content.buttonStyle(ResonanceSwipeAwareButtonStyle())
+        } else {
+            content
+        }
+    }
+}
+
 struct ArtistCollectionView: View {
+    @Environment(\.horizontalSizeClass) private var horizontalSizeClass
     @EnvironmentObject private var settings: AppSettings
     @EnvironmentObject private var library: LibraryStore
     @EnvironmentObject private var gestureCoordinator: ResonanceGestureCoordinator
@@ -674,8 +740,8 @@ struct ArtistCollectionView: View {
 
     private var gridColumns: [GridItem] {
         Array(
-            repeating: GridItem(.flexible(), spacing: 12),
-            count: settings.libraryThumbnailSize.gridColumnCount
+            repeating: GridItem(.flexible(), spacing: ResonanceGridMetrics.columnSpacing),
+            count: ResonanceGridMetrics.columnCount(for: settings.libraryThumbnailSize)
         )
     }
 
@@ -704,6 +770,55 @@ struct ArtistCollectionView: View {
         }
     }
 
+    private func openArtist(_ artist: Artist) {
+        guard !gestureCoordinator.isHorizontalSwipeSuppressed else { return }
+        withAnimation(.easeInOut(duration: 0.35)) {
+            layeredNavigation.localArtist = artist
+            layeredNavigation.layer = .artist
+        }
+    }
+
+    @ViewBuilder
+    private func artistCell(_ artist: Artist) -> some View {
+        if horizontalSizeClass == .regular {
+            NavigationLink {
+                ArtistDetailView(artist: artist)
+            } label: {
+                ArtistTile(artist: artist)
+            }
+            .buttonStyle(.plain)
+            .contentShape(Rectangle())
+        } else {
+            Button {
+                openArtist(artist)
+            } label: {
+                ArtistTile(artist: artist)
+            }
+            .buttonStyle(.plain)
+            .modifier(ResonanceArtistSwipeStyle(enabled: true))
+        }
+    }
+
+    @ViewBuilder
+    private func artistListCell(_ artist: Artist) -> some View {
+        if horizontalSizeClass == .regular {
+            NavigationLink {
+                ArtistDetailView(artist: artist)
+            } label: {
+                ArtistListRow(artist: artist, large: settings.albumLayout == .large)
+            }
+            .buttonStyle(.plain)
+            .contentShape(Rectangle())
+        } else {
+            Button {
+                openArtist(artist)
+            } label: {
+                ArtistListRow(artist: artist, large: settings.albumLayout == .large)
+            }
+            .modifier(ResonanceArtistSwipeStyle(enabled: true))
+        }
+    }
+
     var body: some View {
         ScrollViewReader { proxy in
             ZStack(alignment: settings.leftHandedAlphabet ? .leading : .trailing) {
@@ -716,17 +831,7 @@ struct ArtistCollectionView: View {
                                 columns: gridColumns,
                                 sectionIDPrefix: "artist-section"
                             ) { artist in
-                                Button {
-                                    guard !gestureCoordinator.isHorizontalSwipeSuppressed else { return }
-                                    withAnimation(.easeInOut(duration: 0.35)) {
-                                        layeredNavigation.localArtist = artist
-                                        layeredNavigation.layer = .artist
-                                    }
-                                } label: {
-                                    ArtistTile(artist: artist)
-                                }
-                                .buttonStyle(.plain)
-                                .buttonStyle(ResonanceSwipeAwareButtonStyle())
+                                artistCell(artist)
                                 .contextMenu {
                                     Button { artistToEdit = artist } label: {
                                         Label("Edit Artist Metadata", systemImage: "pencil")
@@ -748,16 +853,7 @@ struct ArtistCollectionView: View {
                             ForEach(indexedSections, id: \.key) { section in
                                 Section {
                                     ForEach(section.items) { artist in
-                                        Button {
-                                            guard !gestureCoordinator.isHorizontalSwipeSuppressed else { return }
-                                            withAnimation(.easeInOut(duration: 0.35)) {
-                                                layeredNavigation.localArtist = artist
-                                                layeredNavigation.layer = .artist
-                                            }
-                                        } label: {
-                                            ArtistListRow(artist: artist, large: settings.albumLayout == .large)
-                                        }
-                                        .buttonStyle(ResonanceSwipeAwareButtonStyle())
+                                        artistListCell(artist)
                                         .swipeActions(edge: .trailing, allowsFullSwipe: false) {
                                             Button(role: .destructive) { artistToRemove = artist } label: {
                                                 Label("Remove Artist", systemImage: "trash")
@@ -829,14 +925,14 @@ struct ArtistCollectionView: View {
                 }
                 artistToRemove = nil
             }
-            Button("Delete from iPhone", role: .destructive) {
+            Button("Delete from Device", role: .destructive) {
                 if let artist = artistToRemove {
                     Task { await library.removeArtist(artist, deletingFiles: true) }
                 }
                 artistToRemove = nil
             }
         } message: {
-            Text("Remove from Library keeps the audio files on your iPhone but hides them from Resonance. Delete from iPhone removes the files permanently.")
+            Text("Remove from Library keeps the audio files on your device but hides them from MeiKyo. Delete from Device removes the files permanently.")
         }
         .sheet(item: $artistToEdit) { artist in
             ArtistMetadataEditorSheet(artist: artist)
@@ -1062,8 +1158,8 @@ struct ArtistDetailView: View {
 
     private var gridColumns: [GridItem] {
         Array(
-            repeating: GridItem(.flexible(), spacing: 12),
-            count: settings.libraryThumbnailSize.gridColumnCount
+            repeating: GridItem(.flexible(), spacing: ResonanceGridMetrics.columnSpacing),
+            count: ResonanceGridMetrics.columnCount(for: settings.libraryThumbnailSize)
         )
     }
 
@@ -1075,6 +1171,25 @@ struct ArtistDetailView: View {
                 reservesTopMiniPlayerClearance: true
             ) {
                 VStack(spacing: 4) {
+                    if settings.focusAlbumArt {
+                        ArtworkView(data: liveArtist.artworkData, embedded: liveArtist.artworkIsEmbedded, size: 360, showWarningBorder: false)
+                            .aspectRatio(1, contentMode: .fit)
+                            .frame(maxWidth: .infinity)
+                        HStack(spacing: 6) {
+                            ResonanceHeroActionButton(title: "Play", systemImage: "play.fill", tint: settings.accentColor, prominent: true) {
+                                if let first = allTracks.first { player.play(first, in: allTracks) }
+                            }
+                            ResonanceHeroActionButton(title: "Shuffle", systemImage: "shuffle", tint: settings.accentColor, prominent: false) {
+                                player.shuffleAndPlay(allTracks)
+                            }
+                            ResonanceHeroActionButton(title: "Edit", systemImage: "pencil", tint: settings.accentColor, prominent: false) {
+                                artistToEdit = liveArtist
+                            }
+                            ResonanceHeroActionButton(title: "Add to Queue", systemImage: "text.append", tint: settings.accentColor, prominent: false) {
+                                player.addToQueue(allTracks)
+                            }
+                        }
+                    } else {
                     HStack(alignment: .center, spacing: 16) {
                         VStack(spacing: 6) {
                             ResonanceHeroActionButton(title: "Play", systemImage: "play.fill", tint: settings.accentColor, prominent: true) {
@@ -1101,7 +1216,7 @@ struct ArtistDetailView: View {
                             }
                         }
                     }
-                    .disabled(allTracks.isEmpty)
+                    }
                 }
                 .contentShape(Rectangle())
                 .resonanceHeroSurface()
@@ -1380,10 +1495,12 @@ struct ArtistDetailView: View {
         .sheet(isPresented: $showingLibraryOptions) {
             LibraryOptionsSheet()
                 .presentationDetents([.medium, .large])
+                .presentationDragIndicator(.visible)
         }
         .sheet(isPresented: $showingPlaylistPicker) {
             PlaylistPickerSheet(tracks: allTracks)
                 .presentationDetents([.medium, .large])
+                .presentationDragIndicator(.visible)
         }
         .sheet(item: $artistToEdit) { artist in
             ArtistMetadataEditorSheet(artist: artist)
@@ -1405,7 +1522,7 @@ struct ArtistDetailView: View {
                 }
                 albumToRemove = nil
             }
-            Button("Delete from iPhone", role: .destructive) {
+            Button("Delete from Device", role: .destructive) {
                 if let albumToRemove {
                     Task { await library.removeTracks(albumToRemove.tracks, deletingFiles: true) }
                 }
@@ -1413,7 +1530,7 @@ struct ArtistDetailView: View {
             }
             Button("Cancel", role: .cancel) { albumToRemove = nil }
         } message: {
-            Text("Remove from Library keeps the audio files on your iPhone. Delete from iPhone permanently removes them.")
+            Text("Remove from Library keeps the audio files on your device. Delete from Device permanently removes them.")
         }
         .fullScreenCover(item: $presentedAlbum) { album in
             NavigationStack {
@@ -1476,8 +1593,8 @@ struct AlbumCollectionView: View {
 
     private var columns: [GridItem] {
         Array(
-            repeating: GridItem(.flexible(), spacing: 12),
-            count: settings.libraryThumbnailSize.gridColumnCount
+            repeating: GridItem(.flexible(), spacing: ResonanceGridMetrics.columnSpacing),
+            count: ResonanceGridMetrics.columnCount(for: settings.libraryThumbnailSize)
         )
     }
 
@@ -1678,7 +1795,7 @@ struct AlbumCollectionView: View {
                 }
                 albumToRemove = nil
             }
-            Button("Delete from iPhone", role: .destructive) {
+            Button("Delete from Device", role: .destructive) {
                 if let albumToRemove {
                     Task { await library.removeTracks(albumToRemove.tracks, deletingFiles: true) }
                 }
@@ -1686,7 +1803,7 @@ struct AlbumCollectionView: View {
             }
             Button("Cancel", role: .cancel) { albumToRemove = nil }
         } message: {
-            Text("Remove from Library keeps the audio files on your iPhone. Delete from iPhone permanently removes them.")
+            Text("Remove from Library keeps the audio files on your device. Delete from Device permanently removes them.")
         }
         .fullScreenCover(item: $presentedAlbum) { album in
             NavigationStack {
@@ -1727,8 +1844,8 @@ struct TrackCollectionView: View {
 
     private var columns: [GridItem] {
         Array(
-            repeating: GridItem(.flexible(), spacing: 12),
-            count: max(2, settings.libraryThumbnailSize.gridColumnCount - 1)
+            repeating: GridItem(.flexible(), spacing: ResonanceGridMetrics.columnSpacing),
+            count: max(2, ResonanceGridMetrics.columnCount(for: settings.libraryThumbnailSize) - 1)
         )
     }
 
@@ -1736,7 +1853,7 @@ struct TrackCollectionView: View {
         Group {
             if settings.albumLayout == .grid {
                 ScrollView {
-                    LazyVGrid(columns: columns, spacing: 18) {
+                    LazyVGrid(columns: columns, spacing: ResonanceGridMetrics.rowSpacing) {
                         ForEach(tracks) { track in
                             Button { player.play(track, in: tracks) } label: {
                                 VStack(alignment: .leading, spacing: 6) {

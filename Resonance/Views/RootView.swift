@@ -273,7 +273,6 @@ private struct ResonanceLayeredNavigationView: View {
   @EnvironmentObject private var gestureCoordinator: ResonanceGestureCoordinator
   @EnvironmentObject private var miniPlayerNavigation: ResonanceMiniPlayerNavigation
   @StateObject private var navigation = ResonanceLayerNavigation()
-  @State private var hasPresentedStreaming = false
 
   var body: some View {
     ZStack {
@@ -415,9 +414,6 @@ private struct ResonanceLayeredNavigationView: View {
         ResonanceThemeBackdrop()
           .ignoresSafeArea()
       }
-      .overlay(alignment: .top) {
-        ResonanceLayerHeader(navigation: navigation)
-      }
         .overlay(alignment: .top) {
         if miniPlayerNavigation.dock == .top,
            navigation.hasCurrentTrack,
@@ -438,9 +434,6 @@ private struct ResonanceLayeredNavigationView: View {
         }
       }
       .onChange(of: navigation.root) { _, root in
-        if root == .streaming {
-          hasPresentedStreaming = true
-        }
         navigation.showRoot()
       }
         }
@@ -456,28 +449,17 @@ private struct ResonanceLayeredNavigationView: View {
 
   @ViewBuilder
   private var rootSurface: some View {
-    ZStack {
-      if navigation.root == .library || !hasPresentedStreaming {
-        NavigationStack {
-          LibraryView(
-            openStreaming: navigation.showStreamingRoot,
-            openSettings: navigation.showSettings
-          )
-        }
-        .opacity(navigation.root == .library ? 1 : 0)
-        .allowsHitTesting(navigation.root == .library)
-        .accessibilityHidden(navigation.root != .library)
-      }
-      if navigation.root == .streaming || hasPresentedStreaming {
-        NavigationStack {
-          StreamingLibraryView(
-            openLibrary: navigation.showLibraryRoot,
-            openSettings: navigation.showSettings
-          )
-        }
-        .opacity(navigation.root == .streaming ? 1 : 0)
-        .allowsHitTesting(navigation.root == .streaming)
-        .accessibilityHidden(navigation.root != .streaming)
+    NavigationStack {
+      if navigation.root == .library {
+        LibraryView(
+          openStreaming: navigation.showStreamingRoot,
+          openSettings: navigation.showSettings
+        )
+      } else {
+        StreamingLibraryView(
+          openLibrary: navigation.showLibraryRoot,
+          openSettings: navigation.showSettings
+        )
       }
     }
     .environment(\.resonanceLayeredNavigationActive, true)
@@ -583,24 +565,46 @@ private struct ResonanceLayerHeader: View {
     Group {
       switch navigation.layer {
       case .root:
-        EmptyView()
+        HStack {
+          Button {
+            navigation.root = navigation.root == .library ? .streaming : .library
+          } label: {
+            Image(systemName: navigation.root == .library ? "arrow.right.circle" : "arrow.left.circle")
+          }
+          .accessibilityLabel(navigation.root == .library ? "Open Streaming" : "Open Library")
+          Spacer()
+          Button { navigation.showSettings() } label: {
+            Image(systemName: "gearshape")
+          }
+          .accessibilityLabel("Open Settings")
+        }
       case .artist:
-        EmptyView()
+        layerButton(title: navigation.root == .library ? "Library" : "Streaming") {
+          navigation.showRoot()
+        }
       case .allAlbums:
-        EmptyView()
+        layerButton(title: "Artist") {
+          navigation.showArtist()
+        }
       case .album:
-        EmptyView()
+        layerButton(title: "Artist") {
+          navigation.showArtist()
+        }
       case .player:
-        EmptyView()
+        layerButton(title: "Album") {
+          navigation.showAlbum()
+        }
       case .settings:
-        EmptyView()
+        layerButton(title: "Close Settings") {
+          navigation.closeSettings()
+        }
       }
     }
     .font(.headline.weight(.semibold))
     .padding(.horizontal, 18)
     .padding(.top, 8)
     .padding(.bottom, 8)
-    .background(Color.clear)
+    .background(settings.themeSurfaceColor.opacity(0.92))
     .contentShape(Rectangle())
     .resonanceFrameDebug("Layer Header")
   }
@@ -786,9 +790,13 @@ private extension View {
 }
 
 struct RootView: View {
-    @EnvironmentObject private var player: PlayerController
-    @EnvironmentObject private var settings: AppSettings
+  @EnvironmentObject private var player: PlayerController
+  @EnvironmentObject private var settings: AppSettings
+  @Environment(\.horizontalSizeClass) private var horizontalSizeClass
   @StateObject private var tabNavigation = ResonanceTabNavigation()
+  // The iPad layout uses the legacy tab container, but its artist and album
+  // modules still use the shared layered-navigation state.
+  @StateObject private var layeredNavigation = ResonanceLayerNavigation()
   @StateObject private var gestureCoordinator = ResonanceGestureCoordinator()
   @StateObject private var miniPlayerNavigation = ResonanceMiniPlayerNavigation()
   @State private var tabSwipeOffset: CGFloat = 0
@@ -801,25 +809,47 @@ struct RootView: View {
   }
 
     var body: some View {
-        ZStack {
-            ResonanceThemeBackdrop()
-            ResonanceLayeredNavigationView()
-                .environmentObject(gestureCoordinator)
-                .environmentObject(miniPlayerNavigation)
-                .environmentObject(tabNavigation)
-                // PlayerController is already injected by ResonanceApp. Do
-                // not read and reinject it here: RootView also owns both
-                // browse modules, and reading the controller at this level
-                // would make the whole navigation tree a playback observer.
-                .frame(maxWidth: .infinity, maxHeight: .infinity)
+        Group {
+            if horizontalSizeClass == .regular {
+                legacyBody
+            } else {
+                ZStack {
+                    ResonanceThemeBackdrop()
+                    ResonanceLayeredNavigationView()
+                        .environmentObject(gestureCoordinator)
+                        .environmentObject(miniPlayerNavigation)
+                        .environmentObject(tabNavigation)
+                        // PlayerController is already injected by ResonanceApp.
+                        // Keep the whole navigation tree from observing playback.
+                        .frame(maxWidth: .infinity, maxHeight: .infinity)
+                }
+            }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .ignoresSafeArea()
+        // Keep the navigation stack inside the top safe area. The backdrop
+        // already extends behind the status bar; letting the whole content
+        // stack ignore the top inset hides iPad navigation bars underneath it.
+        .ignoresSafeArea(edges: .bottom)
+        .sheet(
+            isPresented: Binding(
+                get: { !settings.privacyPolicyAcknowledged },
+                set: { _ in }
+            )
+        ) {
+            ResonancePrivacyPolicyConsentView {
+                settings.privacyPolicyAcknowledged = true
+            }
+            .environmentObject(settings)
+            .presentationDetents([.large])
+            .presentationDragIndicator(.hidden)
+            .interactiveDismissDisabled(true)
+        }
     }
 
     var legacyBody: some View {
         ZStack {
             activeTabContent
+                .environmentObject(layeredNavigation)
                 .environmentObject(gestureCoordinator)
                 .environmentObject(miniPlayerNavigation)
                 .environment(
@@ -830,7 +860,8 @@ struct RootView: View {
                         : 0
                 )
                 .safeAreaInset(edge: .bottom, spacing: 0) {
-                    if miniPlayerNavigation.dock == .bottom,
+                    if horizontalSizeClass != .regular,
+                       miniPlayerNavigation.dock == .bottom,
                        player.currentTrack != nil {
                         Color.clear.frame(height: 74)
                     }
@@ -902,7 +933,9 @@ struct RootView: View {
                     .opacity(selectedTab == .playing ? 0 : 1)
                     .allowsHitTesting(selectedTab != .playing)
                 }
-                ResonanceTabBar()
+                if horizontalSizeClass != .regular {
+                    ResonanceTabBar()
+                }
             }
         }
         .toolbar {
@@ -932,7 +965,14 @@ struct RootView: View {
     @ViewBuilder
     private var activeTabContent: some View {
         GeometryReader { proxy in
-            ZStack {
+            Group {
+                if horizontalSizeClass == .regular {
+                    // Forms retain their scroll geometry while hidden in the
+                    // phone-style pager. Keep only the active iPad page alive
+                    // so Settings is laid out from its actual top.
+                    iPadActiveTabPage(width: proxy.size.width)
+                } else {
+                    ZStack {
                 tabPage(.playing, width: proxy.size.width) {
                     NowPlayingView(
                         openLibrary: { tabNavigation.select(.library) },
@@ -963,6 +1003,8 @@ struct RootView: View {
                 tabPage(.settings, width: proxy.size.width) {
                     SettingsView(closeSettings: { tabNavigation.select(.library) })
                 }
+                    }
+                }
             }
             .frame(width: proxy.size.width, height: proxy.size.height)
             .contentShape(Rectangle())
@@ -991,6 +1033,34 @@ struct RootView: View {
                     gesture: tabSwipeGesture(width: proxy.size.width)
                 )
             )
+        }
+    }
+
+    @ViewBuilder
+    private func iPadActiveTabPage(width: CGFloat) -> some View {
+        switch selectedTab {
+        case .playing:
+            tabPage(.playing, width: width) {
+                NowPlayingView(openLibrary: { tabNavigation.select(.library) })
+            }
+        case .library:
+            tabPage(.library, width: width) {
+                LibraryView(
+                    openStreaming: { tabNavigation.select(.streaming) },
+                    openSettings: { tabNavigation.select(.settings) }
+                )
+            }
+        case .streaming:
+            tabPage(.streaming, width: width) {
+                StreamingLibraryView(
+                    openLibrary: { tabNavigation.select(.library) },
+                    openSettings: { tabNavigation.select(.settings) }
+                )
+            }
+        case .settings:
+            tabPage(.settings, width: width) {
+                SettingsView(closeSettings: { tabNavigation.select(.library) })
+            }
         }
     }
 
@@ -1579,15 +1649,21 @@ struct ResonanceHeroActionButton: View {
 
     private var label: some View {
         VStack(spacing: 4) {
-            Image(systemName: systemImage)
-                .font(.body.weight(.semibold))
+            if !settings.focusAlbumArt {
+                Image(systemName: systemImage)
+                    .font(.body.weight(.semibold))
+            }
             Text(title)
                 .font(.caption2.weight(.semibold))
                 .multilineTextAlignment(.center)
                 .lineLimit(2)
                 .minimumScaleFactor(0.8)
         }
-        .frame(width: 64, height: 58)
+        .frame(
+            minWidth: settings.focusAlbumArt ? 0 : 64,
+            maxWidth: settings.focusAlbumArt ? .infinity : 64,
+            minHeight: settings.focusAlbumArt ? 38 : 58
+        )
         .contentShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
     }
 
@@ -1679,15 +1755,21 @@ struct ResonanceHeroMenuLabel: View {
 
     private var label: some View {
         VStack(spacing: 4) {
-            Image(systemName: systemImage)
-                .font(.body.weight(.semibold))
+            if !settings.focusAlbumArt {
+                Image(systemName: systemImage)
+                    .font(.body.weight(.semibold))
+            }
             Text(title)
                 .font(.caption2.weight(.semibold))
                 .multilineTextAlignment(.center)
                 .lineLimit(2)
                 .minimumScaleFactor(0.8)
         }
-        .frame(width: 64, height: 58)
+        .frame(
+            minWidth: settings.focusAlbumArt ? 0 : 64,
+            maxWidth: settings.focusAlbumArt ? .infinity : 64,
+            minHeight: settings.focusAlbumArt ? 38 : 58
+        )
         .contentShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
     }
 
@@ -2128,5 +2210,64 @@ private struct PlaybackCoordinatorView: View {
             .onChange(of: settings.showLockScreenArtwork) { _, _ in
                 player.refreshNowPlayingMetadata()
             }
+    }
+}
+
+private struct ResonancePrivacyPolicyConsentView: View {
+    @EnvironmentObject private var settings: AppSettings
+    @State private var hasAgreed = false
+
+    let onAgree: () -> Void
+
+    var body: some View {
+        NavigationStack {
+            ScrollView {
+                VStack(alignment: .leading, spacing: 18) {
+                    Image(systemName: "hand.raised.fill")
+                        .font(.system(size: 42))
+                        .foregroundStyle(settings.accentColor)
+                        .frame(maxWidth: .infinity)
+
+                    Text("Welcome to MeiKyo 鳴響")
+                        .font(.title.bold())
+                        .frame(maxWidth: .infinity, alignment: .center)
+
+                    Text("Please review the MeiKyo Privacy Policy before using the app. MeiKyo keeps local music and library data on this device unless you choose a remote server or provider feature.")
+                        .fixedSize(horizontal: false, vertical: true)
+
+                    Text("Network features are user-controlled. A configured music server receives the requests needed for browsing, playback, downloads, and other enabled actions. Optional lyrics, artwork, and diagnostic services have their own disclosures and controls.")
+                        .fixedSize(horizontal: false, vertical: true)
+
+                    Link(destination: ResonanceAppInformation.privacyPolicyURL) {
+                        Label("Read the full Privacy Policy", systemImage: "arrow.up.right.square")
+                            .frame(maxWidth: .infinity)
+                    }
+                    .buttonStyle(.bordered)
+                    .tint(settings.accentColor)
+
+                    Toggle(isOn: $hasAgreed) {
+                        Text("I have read and agree to the MeiKyo Privacy Policy.")
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
+                    .tint(settings.accentColor)
+
+                    Button("Agree and Continue") {
+                        onAgree()
+                    }
+                    .frame(maxWidth: .infinity)
+                    .buttonStyle(.borderedProminent)
+                    .tint(settings.accentColor)
+                    .disabled(!hasAgreed)
+                }
+                .padding(.horizontal, 24)
+                .padding(.vertical, 22)
+            }
+            .scrollIndicators(.hidden)
+            .background(settings.themeBackgroundColor)
+            .navigationTitle("Privacy Policy")
+            .navigationBarTitleDisplayMode(.inline)
+        }
+        .tint(settings.accentColor)
+        .interactiveDismissDisabled(true)
     }
 }

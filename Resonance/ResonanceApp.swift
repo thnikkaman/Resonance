@@ -11,6 +11,8 @@ struct ResonanceApp: App {
     @StateObject private var remoteLibrary = RemoteLibraryStore()
     @StateObject private var remoteDownloads = RemoteDownloadManager()
     @StateObject private var errorLog = AppErrorLog()
+    @StateObject private var lyricsStore = LyricsStore()
+    @StateObject private var accessoryBatteries = AccessoryBatteryStore()
 
     init() {
         UIScrollView.appearance().bounces = false
@@ -28,6 +30,8 @@ struct ResonanceApp: App {
                 .environmentObject(remoteLibrary)
                 .environmentObject(remoteDownloads)
                 .environmentObject(errorLog)
+                .environmentObject(lyricsStore)
+                .environmentObject(accessoryBatteries)
                 .tint(settings.accentColor)
                 .preferredColorScheme(settings.colorScheme)
                 .onAppear {
@@ -37,7 +41,8 @@ struct ResonanceApp: App {
                         remoteLibrary: remoteLibrary
                     )
                 }
-                .task(id: scenePhase) {
+                .task(id: "\(String(describing: scenePhase))-\(settings.privacyPolicyAcknowledged)") {
+                    guard settings.privacyPolicyAcknowledged else { return }
                     ResonanceDiagnostics.shared.record(
                       "scene.phase.task",
                       details: ["phase": String(describing: scenePhase)]

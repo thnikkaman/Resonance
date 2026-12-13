@@ -1665,7 +1665,7 @@ final class RemoteLibraryStore: ObservableObject {
             duration: max(0, record.duration ?? 0),
             fileSizeBytes: max(0, record.fileSize ?? 0),
             fileExtension: streamURL.pathExtension.nonEmpty,
-            originalFileName: record.fileName?.nonEmpty
+            originalFileName: record.fileName.flatMap { remoteOriginalFileName(fromPath: $0) }
                 ?? remoteOriginalFileName(fromPath: record.path),
             streamURL: streamURL,
             artworkURL: artworkURL,

@@ -17,18 +17,32 @@ struct ArtworkSearchReport: Sendable {
     let unavailableProviders: [String]
 }
 
+private actor MusicBrainzRequestLimiter {
+    static let shared = MusicBrainzRequestLimiter()
+    private var lastRequestDate: Date?
+
+    func waitTurn() async throws {
+        if let lastRequestDate {
+            let elapsed = Date().timeIntervalSince(lastRequestDate)
+            if elapsed < 1 {
+                let delay = UInt64((1 - elapsed) * 1_000_000_000)
+                try await Task.sleep(nanoseconds: delay)
+            }
+        }
+        lastRequestDate = Date()
+    }
+}
+
 enum ArtworkSearchService {
     static func search(
         artist: String,
         album: String?,
-        albumArtist: String? = nil,
-        track: String? = nil
+        albumArtist: String? = nil
     ) async throws -> [ArtworkSearchSuggestion] {
         let report = try await searchReport(
             artist: artist,
             album: album,
-            albumArtist: albumArtist,
-            track: track
+            albumArtist: albumArtist
         )
         return report.suggestions
     }
@@ -36,58 +50,38 @@ enum ArtworkSearchService {
     static func searchReport(
         artist: String,
         album: String?,
-        albumArtist: String? = nil,
-        track: String? = nil
+        albumArtist: String? = nil
     ) async throws -> ArtworkSearchReport {
         let cleanArtist = artist.trimmingCharacters(in: .whitespacesAndNewlines)
         let cleanAlbumArtist = albumArtist?.trimmingCharacters(in: .whitespacesAndNewlines)
         let cleanAlbum = album?.trimmingCharacters(in: .whitespacesAndNewlines)
-        let cleanTrack = track?.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !cleanArtist.isEmpty || !(cleanAlbum?.isEmpty ?? true) else {
             return ArtworkSearchReport(suggestions: [], unavailableProviders: [])
         }
 
-        return await withTaskGroup(of: ProviderSearchResult.self) { group in
-            group.addTask {
-                do {
-                    return ProviderSearchResult(
-                        name: "Apple iTunes",
-                        suggestions: try await searchITunes(
-                            artist: cleanArtist,
-                            albumArtist: cleanAlbumArtist,
-                            album: cleanAlbum,
-                            track: cleanTrack
-                        ),
-                        failed: false
-                    )
-                } catch {
-                    return ProviderSearchResult(name: "Apple iTunes", suggestions: [], failed: true)
-                }
-            }
-            group.addTask {
-                do {
-                    return ProviderSearchResult(
-                        name: "MusicBrainz / Cover Art Archive",
-                        suggestions: try await searchCoverArtArchive(
-                            artist: cleanArtist,
-                            albumArtist: cleanAlbumArtist,
-                            album: cleanAlbum
-                        ),
-                        failed: false
-                    )
-                } catch {
-                    return ProviderSearchResult(name: "MusicBrainz / Cover Art Archive", suggestions: [], failed: true)
-                }
-            }
+        let providerResult: ProviderSearchResult
+        do {
+            providerResult = ProviderSearchResult(
+                name: "MusicBrainz / Cover Art Archive",
+                suggestions: try await searchCoverArtArchive(
+                    artist: cleanArtist,
+                    albumArtist: cleanAlbumArtist,
+                    album: cleanAlbum
+                ),
+                failed: false
+            )
+        } catch {
+            providerResult = ProviderSearchResult(
+                name: "MusicBrainz / Cover Art Archive",
+                suggestions: [],
+                failed: true
+            )
+        }
 
-            var providerResults: [ProviderSearchResult] = []
-            for await result in group { providerResults.append(result) }
-
-            var combined: [ArtworkSearchSuggestion] = []
-            for result in providerResults { combined.append(contentsOf: result.suggestions) }
-            var seen = Set<String>()
-            var unique = combined.filter { seen.insert($0.imageURL.absoluteString).inserted }
-            unique = unique.compactMap { suggestion in
+        var seen = Set<String>()
+        let unique = providerResult.suggestions
+            .filter { seen.insert($0.imageURL.absoluteString).inserted }
+            .compactMap { suggestion -> ArtworkSearchSuggestion? in
                 let score = relevance(
                     suggestion,
                     artist: cleanArtist,
@@ -105,15 +99,15 @@ enum ArtworkSearchService {
                 suggestion.relevance = score
                 return suggestion
             }
-            unique.sort {
+            .sorted {
                 if $0.relevance != $1.relevance { return $0.relevance > $1.relevance }
                 return $0.title.localizedStandardCompare($1.title) == .orderedAscending
             }
-            return ArtworkSearchReport(
-                suggestions: unique,
-                unavailableProviders: providerResults.filter(\.failed).map(\.name).sorted()
-            )
-        }
+
+        return ArtworkSearchReport(
+            suggestions: unique,
+            unavailableProviders: providerResult.failed ? [providerResult.name] : []
+        )
     }
 
     static func searchMusicBrainzArchive(query: String) async throws -> [ArtworkSearchSuggestion] {
@@ -128,7 +122,8 @@ enum ArtworkSearchService {
         ]
         let payload: MusicBrainzReleaseGroupResponse = try await decode(
             components.url!,
-            userAgent: true
+            userAgent: true,
+            rateLimitedMusicBrainz: true
         )
         let suggestions = await coverArtSuggestions(for: Array(payload.releaseGroups.prefix(25)))
         var seen = Set<String>()
@@ -170,50 +165,6 @@ enum ArtworkSearchService {
         return normalized as Data
     }
 
-    private static func searchITunes(
-        artist: String,
-        albumArtist: String?,
-        album: String?,
-        track: String? = nil
-    ) async throws -> [ArtworkSearchSuggestion] {
-        let queries = searchQueries(artist: artist, albumArtist: albumArtist, album: album, track: track)
-        guard !queries.isEmpty else { return [] }
-
-        var results: [ITunesResult] = []
-        var seenCollectionIDs = Set<Int>()
-        var firstError: Error?
-        for query in queries {
-            var components = URLComponents(string: "https://itunes.apple.com/search")!
-            components.queryItems = [
-                URLQueryItem(name: "term", value: query),
-                URLQueryItem(name: "entity", value: "album"),
-                URLQueryItem(name: "limit", value: "50"),
-                URLQueryItem(name: "country", value: "US")
-            ]
-            do {
-                let payload: ITunesResponse = try await decode(components.url!)
-                for result in payload.results where seenCollectionIDs.insert(result.collectionId).inserted {
-                    results.append(result)
-                }
-            } catch {
-                firstError = firstError ?? error
-            }
-        }
-        if results.isEmpty, let firstError {
-            throw firstError
-        }
-        return results.compactMap { result in
-            guard let rawURL = result.artworkUrl100, let imageURL = URL(string: rawURL.replacingOccurrences(of: "100x100", with: "600x600")) else { return nil }
-            return ArtworkSearchSuggestion(
-                id: "itunes-\(result.collectionId)",
-                title: result.collectionName ?? album ?? "Album artwork",
-                subtitle: result.artistName ?? artist,
-                source: "Apple iTunes",
-                imageURL: imageURL
-            )
-        }
-    }
-
     private static func searchCoverArtArchive(artist: String, albumArtist: String?, album: String?) async throws -> [ArtworkSearchSuggestion] {
         guard let album, !album.isEmpty else { return [] }
         let artistCandidates = uniqueIdentityValues([albumArtist, artist])
@@ -231,7 +182,11 @@ enum ArtworkSearchService {
                 URLQueryItem(name: "limit", value: "50")
             ]
             do {
-                let payload: MusicBrainzReleaseGroupResponse = try await decode(components.url!, userAgent: true)
+                let payload: MusicBrainzReleaseGroupResponse = try await decode(
+                    components.url!,
+                    userAgent: true,
+                    rateLimitedMusicBrainz: true
+                )
                 for releaseGroup in payload.releaseGroups where seenReleaseGroupIDs.insert(releaseGroup.id).inserted {
                     releaseGroups.append(releaseGroup)
                 }
@@ -292,9 +247,21 @@ enum ArtworkSearchService {
         }
     }
 
-    private static func decode<T: Decodable>(_ url: URL, userAgent: Bool = false) async throws -> T {
+    private static func decode<T: Decodable>(
+        _ url: URL,
+        userAgent: Bool = false,
+        rateLimitedMusicBrainz: Bool = false
+    ) async throws -> T {
+        if rateLimitedMusicBrainz {
+            try await MusicBrainzRequestLimiter.shared.waitTurn()
+        }
         var request = URLRequest(url: url, timeoutInterval: 20)
-        if userAgent { request.setValue("Resonance/0.3 artwork lookup (https://github.com/thnikkaman/Resonance)", forHTTPHeaderField: "User-Agent") }
+        if userAgent {
+            request.setValue(
+                "MeiKyo/1.0 (https://github.com/thnikkaman/Resonance)",
+                forHTTPHeaderField: "User-Agent"
+            )
+        }
         let (data, response) = try await URLSession.shared.data(for: request)
         guard let http = response as? HTTPURLResponse, (200..<300).contains(http.statusCode) else { throw ArtworkSearchError.invalidResponse }
         return try JSONDecoder().decode(T.self, from: data)
@@ -328,7 +295,6 @@ enum ArtworkSearchService {
 
         switch suggestion.source {
         case "MusicBrainz Cover Art Archive": score += 3
-        case "Apple iTunes": score += 2
         default: score += 1
         }
         return score
@@ -365,32 +331,6 @@ enum ArtworkSearchService {
         if subtitleKey.contains(artistKey) || artistKey.contains(subtitleKey) { return 45 }
         let matchedWords = artistKey.split(separator: " ").filter { subtitleKey.contains($0) }.count
         return matchedWords > 0 ? min(20, matchedWords * 10) : 0
-    }
-
-    private static func queryParts(artist: String, albumArtist: String?, album: String?, track: String?) -> [String] {
-        var result: [String] = []
-        for value in [artist, albumArtist, album, track] {
-            guard let value, !value.isEmpty,
-                  !result.contains(where: { normalizedWords($0) == normalizedWords(value) }) else { continue }
-            result.append(value)
-        }
-        return result
-    }
-
-    private static func searchQueries(artist: String, albumArtist: String?, album: String?, track: String?) -> [String] {
-        var result: [String] = []
-        let albumVariants = albumTitleVariants(album)
-        for albumVariant in albumVariants {
-            if !result.contains(where: { normalizedWords($0) == normalizedWords(albumVariant) }) {
-                result.append(albumVariant)
-            }
-            let combined = queryParts(artist: artist, albumArtist: albumArtist, album: albumVariant, track: track).joined(separator: " ")
-            if !combined.isEmpty,
-               !result.contains(where: { normalizedWords($0) == normalizedWords(combined) }) {
-                result.append(combined)
-            }
-        }
-        return result
     }
 
     private static func uniqueIdentityValues(_ values: [String?]) -> [String] {
@@ -485,8 +425,6 @@ enum ArtworkSearchService {
             .lowercased()
     }
 
-    private struct ITunesResponse: Decodable { let results: [ITunesResult] }
-    private struct ITunesResult: Decodable { let collectionId: Int; let collectionName: String?; let artistName: String?; let artworkUrl100: String? }
     private struct MusicBrainzReleaseGroupResponse: Decodable {
         let releaseGroups: [MusicBrainzReleaseGroup]
 
@@ -657,8 +595,7 @@ actor StreamingArtworkCache {
                     from: try? await ArtworkSearchService.search(
                         artist: query.artist,
                         album: album,
-                        albumArtist: query.albumArtist,
-                        track: query.title
+                        albumArtist: query.albumArtist
                     )
                 ) {
                     return data

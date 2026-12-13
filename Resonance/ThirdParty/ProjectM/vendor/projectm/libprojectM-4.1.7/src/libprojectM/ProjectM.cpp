@@ -21,8 +21,6 @@
 
 #include "ProjectM.hpp"
 
-#include <cstdio>
-
 #include "Preset.hpp"
 #include "PresetFactoryManager.hpp"
 #include "TimeKeeper.hpp"
@@ -45,20 +43,6 @@ extern "C" void resonance_diagnostics_record(const char *event,
                                                const char *value);
 
 namespace libprojectM {
-
-#ifdef USE_GLES
-static auto ClearOpenGLErrors() -> GLenum
-{
-    GLenum lastError = GL_NO_ERROR;
-    GLenum error = GL_NO_ERROR;
-    while ((error = glGetError()) != GL_NO_ERROR)
-    {
-        lastError = error;
-    }
-    return lastError;
-}
-
-#endif
 
 ProjectM::ProjectM()
     : m_presetFactoryManager(std::make_unique<PresetFactoryManager>())
@@ -181,6 +165,7 @@ void ProjectM::RenderFrame()
         renderContext.milkdropText = nullptr;
     }
 
+    bool renderActivePreset = true;
     if (m_transition != nullptr && m_transitioningPreset != nullptr)
     {
         if (m_transition->IsDone())
@@ -188,17 +173,26 @@ void ProjectM::RenderFrame()
             m_activePreset = std::move(m_transitioningPreset);
             m_transitioningPreset.reset();
             m_transition.reset();
-            m_transitionValidationPending = false;
+            m_transitionFirstCompositePending = false;
         }
         else if (!m_holdOutgoingFrame)
         {
+            // The active preset is the outgoing side of a soft transition.
+            // Its output texture already contains a complete frame, so keep
+            // that frame stable while only the incoming preset evolves. This
+            // preserves the transition shader and avoids rendering two full
+            // MilkDrop presets for every displayed transition frame.
             m_transitioningPreset->RenderFrame(audioData, renderContext);
+            renderActivePreset = false;
         }
     }
 
 
     // ToDo: Call the to-be-implemented render method in Renderer
-    m_activePreset->RenderFrame(audioData, renderContext);
+    if (renderActivePreset)
+    {
+        m_activePreset->RenderFrame(audioData, renderContext);
+    }
 
     // Compose the complete frame away from the GLKView drawable. On iOS the
     // drawable is a tile-based presentation surface; drawing a transition
@@ -231,45 +225,15 @@ void ProjectM::RenderFrame()
 #ifdef USE_GLES
         else
         {
-        // A newly loaded preset can leave one of its first internal GLES
-        // passes with an incomplete framebuffer on iOS. Do not expose the
-        // resulting partial/slanted composite. The new preset has already
-        // rendered into its own output texture, so use that clean texture for
-        // this frame and let the transition resume on the next frame.
-        if (m_transitionValidationPending)
+        // The output framebuffer is explicitly bound above. The prior check
+        // read stale errors left by the incoming preset before the compositor
+        // ran, then forced synchronous GPU/CPU round trips. Draw directly and
+        // retain only an asynchronous first-composite boundary.
+        m_transition->Draw(*m_activePreset, *m_transitioningPreset, renderContext, audioData);
+        if (m_transitionFirstCompositePending)
         {
-            // Validate only the first composite. These GLES error queries are
-            // synchronous driver round trips; polling before and after every
-            // transition frame was the source of visible transition hitches.
-            const auto renderError = ClearOpenGLErrors();
-            if (renderError != GL_NO_ERROR)
-            {
-                char value[64];
-                snprintf(value, sizeof(value), "stage=before_draw error=0x%04x", renderError);
-                resonance_diagnostics_record("projectm.transition.validation", "result", value);
-                m_textureCopier->Draw(m_activePreset->OutputTexture(), false, false);
-            }
-            else
-            {
-                m_transition->Draw(*m_activePreset, *m_transitioningPreset, renderContext, audioData);
-                const auto transitionError = ClearOpenGLErrors();
-                if (transitionError != GL_NO_ERROR)
-                {
-                    char value[64];
-                    snprintf(value, sizeof(value), "stage=after_draw error=0x%04x", transitionError);
-                    resonance_diagnostics_record("projectm.transition.validation", "result", value);
-                    m_textureCopier->Draw(m_activePreset->OutputTexture(), false, false);
-                }
-                else
-                {
-                    resonance_diagnostics_record("projectm.transition.validation", "result", "stage=first_draw error=0x0000");
-                }
-            }
-            m_transitionValidationPending = false;
-        }
-        else
-        {
-            m_transition->Draw(*m_activePreset, *m_transitioningPreset, renderContext, audioData);
+            resonance_diagnostics_record("projectm.transition.first_composite", "result", "drawn_without_driver_poll");
+            m_transitionFirstCompositePending = false;
         }
         }
 #else
@@ -411,7 +375,7 @@ void ProjectM::StartPresetTransition(std::unique_ptr<Preset>&& preset, bool hard
     {
         m_activePreset = std::move(preset);
         m_timeKeeper->StartPreset();
-        m_transitionValidationPending = false;
+        m_transitionFirstCompositePending = false;
     }
     else
     {
@@ -419,7 +383,7 @@ void ProjectM::StartPresetTransition(std::unique_ptr<Preset>&& preset, bool hard
         m_timeKeeper->StartSmoothing();
         m_transition = std::make_unique<Renderer::PresetTransition>(m_transitionShaderManager->RandomTransition(), m_softCutDuration);
         m_holdOutgoingFrame = true;
-        m_transitionValidationPending = true;
+        m_transitionFirstCompositePending = true;
     }
 }
 

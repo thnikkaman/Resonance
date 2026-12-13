@@ -4,16 +4,22 @@ import UIKit
 final class ResonanceOrientationCoordinator {
   static let shared = ResonanceOrientationCoordinator()
 
-  private(set) var supportedOrientations: UIInterfaceOrientationMask = .portrait
+  private var defaultOrientations: UIInterfaceOrientationMask {
+    UIDevice.current.userInterfaceIdiom == .pad ? .all : .portrait
+  }
+
+  private(set) var supportedOrientations: UIInterfaceOrientationMask =
+    UIDevice.current.userInterfaceIdiom == .pad ? .all : .portrait
 
   func setFullscreenEnabled(_ enabled: Bool) {
-    supportedOrientations = enabled
-      ? [.landscapeLeft, .landscapeRight]
-      : .portrait
+    supportedOrientations = enabled ? [.landscapeLeft, .landscapeRight] : defaultOrientations
 
-    ResonanceDiagnostics.shared.recordDeferred(
+    ResonanceDiagnostics.shared.recordDeferredAlways(
       "projectm.orientation.request",
-      details: ["fullscreen": String(enabled), "mask": enabled ? "landscape" : "portrait"]
+      details: [
+        "fullscreen": String(enabled),
+        "mask": enabled ? "landscape" : (defaultOrientations == .all ? "all" : "portrait")
+      ]
     )
 
     for scene in UIApplication.shared.connectedScenes {
@@ -22,7 +28,7 @@ final class ResonanceOrientationCoordinator {
       if #available(iOS 16.0, *) {
         let preferences: UIWindowScene.GeometryPreferences = enabled
           ? .iOS(interfaceOrientations: .landscape)
-          : .iOS(interfaceOrientations: .portrait)
+          : .iOS(interfaceOrientations: defaultOrientations)
         windowScene.requestGeometryUpdate(preferences)
       }
     }

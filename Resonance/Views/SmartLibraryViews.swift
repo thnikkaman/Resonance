@@ -477,12 +477,12 @@ private struct TrackLibraryActionsModifier: ViewModifier {
                 Button("Remove from Library") {
                     Task { await library.removeTracks([track], deletingFiles: false) }
                 }
-                Button("Delete from iPhone", role: .destructive) {
+                Button("Delete from Device", role: .destructive) {
                     Task { await library.removeTracks([track], deletingFiles: true) }
                 }
                 Button("Cancel", role: .cancel) { }
             } message: {
-                Text("Remove from Library keeps the audio file on your iPhone. Delete from iPhone permanently removes it.")
+                Text("Remove from Library keeps the audio file on your device. Delete from Device permanently removes it.")
             }
     }
 }
@@ -606,7 +606,7 @@ struct TrackMetadataEditorSheet: View {
                         artworkData = nil
                         replaceArtwork = true
                     } label: {
-                        Label("Remove Artwork in Resonance", systemImage: "photo.badge.minus")
+                        Label("Remove Artwork in MeiKyo", systemImage: "photo.badge.minus")
                     }
 
                     Text("For local FLAC and MP3 files, Save writes the edited tags and artwork directly into the audio file. Other formats are not directly writable yet.")
@@ -623,12 +623,12 @@ struct TrackMetadataEditorSheet: View {
                             }
                         }
                     } footer: {
-                        Text("This discards Resonance-only edits and rereads the original file tags.")
+                        Text("This discards MeiKyo-only edits and rereads the original file tags.")
                     }
                 }
 
                 Section {
-                    Text("Direct tag writing currently supports local FLAC and MP3 files. Resonance rereads the file after saving so the local library reflects the actual tags.")
+                        Text("Direct tag writing currently supports local FLAC and MP3 files. MeiKyo rereads the file after saving so the local library reflects the actual tags.")
                         .font(.caption)
                         .foregroundStyle(.secondary)
                 }
@@ -779,7 +779,7 @@ struct AlbumMetadataEditorSheet: View {
                         artworkData = nil
                         replaceArtwork = true
                     } label: {
-                        Label("Remove Artwork in Resonance", systemImage: "photo.badge.minus")
+                        Label("Remove Artwork in MeiKyo", systemImage: "photo.badge.minus")
                     }
                 }
 

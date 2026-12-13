@@ -7,6 +7,7 @@ struct Track: Identifiable, Hashable, Codable, Sendable {
     var artist: String
     var albumArtist: String
     var album: String
+    var genre: String?
     var trackNumber: Int
     var discNumber: Int
     var releaseYear: Int
@@ -19,7 +20,7 @@ struct Track: Identifiable, Hashable, Codable, Sendable {
 
     init(
         id: UUID = UUID(), title: String, artist: String, albumArtist: String = "",
-        album: String, trackNumber: Int = 0, discNumber: Int = 1,
+        album: String, trackNumber: Int = 0, discNumber: Int = 1, genre: String? = nil,
         releaseYear: Int = 0, duration: Double = 0, fileURL: URL? = nil,
         artworkData: Data? = nil, artworkIsEmbedded: Bool = false,
         dateAdded: Date = Date(), sourceByteSize: Int64 = 0
@@ -29,6 +30,7 @@ struct Track: Identifiable, Hashable, Codable, Sendable {
         self.artist = artist
         self.albumArtist = albumArtist.isEmpty ? artist : albumArtist
         self.album = album
+        self.genre = genre
         self.trackNumber = trackNumber
         self.discNumber = discNumber
         self.releaseYear = releaseYear
@@ -131,6 +133,7 @@ enum LibraryGrouping: String, CaseIterable, Identifiable {
     case favorites = "Favorites"
     case recentlyAdded = "Recently Added"
     case recentlyPlayed = "Recently Played"
+    case audiobooks = "Audiobooks"
     var id: String { rawValue }
 }
 

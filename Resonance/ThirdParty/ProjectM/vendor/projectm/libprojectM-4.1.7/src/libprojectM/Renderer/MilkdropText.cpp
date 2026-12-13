@@ -66,7 +66,9 @@ void main() {
 namespace {
 constexpr int Columns = 16;
 constexpr int Rows = 8;
-constexpr float VerticalClip = 0.75f;
+// Resonance lyric rasterization may wrap a long line to three rows. Sample
+// the complete texture so the final wrapped row is not discarded.
+constexpr float VerticalClip = 1.0f;
 }
 
 MilkdropText::MilkdropText()
@@ -213,7 +215,12 @@ void MilkdropText::UpdateMesh(int viewportWidth, int viewportHeight, float time,
                                 static_cast<float>(m_texture->Width());
     const float viewportAspect = static_cast<float>(viewportWidth) /
                                  static_cast<float>(viewportHeight);
-    const float sizeX = 0.88f;
+    // Resonance displays synced lyrics over the visualization. The wider
+    // raster canvas gives long lines more layout room, while this band uses
+    // approximately 80% of the visualization width. The full vertical
+    // texture range below preserves every wrapped lyric row, including three
+    // full lines when the rasterizer wraps a long verse.
+    const float sizeX = 0.80f;
     const float sizeY = std::min(0.88f, sizeX * textureAspect * viewportAspect);
 
     for (int y = 0; y < Rows; ++y)
@@ -242,7 +249,11 @@ void MilkdropText::UpdateMesh(int viewportWidth, int viewportHeight, float time,
         vertex.y += t2 * 0.087f * std::sin(time * 1.07f + vertex.x * 3.55f + vertex.y * 0.89f);
     }
 
-    const float scale = 1.01f / (std::pow(progress, 0.21f) + 0.01f);
+    // The original title animation zooms dramatically at progress ~= 0. That
+    // is appropriate for a song title entering from off-screen, but it can
+    // hide the end of a synced lyric line. Preserve the fade/warp while
+    // preventing the fitted lyric mesh from leaving the visible band.
+    const float scale = std::min(1.0f, 1.01f / (std::pow(progress, 0.21f) + 0.01f));
     for (auto& vertex : vertices)
     {
         vertex.x *= scale;

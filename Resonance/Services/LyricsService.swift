@@ -88,6 +88,23 @@ struct LyricsProviderConfiguration: Hashable, Sendable {
   let authorizationToken: String
   let userAgent: String
 
+  static let lrclib = LyricsProviderConfiguration(
+    name: "LRCLIB",
+    endpoint: "https://lrclib.net/api/get",
+    requestMethod: .get,
+    responseFormat: .json,
+    titleParameter: "track_name",
+    artistParameter: "artist_name",
+    albumParameter: "album_name",
+    durationParameter: "duration",
+    plainResponsePath: "plainLyrics",
+    syncedResponsePath: "syncedLyrics",
+    authorizationMode: .none,
+    authorizationName: "",
+    authorizationToken: "",
+    userAgent: "MeiKyo/1.1 (https://github.com/thnikkaman/Resonance)"
+  )
+
   var cacheKey: String {
     [
       name, endpoint, requestMethod.rawValue, responseFormat.rawValue,
@@ -156,7 +173,7 @@ enum LyricsService {
         ("override", { coordinatedData(at: localOverrideURL(for: track)) }),
         ("scannedCompanion", { scannedCompanionData(for: track) }),
         ("selectedFolderRelative", { selectedFolderRelativeLRCData(for: track, selectedRoot: selectedRoot) }),
-        ("directSibling", { track.fileURL.flatMap { coordinatedSiblingLRCData(beside: $0) } }),
+        ("directSibling", { track.fileURL.flatMap { coordinatedSiblingLRCData(for: track, beside: $0) } }),
         ("selectedRelative", { selectedFolderSiblingLRCData(for: track, selectedRoot: selectedRoot) }),
         ("selectedSearch", { selectedFolderMatchLRCData(for: track, selectedRoot: selectedRoot) })
       ]
@@ -256,7 +273,7 @@ enum LyricsService {
     return PersistentLyricsCompanionDataStore.load()[key]
   }
 
-  private static func coordinatedSiblingLRCData(beside audioURL: URL) -> Data? {
+  private static func coordinatedSiblingLRCData(for track: Track, beside audioURL: URL) -> Data? {
     guard audioURL.isFileURL else { return nil }
     let exact = audioURL.deletingPathExtension().appendingPathExtension("lrc")
     let audioAccessed = audioURL.startAccessingSecurityScopedResource()
@@ -295,10 +312,20 @@ enum LyricsService {
       )
       guard let match = contents.first(where: { candidate in
         candidate.pathExtension.caseInsensitiveCompare("lrc") == .orderedSame
-          && LyricsCompanionMatcher.matchKey(
+          && (LyricsCompanionMatcher.matchKey(
             parentPath: coordinatedParent.path,
             stem: candidate.deletingPathExtension().lastPathComponent
           ) == audioMatchKey
+            || ((try? Data(contentsOf: candidate)).flatMap(LyricsCompanionMatcher.metadata).map {
+              LyricsCompanionMatcher.metadataMatches(
+                $0,
+                title: track.title,
+                album: track.album,
+                artist: track.artist,
+                trackNumber: track.trackNumber,
+                discNumber: track.discNumber
+              )
+            } ?? false))
       }) else { return nil }
       return try Data(contentsOf: match)
     }
@@ -355,32 +382,78 @@ enum LyricsService {
     let relativeAudioPath = String(path.dropFirst(prefix.count))
     guard !relativeAudioPath.isEmpty else { return nil }
     let selectedAudioURL = selectedRoot.appendingPathComponent(relativeAudioPath)
-    return coordinatedSiblingLRCData(beside: selectedAudioURL)
+    return coordinatedSiblingLRCData(for: track, beside: selectedAudioURL)
   }
 
-  /// Last-resort lookup for a stale cached audio URL. The selected library
-  /// folder is authoritative, so locate the exact same-basename LRC anywhere
-  /// beneath it without requiring the cached audio path to share its root.
+  /// Last-resort lookup for a stale cached audio URL. Resolve the audio's
+  /// parent against the selected library root, then inspect only that folder.
+  /// An audiobook sidecar must never be matched from another album folder.
   private static func selectedFolderMatchLRCData(for track: Track, selectedRoot: URL?) -> Data? {
     guard let fileURL = track.fileURL, fileURL.isFileURL,
           let selectedRoot else { return nil }
     let baseName = fileURL.deletingPathExtension().lastPathComponent
-    return try? ExternalFileCoordinator.read(at: selectedRoot) { coordinatedRoot in
-      let enumerator = FileManager.default.enumerator(
-        at: coordinatedRoot,
-        includingPropertiesForKeys: [.isRegularFileKey],
-        options: [.skipsHiddenFiles, .skipsPackageDescendants]
-      )
-      while let candidate = enumerator?.nextObject() as? URL {
-        guard candidate.pathExtension.caseInsensitiveCompare("lrc") == .orderedSame,
-              candidate.deletingPathExtension().lastPathComponent
-                .localizedCaseInsensitiveCompare(baseName) == .orderedSame,
-              (try? candidate.resourceValues(forKeys: [.isRegularFileKey]).isRegularFile) == true
-        else { continue }
-        return try Data(contentsOf: candidate)
-      }
+    let selectedRootPath = selectedRoot.standardizedFileURL.path
+    let audioPath = fileURL.standardizedFileURL.path
+    let legacyRoot = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0]
+      .appendingPathComponent("Resonance Music", isDirectory: true)
+      .standardizedFileURL.path
+    let folderURL: URL
+    if audioPath == selectedRootPath || audioPath.hasPrefix(selectedRootPath + "/") {
+      folderURL = fileURL.deletingLastPathComponent()
+    } else if audioPath.hasPrefix(legacyRoot + "/") {
+      let relative = String(audioPath.dropFirst(legacyRoot.count + 1))
+      folderURL = selectedRoot
+        .appendingPathComponent(relative)
+        .deletingLastPathComponent()
+    } else {
       return nil
     }
+
+    // File Provider-backed folders can return an incomplete enumerator snapshot
+    // after new files are added. Walk this one coordinated MP3 directory
+    // explicitly; a newly copied LRC is eligible immediately without scanning
+    // the rest of the library.
+    var directories = [folderURL]
+    var exactNameCandidate: Data?
+    while let directory = directories.popLast() {
+      guard let children = try? ExternalFileCoordinator.read(at: directory, { coordinatedDirectory in
+        try FileManager.default.contentsOfDirectory(
+          at: coordinatedDirectory,
+          includingPropertiesForKeys: [.isDirectoryKey, .isRegularFileKey],
+          options: [.skipsHiddenFiles]
+        )
+      }) else { continue }
+
+      for child in children {
+        if (try? child.resourceValues(forKeys: [.isDirectoryKey]).isDirectory) == true {
+          directories.append(child)
+          continue
+        }
+        guard child.pathExtension.caseInsensitiveCompare("lrc") == .orderedSame,
+              (try? child.resourceValues(forKeys: [.isRegularFileKey]).isRegularFile) == true,
+              let data = try? ExternalFileCoordinator.read(at: child, { coordinatedURL in
+                try Data(contentsOf: coordinatedURL)
+              })
+        else { continue }
+
+        if child.deletingPathExtension().lastPathComponent
+          .localizedCaseInsensitiveCompare(baseName) == .orderedSame {
+          exactNameCandidate = data
+        }
+        if let metadata = LyricsCompanionMatcher.metadata(from: data),
+           LyricsCompanionMatcher.metadataMatches(
+             metadata,
+             title: track.title,
+             album: track.album,
+             artist: track.artist,
+             trackNumber: track.trackNumber,
+             discNumber: track.discNumber
+           ) {
+          return data
+        }
+      }
+    }
+    return exactNameCandidate
   }
 
   static func fetch(

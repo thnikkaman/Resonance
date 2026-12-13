@@ -2,11 +2,13 @@
 #import <UIKit/UIKit.h>
 
 #include <algorithm>
+#include <array>
 #include <atomic>
+#include <cstdint>
 #include <cstdio>
 #include <cstring>
-#include <mutex>
 #include <string>
+#include <thread>
 #include <vector>
 
 #include <OpenGLES/ES3/gl.h>
@@ -21,9 +23,110 @@ extern "C" void resonance_diagnostics_record(const char *event,
                                                const char *key,
                                                const char *value);
 
+namespace {
+constexpr size_t kPCMCapacityFrames = 16384;
+constexpr size_t kPCMMaximumChannels = 2;
+constexpr size_t kPCMScratchScalars = kPCMCapacityFrames * kPCMMaximumChannels;
+// ProjectMD's working renderer submits a 480-frame visualization window per
+// display tick. Keep the queue bounded for recent-audio staging, but never
+// hand the entire pending backlog to projectM: doing so makes one main-thread
+// render call grow with audio starvation and competes with SwiftUI controls.
+constexpr size_t kPCMVisualizationFrames = 480;
+constexpr size_t kPCMVisualizationScalars = kPCMVisualizationFrames * kPCMMaximumChannels;
+
+struct ResonancePCMStagingRing {
+    std::array<float, kPCMScratchScalars> samples{};
+    std::atomic<size_t> writeIndex{0};
+    std::atomic<size_t> readIndex{0};
+    std::atomic<size_t> latestChannels{1};
+    std::atomic<uint64_t> submittedFrames{0};
+    std::atomic<uint64_t> consumedFrames{0};
+    std::atomic<uint64_t> droppedFrames{0};
+
+    void Reset() {
+        writeIndex.store(0, std::memory_order_relaxed);
+        readIndex.store(0, std::memory_order_relaxed);
+        latestChannels.store(1, std::memory_order_relaxed);
+        submittedFrames.store(0, std::memory_order_relaxed);
+        consumedFrames.store(0, std::memory_order_relaxed);
+        droppedFrames.store(0, std::memory_order_relaxed);
+    }
+
+    void Submit(const float *samples, size_t frameCount, size_t channels) {
+        const size_t safeChannels = std::clamp(channels, size_t{1}, kPCMMaximumChannels);
+        submittedFrames.fetch_add(frameCount, std::memory_order_relaxed);
+
+        size_t write = writeIndex.load(std::memory_order_relaxed);
+        const size_t read = readIndex.load(std::memory_order_acquire);
+        const size_t pendingScalars = std::min(write - read, kPCMScratchScalars);
+        const size_t requestedScalars = frameCount * safeChannels;
+        const size_t availableScalars = kPCMScratchScalars - pendingScalars;
+        size_t acceptedScalars = std::min(requestedScalars, availableScalars);
+        acceptedScalars -= acceptedScalars % safeChannels;
+        if (acceptedScalars < requestedScalars) {
+            droppedFrames.fetch_add((requestedScalars - acceptedScalars) / safeChannels,
+                                    std::memory_order_relaxed);
+        }
+
+        const size_t firstCopy = std::min(acceptedScalars, kPCMScratchScalars - (write % kPCMScratchScalars));
+        std::copy_n(samples, firstCopy, this->samples.begin() + (write % kPCMScratchScalars));
+        std::copy_n(samples + firstCopy, acceptedScalars - firstCopy, this->samples.begin());
+        write += acceptedScalars;
+        latestChannels.store(safeChannels, std::memory_order_relaxed);
+        writeIndex.store(write, std::memory_order_release);
+    }
+
+    size_t Drain(float *destination, size_t scalarCapacity, size_t& channels) {
+        size_t read = readIndex.load(std::memory_order_relaxed);
+        const size_t write = writeIndex.load(std::memory_order_acquire);
+        const size_t pendingScalars = std::min(write - read, kPCMScratchScalars);
+        channels = latestChannels.load(std::memory_order_relaxed);
+        const size_t windowCapacity = std::min(scalarCapacity, kPCMVisualizationScalars);
+        // Visualization audio is a recent window, not a lossless playback
+        // queue. If rendering fell behind, discard stale samples before the
+        // copy so projectm_pcm_add_float remains bounded at every frame.
+        if (pendingScalars > windowCapacity) {
+            read = write - windowCapacity;
+        }
+        size_t scalarCount = std::min(pendingScalars, windowCapacity);
+        scalarCount -= scalarCount % channels;
+        const size_t firstCopy = std::min(scalarCount, kPCMScratchScalars - (read % kPCMScratchScalars));
+        std::copy_n(samples.begin() + (read % kPCMScratchScalars), firstCopy, destination);
+        std::copy_n(samples.begin(), scalarCount - firstCopy, destination + firstCopy);
+        read += scalarCount;
+        readIndex.store(read, std::memory_order_release);
+        const size_t frameCount = scalarCount / channels;
+        consumedFrames.fetch_add(frameCount, std::memory_order_relaxed);
+        return frameCount;
+    }
+};
+
+std::atomic<bool> gNativeVisualizerAudioEnabled{false};
+std::atomic<uint32_t> gPCMSubmitters{0};
+ResonancePCMStagingRing gPCMStaging;
+
+void DisablePCMStaging() {
+    gNativeVisualizerAudioEnabled.store(false, std::memory_order_release);
+    while (gPCMSubmitters.load(std::memory_order_acquire) != 0) {
+        std::this_thread::yield();
+    }
+}
+
+void RecordPCMStagingSummary() {
+    char value[160];
+    snprintf(value, sizeof(value),
+             "submitted_frames=%llu consumed_frames=%llu dropped_frames=%llu",
+             static_cast<unsigned long long>(gPCMStaging.submittedFrames.load(std::memory_order_relaxed)),
+             static_cast<unsigned long long>(gPCMStaging.consumedFrames.load(std::memory_order_relaxed)),
+             static_cast<unsigned long long>(gPCMStaging.droppedFrames.load(std::memory_order_relaxed)));
+    resonance_diagnostics_record("projectm.pcm.staging_summary", "result", value);
+}
+}
+
 @interface ResonanceProjectMBridge () {
     projectm_handle _instance;
     EAGLContext *_context;
+    std::array<float, kPCMVisualizationScalars> _pcmScratch;
 }
 @property(nonatomic, weak) GLKView *view;
 @end
@@ -35,6 +138,7 @@ struct ResonanceNativeProjectM {
     std::string secondaryTexturePath;
     std::string lastError;
     bool presetLoadFailed = false;
+    std::array<float, kPCMVisualizationScalars> pcmScratch{};
 };
 
 struct ResonancePreparedLyric {
@@ -44,13 +148,6 @@ struct ResonancePreparedLyric {
     size_t characterCount = 0;
     double preparationMilliseconds = 0;
 };
-
-namespace {
-std::atomic<bool> gNativeVisualizerAudioEnabled{false};
-std::mutex gAudioMutex;
-std::vector<float> gPendingPCM;
-NSUInteger gPendingChannels = 2;
-}
 
 static void ResonanceNativePresetFailed(const char *filename, const char *message, void *userData) {
     auto *renderer = static_cast<ResonanceNativeProjectM *>(userData);
@@ -63,6 +160,8 @@ static void ResonanceNativePresetFailed(const char *filename, const char *messag
 }
 
 extern "C" ResonanceNativeProjectM *resonance_native_projectm_create(void) {
+    DisablePCMStaging();
+    gPCMStaging.Reset();
     auto *renderer = new ResonanceNativeProjectM();
     renderer->handle = projectm_create();
     if (renderer->handle != nullptr) {
@@ -79,11 +178,9 @@ extern "C" ResonanceNativeProjectM *resonance_native_projectm_create(void) {
 
 extern "C" void resonance_native_projectm_destroy(ResonanceNativeProjectM *renderer) {
     if (renderer == nullptr) return;
-    gNativeVisualizerAudioEnabled.store(false, std::memory_order_release);
-    {
-        std::lock_guard<std::mutex> lock(gAudioMutex);
-        gPendingPCM.clear();
-    }
+    DisablePCMStaging();
+    RecordPCMStagingSummary();
+    gPCMStaging.Reset();
     if (renderer->handle != nullptr) projectm_destroy(renderer->handle);
     resonance_diagnostics_record("projectm.native.destroy", "reason", "renderer_inactive");
     delete renderer;
@@ -140,17 +237,14 @@ extern "C" void resonance_native_projectm_add_stereo_pcm(ResonanceNativeProjectM
 
 extern "C" void resonance_native_projectm_render(ResonanceNativeProjectM *renderer) {
     if (!resonance_native_projectm_is_ready(renderer)) return;
-    std::vector<float> pcm;
-    NSUInteger channels = 2;
-    {
-        std::lock_guard<std::mutex> lock(gAudioMutex);
-        pcm.swap(gPendingPCM);
-        channels = gPendingChannels;
-    }
-    if (!pcm.empty()) {
+    size_t channels = 1;
+    const size_t frameCount = gPCMStaging.Drain(renderer->pcmScratch.data(),
+                                                renderer->pcmScratch.size(),
+                                                channels);
+    if (frameCount > 0) {
         projectm_pcm_add_float(renderer->handle,
-                               pcm.data(),
-                               static_cast<unsigned int>(pcm.size() / channels),
+                               renderer->pcmScratch.data(),
+                               static_cast<unsigned int>(frameCount),
                                channels == 1 ? PROJECTM_MONO : PROJECTM_STEREO);
     }
     // The black-screen probe used synchronous GL state queries and 49 pixel
@@ -161,7 +255,9 @@ extern "C" void resonance_native_projectm_render(ResonanceNativeProjectM *render
 
 namespace {
 std::vector<unsigned char> RasterizeLyricText(const char *utf8Text, int& width, int& height) {
-    width = 1024;
+    // Keep the rasterized glyph scale stable while giving long lyric lines
+    // 50% more horizontal layout room than the original 1024px canvas.
+    width = 1536;
     height = 256;
     NSString *text = utf8Text == nullptr ? @"" : [NSString stringWithUTF8String:utf8Text];
     if (text.length == 0) return {};
@@ -373,23 +469,11 @@ void projectMPresetFailed(const char *filename, const char *message, void *) {
         return;
     }
 
-    const NSUInteger safeChannels = channels == 0 ? 1 : std::min(channels, (NSUInteger)2);
-    const NSUInteger scalarCount = count * safeChannels;
-    std::lock_guard<std::mutex> lock(gAudioMutex);
-
-    // Keep the callback-side copy bounded. projectM consumes the newest audio
-    // window on the render thread, so stale samples are less useful than safety.
-    constexpr NSUInteger maxScalars = 32768;
-    if (gPendingPCM.size() + scalarCount > maxScalars) {
-        const NSUInteger excess = gPendingPCM.size() + scalarCount - maxScalars;
-        if (excess >= gPendingPCM.size()) {
-            gPendingPCM.clear();
-        } else {
-            gPendingPCM.erase(gPendingPCM.begin(), gPendingPCM.begin() + excess);
-        }
+    gPCMSubmitters.fetch_add(1, std::memory_order_acq_rel);
+    if (gNativeVisualizerAudioEnabled.load(std::memory_order_acquire)) {
+        gPCMStaging.Submit(samples, count, channels);
     }
-    gPendingPCM.insert(gPendingPCM.end(), samples, samples + scalarCount);
-    gPendingChannels = safeChannels;
+    gPCMSubmitters.fetch_sub(1, std::memory_order_release);
 }
 
 - (void)drawFrame {
@@ -454,15 +538,10 @@ void projectMPresetFailed(const char *filename, const char *message, void *) {
         lastHeight = windowHeight;
     }
 
-    std::vector<float> pcm;
-    NSUInteger channels = 2;
-    {
-        std::lock_guard<std::mutex> lock(gAudioMutex);
-        pcm.swap(gPendingPCM);
-        channels = gPendingChannels;
-    }
-    if (!pcm.empty()) {
-        projectm_pcm_add_float(_instance, pcm.data(), (unsigned int)(pcm.size() / channels),
+    size_t channels = 1;
+    const size_t frameCount = gPCMStaging.Drain(_pcmScratch.data(), _pcmScratch.size(), channels);
+    if (frameCount > 0) {
+        projectm_pcm_add_float(_instance, _pcmScratch.data(), static_cast<unsigned int>(frameCount),
                                channels == 1 ? PROJECTM_MONO : PROJECTM_STEREO);
     }
     // Match ProjectMD's working lifecycle: GLKView has already made the

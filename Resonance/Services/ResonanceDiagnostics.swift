@@ -66,6 +66,13 @@ final class ResonanceDiagnostics: @unchecked Sendable {
   /// are not crash-boundary markers.
   func recordDeferred(_ event: String, details: [String: String] = [:]) {
     guard debuggingEnabled else { return }
+    recordDeferredAlways(event, details: details)
+  }
+
+  /// Records a low-volume performance boundary without blocking its caller.
+  /// Use this for renderer events that must remain available even when the
+  /// optional verbose diagnostics mode is disabled.
+  func recordDeferredAlways(_ event: String, details: [String: String] = [:]) {
     let line = makeLine(event, details: details)
     queue.async { [weak self] in
       self?.append(line)
@@ -130,5 +137,8 @@ func resonance_diagnostics_record(
   if let key, let value {
     details[String(cString: key)] = String(cString: value)
   }
-  ResonanceDiagnostics.shared.record(eventString, details: details)
+  // ProjectM invokes this callback from its display/preset/texture paths.
+  // Opening and writing the diagnostics file synchronously here blocks the
+  // same main/render transaction that presents frames and handles controls.
+  ResonanceDiagnostics.shared.recordDeferredAlways(eventString, details: details)
 }

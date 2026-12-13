@@ -5,10 +5,19 @@
 #include <Renderer/TextureManager.hpp>
 #include <Renderer/RenderItem.hpp>
 
+#include <algorithm>
 #include <vector>
 
 namespace libprojectM {
 namespace MilkdropPreset {
+
+namespace {
+// Keep a single pathological preset from monopolizing the iOS render loop.
+// This is an engine-wide safety budget; individual MilkDrop files remain
+// untouched, and the capped value is also exposed through num_inst so their
+// per-frame expressions see the actual rendered count.
+constexpr int kMaximumCustomShapeInstances = 128;
+}
 
 CustomShape::CustomShape(PresetState& presetState)
     : m_presetState(presetState)
@@ -86,7 +95,9 @@ void CustomShape::Initialize(PresetFileParser& parsedFile, int index)
     m_additive = parsedFile.GetBool(shapecodePrefix + "additive", m_additive);
     m_thickOutline = parsedFile.GetBool(shapecodePrefix + "thickOutline", m_thickOutline);
     m_textured = parsedFile.GetBool(shapecodePrefix + "textured", m_textured);
-    m_instances = parsedFile.GetInt(shapecodePrefix + "num_inst", m_instances);
+    m_instances = std::clamp(parsedFile.GetInt(shapecodePrefix + "num_inst", m_instances),
+                             0,
+                             kMaximumCustomShapeInstances);
     m_x = parsedFile.GetFloat(shapecodePrefix + "x", m_x);
     m_y = parsedFile.GetFloat(shapecodePrefix + "y", m_y);
     m_radius = parsedFile.GetFloat(shapecodePrefix + "rad", m_radius);

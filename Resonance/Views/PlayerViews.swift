@@ -1,15 +1,24 @@
 import SwiftUI
+import UniformTypeIdentifiers
 
 struct NowPlayingView: View {
   @EnvironmentObject private var player: PlayerController
   @EnvironmentObject private var library: LibraryStore
   @EnvironmentObject private var remote: RemoteLibraryStore
   @EnvironmentObject private var settings: AppSettings
+  @EnvironmentObject private var lyricsStore: LyricsStore
   @EnvironmentObject private var layeredNavigationState: ResonanceLayerNavigation
   @State private var showingQueue = false
   @State private var showingBookmarks = false
   @State private var showingPlaylistPicker = false
   @State private var showingProjectMFullscreen = false
+  @State private var showingLyrics = false
+  @State private var showingFullScreenLyrics = false
+  @State private var showingLyricsFileImporter = false
+  @State private var lyricsImportTrackID: UUID?
+  @State private var showingVisualizerSafetyNotice = false
+  @State private var visualizerSafetyConfirmed = false
+  @AppStorage("resonance.projectmd.photosensitivityAcknowledged") private var photosensitivityAcknowledged = false
   let openLibrary: () -> Void
   let onHorizontalTabSwipeChanged: (CGFloat, CGFloat) -> Void
   let onHorizontalTabSwipeEnded: (CGFloat, CGFloat) -> Void
@@ -24,281 +33,55 @@ struct NowPlayingView: View {
     self.onHorizontalTabSwipeEnded = onHorizontalTabSwipeEnded
   }
 
-  private var currentTrackIsFavorite: Bool {
-    guard let track = player.currentTrack else { return false }
-    return library.isFavorite(track)
-  }
-
-  private var nowPlayingPrimaryColor: Color {
-    settings.textAccentColor
-  }
-
-  private var nowPlayingSecondaryColor: Color {
-    settings.textAccentColor.opacity(0.72)
-  }
-
   var body: some View {
-    VStack(spacing: 18) {
-      VStack(spacing: 14) {
-        NowPlayingArtworkPager {
-          showingProjectMFullscreen = true
+    VStack(spacing: settings.focusAlbumArt ? 8 : 18) {
+      VStack(spacing: settings.focusAlbumArt ? 6 : 14) {
+        ZStack {
+          NowPlayingArtworkPager(
+            lyricsDocument: lyricsStore.document,
+            showingLyrics: $showingLyrics,
+            onDismissLyrics: {
+              withAnimation(.spring(response: 0.38, dampingFraction: 0.86)) {
+                showingLyrics = false
+              }
+            },
+            onMaximizeLyrics: {
+              showingFullScreenLyrics = true
+            },
+            onTapArtwork: openVisualizer
+          )
+          .padding(.horizontal, settings.focusAlbumArt ? -16 : 0)
+          .zIndex(showingLyrics ? 10 : 0)
+
         }
 
-        // This is the only tab-navigation hit-test region on Playing. Its
-        // clear insets cover the gap around the metadata while leaving the
-        // artwork pager and seek bar outside its bounds.
-        VStack(spacing: 0) {
-          Color.clear.frame(height: 10)
-
-          VStack(spacing: 4) {
-            Text(player.currentTrack?.title ?? "Nothing Playing")
-              .font(.title2.bold())
-              .lineLimit(1)
-              .foregroundStyle(nowPlayingPrimaryColor)
-            Text(
-              player.currentTrack.map { "\($0.artist) — \($0.album)" }
-                ?? "Choose music from your library"
-            )
-            .foregroundStyle(nowPlayingSecondaryColor)
-            .lineLimit(1)
-            Text(
-              player.currentTrack.map {
-                "Length \(format(player.duration > 0 ? player.duration : $0.duration))"
-              } ?? "Length —"
-            )
-            .font(.caption.monospacedDigit())
-            .foregroundStyle(nowPlayingSecondaryColor)
-
-            if player.currentTrack != nil {
-              Label(
-                player.preloadedTrackTitle.map { "Gapless ready: \($0)" }
-                  ?? player.playbackEngineStatus,
-                systemImage: player.preloadedTrackTitle == nil ? "waveform" : "waveform.badge.plus"
-              )
-              .font(.caption2)
-              .foregroundStyle(nowPlayingSecondaryColor)
-              .lineLimit(1)
-            }
-          }
-
-          Color.clear.frame(height: 10)
-        }
-
-        .contentShape(Rectangle())
-        .highPriorityGesture(
-          // The page itself is translated during a live tab swipe. A local
-          // coordinate space therefore moves with the gesture's view and can
-          // feed back into translation, producing the visible vibration on
-          // Playing. Global coordinates remain fixed to the screen.
-          DragGesture(minimumDistance: 5, coordinateSpace: .global)
-            .onChanged { value in
-              onHorizontalTabSwipeChanged(
-                value.translation.width,
-                value.translation.height
-              )
-            }
-            .onEnded { value in
-              // Always notify the root on release. If the gesture became
-              // vertical near the end, the root must cancel the live offset
-              // instead of leaving the transition in an indeterminate state.
-              onHorizontalTabSwipeEnded(
-                value.translation.width,
-                value.translation.height
-              )
-            }
+        NowPlayingTrackMetadata(
+          onHorizontalTabSwipeChanged: onHorizontalTabSwipeChanged,
+          onHorizontalTabSwipeEnded: onHorizontalTabSwipeEnded
         )
       }
 
       TrackScrubber()
         .frame(maxWidth: 320)
 
-      HStack(spacing: 0) {
-        Button(action: player.previous) {
-          Image(systemName: "backward.fill")
-        }
-        .accessibilityLabel("Previous track")
-        .frame(maxWidth: .infinity)
+      NowPlayingTransportControls()
 
-        Button {
-          player.skip(by: -15)
-        } label: {
-          Image(systemName: "gobackward.15")
-        }
-        .accessibilityLabel("Rewind 15 seconds")
-        .frame(maxWidth: .infinity)
+      NowPlayingSecondaryControls(
+        showingQueue: $showingQueue,
+        showingBookmarks: $showingBookmarks,
+        showingLyrics: $showingLyrics,
+        showingLyricsFileImporter: $showingLyricsFileImporter,
+        lyricsImportTrackID: $lyricsImportTrackID
+      )
 
-        Button(action: player.toggle) {
-          Image(systemName: player.isPlaying ? "pause.fill" : "play.fill")
-            .font(.system(size: 42))
-        }
-        .accessibilityLabel(player.isPlaying ? "Pause" : "Play")
-        .frame(maxWidth: .infinity)
-
-        Button {
-          player.skip(by: 15)
-        } label: {
-          Image(systemName: "goforward.15")
-        }
-        .accessibilityLabel("Jump ahead 15 seconds")
-        .frame(maxWidth: .infinity)
-
-        Button(action: player.next) {
-          Image(systemName: "forward.fill")
-        }
-        .accessibilityLabel("Next track")
-        .frame(maxWidth: .infinity)
-      }
-      .foregroundStyle(nowPlayingPrimaryColor)
-      .font(.title2)
-      .frame(maxWidth: 420)
-      .padding(.horizontal, 4)
-
-      HStack(spacing: 0) {
-        Button {
-          if let track = player.currentTrack { library.toggleFavorite(track) }
-        } label: {
-          Image(systemName: currentTrackIsFavorite ? "heart.fill" : "heart")
-            .foregroundStyle(currentTrackIsFavorite ? settings.accentColor : nowPlayingSecondaryColor)
-        }
-        .disabled(player.currentTrack == nil)
-        .accessibilityLabel(currentTrackIsFavorite ? "Remove from favorites" : "Add to favorites")
-        .frame(maxWidth: .infinity)
-
-        Button {
-          showingBookmarks = true
-        } label: {
-          Image(systemName: player.currentTrackBookmarks.isEmpty ? "bookmark" : "bookmark.fill")
-            .foregroundStyle(
-              player.currentTrackBookmarks.isEmpty ? nowPlayingSecondaryColor : settings.accentColor
-            )
-            .overlay(alignment: .topTrailing) {
-              if !player.currentTrackBookmarks.isEmpty {
-                Text("\(player.currentTrackBookmarks.count)")
-                  .font(.system(size: 8, weight: .bold))
-                  .foregroundStyle(settings.contrastingAccentTextColor)
-                  .padding(3)
-                  .background(settings.accentColor, in: Circle())
-                  .offset(x: 8, y: -8)
-              }
-            }
-        }
-        .disabled(player.currentTrack == nil)
-        .accessibilityLabel("Playback bookmarks")
-        .frame(maxWidth: .infinity)
-
-        if player.isCurrentAudiobook {
-          Menu {
-            ForEach([0.75, 1.0, 1.25, 1.5, 1.75, 2.0], id: \.self) { rate in
-              Button {
-                player.setPlaybackRate(rate)
-              } label: {
-                if abs(player.playbackRate - rate) < 0.01 {
-                  Label("\(rate, specifier: "%g")×", systemImage: "checkmark")
-                } else {
-                  Text("\(rate, specifier: "%g")×")
-                }
-              }
-            }
-          } label: {
-            Text("\(player.playbackRate, specifier: "%g")×")
-              .font(.caption.weight(.bold).monospacedDigit())
-              .foregroundStyle(nowPlayingSecondaryColor)
-          }
-          .accessibilityLabel("Audiobook playback speed")
-          .frame(maxWidth: .infinity)
-        }
-
-        Button(action: player.toggleShuffle) {
-          Image(systemName: "shuffle")
-            .foregroundStyle(player.shuffleEnabled ? settings.accentColor : nowPlayingSecondaryColor)
-        }
-        .accessibilityLabel(player.shuffleEnabled ? "Turn shuffle off" : "Turn shuffle on")
-        .frame(maxWidth: .infinity)
-
-        Button(action: player.cycleRepeatMode) {
-          Image(systemName: player.repeatMode.systemImage)
-            .foregroundStyle(player.repeatMode == .off ? nowPlayingSecondaryColor : settings.accentColor)
-            .overlay(alignment: .topTrailing) {
-              if player.repeatMode == .all {
-                Circle()
-                  .fill(settings.accentColor)
-                  .frame(width: 5, height: 5)
-                  .offset(x: 3, y: -3)
-              }
-            }
-        }
-        .accessibilityLabel(player.repeatMode.rawValue)
-        .frame(maxWidth: .infinity)
-
-        Button {
-          showingQueue = true
-        } label: {
-          Image(systemName: "list.bullet")
-        }
-        .accessibilityLabel("Show playback queue")
-        .frame(maxWidth: .infinity)
-
-        Menu {
-          ForEach(SleepTimerOption.allCases) { option in
-            Button {
-              player.setSleepTimer(option)
-            } label: {
-              if option == player.sleepTimerOption {
-                Label(option.rawValue, systemImage: "checkmark")
-              } else {
-                Text(option.rawValue)
-              }
-            }
-          }
-        } label: {
-          Image(systemName: player.sleepTimerOption == .off ? "moon.zzz" : "moon.zzz.fill")
-            .foregroundStyle(
-              player.sleepTimerOption == .off ? nowPlayingSecondaryColor : settings.accentColor)
-        }
-        .accessibilityLabel("Sleep timer: \(player.sleepTimerLabel)")
-        .frame(maxWidth: .infinity)
-      }
-      .font(.title3)
-      .frame(maxWidth: 420)
-      .padding(.horizontal, 4)
-
-      HStack(spacing: 8) {
-        Image(systemName: "speaker.fill")
-          .font(.caption)
-          .foregroundStyle(nowPlayingSecondaryColor)
-        VolumeSlider(value: $player.volume, tint: settings.accentColor)
-        Image(systemName: "speaker.wave.3.fill")
-          .font(.caption)
-          .foregroundStyle(nowPlayingSecondaryColor)
-      }
-      .frame(maxWidth: 300)
-      .tint(settings.accentColor)
-
-      if player.sleepTimerOption != .off {
-        Label("Sleep timer: \(player.sleepTimerLabel)", systemImage: "moon.zzz.fill")
-          .font(.caption)
-          .foregroundStyle(nowPlayingSecondaryColor)
-      }
-
-      HStack {
-        Button(action: openLibrary) {
-          HStack(spacing: 6) {
-            Text("Browse Library")
-            Image(systemName: "chevron.right")
-          }
-        }
-        .buttonStyle(.bordered)
-
-        Button(action: player.stop) {
-          Label("Stop", systemImage: "stop.fill")
-        }
-        .buttonStyle(.bordered)
-      }
-      .tint(settings.accentColor)
+      NowPlayingLowerControls(
+        openLibrary: openLibrary,
+        openVisualizer: openVisualizer
+      )
     }
     .padding(.horizontal, 16)
-    .padding(.top, 16)
-    .padding(.bottom, 16)
+    .padding(.top, settings.focusAlbumArt ? 6 : 16)
+    .padding(.bottom, settings.focusAlbumArt ? 6 : 16)
     .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
     .background {
       ResonanceThemeBackdrop()
@@ -359,8 +142,81 @@ struct NowPlayingView: View {
           .presentationDetents([.medium, .large])
       }
     }
+    .sheet(isPresented: $showingVisualizerSafetyNotice) {
+      VisualizerSafetyNotice(
+        isConfirmed: $visualizerSafetyConfirmed,
+        onContinue: {
+          photosensitivityAcknowledged = true
+          showingVisualizerSafetyNotice = false
+          showingProjectMFullscreen = true
+        }
+      )
+      .presentationDetents([.medium, .large])
+      .interactiveDismissDisabled()
+    }
+    .modifier(
+      NowPlayingLyricsImportModifier(
+        isPresented: $showingLyricsFileImporter,
+        importTrackID: $lyricsImportTrackID
+      )
+    )
+    .fullScreenCover(isPresented: $showingFullScreenLyrics) {
+      if let document = lyricsStore.document, document.hasReadableLyrics {
+        NowPlayingLyricsBubble(
+          document: document,
+          onDismiss: {
+            showingFullScreenLyrics = false
+            showingLyrics = false
+          },
+          onMaximize: nil,
+          onMinimize: {
+            showingFullScreenLyrics = false
+          },
+          isFullScreen: true
+        )
+        .environmentObject(player)
+      } else {
+        Color.black.ignoresSafeArea()
+      }
+    }
     .fullScreenCover(isPresented: $showingProjectMFullscreen) {
-        ProjectMFullscreenView()
+      ProjectMFullscreenView()
+    }
+    .task(id: lyricsRequestKey) {
+      lyricsStore.load(
+        for: player.currentTrack,
+        provider: settings.lyricsProviderConfiguration,
+        searchLocalSiblingFile: player.isCurrentAudiobook
+      )
+    }
+    .onChange(of: player.currentTrack?.id) { _, _ in
+      showingLyrics = false
+      showingFullScreenLyrics = false
+      lyricsImportTrackID = nil
+    }
+    .onChange(of: player.playbackRestartID) { _, restartID in
+      lyricsStore.reloadForPlayback(
+        restartID: restartID,
+        track: player.currentTrack,
+        provider: settings.lyricsProviderConfiguration,
+        searchLocalSiblingFile: player.isCurrentAudiobook
+      )
+    }
+  }
+
+  private var lyricsRequestKey: String {
+    let trackID = player.currentTrack?.id.uuidString ?? "none"
+    let providerKey = settings.lyricsProviderConfiguration?.cacheKey ?? "none"
+    return "\(trackID):\(providerKey):\(player.isCurrentAudiobook)"
+  }
+
+  private func openVisualizer() {
+    guard player.currentTrack != nil else { return }
+    if photosensitivityAcknowledged {
+      showingProjectMFullscreen = true
+    } else {
+      visualizerSafetyConfirmed = false
+      showingVisualizerSafetyNotice = true
     }
   }
 
@@ -414,6 +270,56 @@ struct NowPlayingView: View {
     }
 
     layeredNavigationState.showAlbum()
+  }
+}
+
+private struct VisualizerSafetyNotice: View {
+  @Environment(\.dismiss) private var dismiss
+  @Binding var isConfirmed: Bool
+  let onContinue: () -> Void
+
+  var body: some View {
+    NavigationStack {
+      ScrollView {
+        VStack(alignment: .leading, spacing: 18) {
+          Label("Photosensitivity and seizure warning", systemImage: "exclamationmark.triangle.fill")
+            .font(.title3.weight(.bold))
+            .foregroundStyle(.orange)
+
+          Text("Some visualizations contain rapidly flashing lights, high-contrast patterns, pulsing images, or intense motion that may trigger seizures or other adverse reactions in people with photosensitive epilepsy or light sensitivity.")
+
+          Text("If you have a history of photosensitive seizures, do not use the visualizer unless a qualified medical professional has advised that it is safe for you. Stop immediately if you experience discomfort, dizziness, altered vision, nausea, eye or face twitching, confusion, or loss of awareness. MeiKyo is not medical advice.")
+
+          Button {
+            isConfirmed.toggle()
+          } label: {
+            HStack(alignment: .top, spacing: 10) {
+              Image(systemName: isConfirmed ? "checkmark.square.fill" : "square")
+                .font(.title3)
+                .foregroundStyle(isConfirmed ? Color.accentColor : .secondary)
+              Text("I have read and understand this warning, and I will stop using the visualizer if I experience symptoms.")
+                .multilineTextAlignment(.leading)
+            }
+          }
+          .buttonStyle(.plain)
+          .accessibilityLabel("I have read and understand the photosensitivity warning")
+          .accessibilityValue(isConfirmed ? "Checked" : "Unchecked")
+
+          Button("Continue", action: onContinue)
+            .buttonStyle(.borderedProminent)
+            .disabled(!isConfirmed)
+            .frame(maxWidth: .infinity)
+        }
+        .padding(22)
+      }
+      .navigationTitle("Visualizer Safety")
+      .navigationBarTitleDisplayMode(.inline)
+      .toolbar {
+        ToolbarItem(placement: .cancellationAction) {
+          Button("Cancel") { dismiss() }
+        }
+      }
+    }
   }
 }
 
@@ -473,14 +379,583 @@ private struct VolumeSlider: View {
   }
 }
 
+private struct NowPlayingTrackMetadata: View {
+  @EnvironmentObject private var player: PlayerController
+  @EnvironmentObject private var settings: AppSettings
+  let onHorizontalTabSwipeChanged: (CGFloat, CGFloat) -> Void
+  let onHorizontalTabSwipeEnded: (CGFloat, CGFloat) -> Void
+
+  private var secondaryColor: Color {
+    settings.textAccentColor.opacity(0.72)
+  }
+
+  var body: some View {
+    // This is the only tab-navigation hit-test region on Playing. Its clear
+    // insets cover the metadata gap while leaving the artwork pager and seek
+    // bar outside its bounds.
+    VStack(spacing: 0) {
+      Color.clear.frame(height: settings.focusAlbumArt ? 3 : 10)
+
+      VStack(spacing: settings.focusAlbumArt ? 2 : 4) {
+        Text(player.currentTrack?.title ?? "Nothing Playing")
+          .font(.title2.bold())
+          .lineLimit(1)
+          .foregroundStyle(settings.textAccentColor)
+        Text(
+          player.currentTrack.map { "\($0.artist) — \($0.album)" }
+            ?? "Choose music from your library"
+        )
+        .foregroundStyle(secondaryColor)
+        .lineLimit(1)
+        Text(trackLengthText)
+          .font(.caption.monospacedDigit())
+          .foregroundStyle(secondaryColor)
+
+        if player.currentTrack != nil {
+          Label(
+            player.preloadedTrackTitle.map { "Gapless ready: \($0)" }
+              ?? player.playbackEngineStatus,
+            systemImage: player.preloadedTrackTitle == nil ? "waveform" : "waveform.badge.plus"
+          )
+          .font(.caption2)
+          .foregroundStyle(secondaryColor)
+          .lineLimit(1)
+        }
+      }
+
+      Color.clear.frame(height: settings.focusAlbumArt ? 3 : 10)
+    }
+    .contentShape(Rectangle())
+    .highPriorityGesture(
+      DragGesture(minimumDistance: 5, coordinateSpace: .global)
+        .onChanged { value in
+          onHorizontalTabSwipeChanged(value.translation.width, value.translation.height)
+        }
+        .onEnded { value in
+          onHorizontalTabSwipeEnded(value.translation.width, value.translation.height)
+        }
+    )
+  }
+
+  private var trackLengthText: String {
+    guard let track = player.currentTrack else { return "Length —" }
+    let duration = player.duration > 0 ? player.duration : track.duration
+    return "Length \(format(duration))"
+  }
+}
+
+private struct NowPlayingLyricsImportModifier: ViewModifier {
+  @EnvironmentObject private var player: PlayerController
+  @EnvironmentObject private var lyricsStore: LyricsStore
+  @Binding var isPresented: Bool
+  @Binding var importTrackID: UUID?
+
+  func body(content: Content) -> some View {
+    content
+      .fileImporter(
+        isPresented: $isPresented,
+        allowedContentTypes: [UTType(filenameExtension: "lrc") ?? .plainText],
+        allowsMultipleSelection: false
+      ) { result in
+        defer { importTrackID = nil }
+        guard case .success(let urls) = result,
+              let url = urls.first,
+              let track = player.currentTrack,
+              track.id == importTrackID else { return }
+        lyricsStore.importLRC(from: url, for: track)
+      }
+      .alert(
+        "Couldn’t Import Lyrics",
+        isPresented: Binding(
+          get: { lyricsStore.importErrorMessage != nil },
+          set: { isPresented in
+            if !isPresented { lyricsStore.dismissImportError() }
+          }
+        )
+      ) {
+        Button("OK", role: .cancel) {
+          lyricsStore.dismissImportError()
+        }
+      } message: {
+        Text(lyricsStore.importErrorMessage ?? "The lyrics file could not be imported.")
+      }
+  }
+}
+
+private struct NowPlayingLowerControls: View {
+  @EnvironmentObject private var player: PlayerController
+  @EnvironmentObject private var settings: AppSettings
+  let openLibrary: () -> Void
+  let openVisualizer: () -> Void
+
+  private var secondaryColor: Color {
+    settings.textAccentColor.opacity(0.72)
+  }
+
+  var body: some View {
+    Group {
+      HStack(spacing: settings.focusAlbumArt ? 4 : 8) {
+        Image(systemName: "speaker.fill")
+          .font(.caption)
+          .foregroundStyle(secondaryColor)
+        VolumeSlider(value: $player.volume, tint: settings.accentColor)
+        Image(systemName: "speaker.wave.3.fill")
+          .font(.caption)
+          .foregroundStyle(secondaryColor)
+      }
+      .frame(maxWidth: 300)
+      .tint(settings.accentColor)
+
+      if player.sleepTimerOption != .off {
+        Label("Sleep timer: \(player.sleepTimerLabel)", systemImage: "moon.zzz.fill")
+          .font(.caption)
+          .foregroundStyle(secondaryColor)
+      }
+
+      HStack {
+        Button(action: openLibrary) {
+          HStack(spacing: settings.focusAlbumArt ? 4 : 6) {
+            Text("Browse Library")
+            Image(systemName: "chevron.right")
+          }
+        }
+        .buttonStyle(.bordered)
+
+        Button(action: openVisualizer) {
+          Label("Visualizer", systemImage: "sparkles.tv")
+        }
+        .buttonStyle(.bordered)
+        .disabled(player.currentTrack == nil)
+
+        Button(action: player.stop) {
+          Label("Stop", systemImage: "stop.fill")
+        }
+        .buttonStyle(.bordered)
+      }
+      .tint(settings.accentColor)
+      .controlSize(settings.focusAlbumArt ? .small : .regular)
+    }
+  }
+}
+
+private struct NowPlayingSecondaryControls: View {
+  @EnvironmentObject private var player: PlayerController
+  @EnvironmentObject private var library: LibraryStore
+  @EnvironmentObject private var settings: AppSettings
+  @Binding var showingQueue: Bool
+  @Binding var showingBookmarks: Bool
+  @Binding var showingLyrics: Bool
+  @Binding var showingLyricsFileImporter: Bool
+  @Binding var lyricsImportTrackID: UUID?
+
+  private var currentTrackIsFavorite: Bool {
+    guard let track = player.currentTrack else { return false }
+    return library.isFavorite(track)
+  }
+
+  private var secondaryColor: Color {
+    settings.textAccentColor.opacity(0.72)
+  }
+
+  private func playbackRateLabel(_ rate: Double) -> String {
+    String(format: "%g×", rate)
+  }
+
+  var body: some View {
+    HStack(spacing: 0) {
+      Button {
+        if let track = player.currentTrack { library.toggleFavorite(track) }
+      } label: {
+        Image(systemName: currentTrackIsFavorite ? "heart.fill" : "heart")
+          .foregroundStyle(currentTrackIsFavorite ? settings.accentColor : secondaryColor)
+      }
+      .disabled(player.currentTrack == nil)
+      .accessibilityLabel(currentTrackIsFavorite ? "Remove from favorites" : "Add to favorites")
+      .frame(maxWidth: .infinity)
+
+      Button {
+        showingBookmarks = true
+      } label: {
+        Image(systemName: player.currentTrackBookmarks.isEmpty ? "bookmark" : "bookmark.fill")
+          .foregroundStyle(
+            player.currentTrackBookmarks.isEmpty ? secondaryColor : settings.accentColor
+          )
+          .overlay(alignment: .topTrailing) {
+            if !player.currentTrackBookmarks.isEmpty {
+              Text("\(player.currentTrackBookmarks.count)")
+                .font(.system(size: 8, weight: .bold))
+                .foregroundStyle(settings.contrastingAccentTextColor)
+                .padding(3)
+                .background(settings.accentColor, in: Circle())
+                .offset(x: 8, y: -8)
+            }
+          }
+      }
+      .disabled(player.currentTrack == nil)
+      .accessibilityLabel("Playback bookmarks")
+      .frame(maxWidth: .infinity)
+
+      NowPlayingLyricsControl(
+        showingLyrics: $showingLyrics,
+        showingFileImporter: $showingLyricsFileImporter,
+        importTrackID: $lyricsImportTrackID
+      )
+      .frame(maxWidth: .infinity)
+
+      if player.isCurrentAudiobook {
+        Menu {
+          ForEach([0.75, 1.0, 1.25, 1.5, 1.75, 2.0], id: \.self) { rate in
+            Button {
+              player.setPlaybackRate(rate)
+            } label: {
+              if abs(player.playbackRate - rate) < 0.01 {
+                Label("\(rate, specifier: "%g")×", systemImage: "checkmark")
+              } else {
+                Text(playbackRateLabel(rate))
+              }
+            }
+          }
+        } label: {
+          Text(playbackRateLabel(player.playbackRate))
+            .font(.caption.weight(.bold).monospacedDigit())
+            .foregroundStyle(secondaryColor)
+        }
+        .accessibilityLabel("Audiobook playback speed")
+        .frame(maxWidth: .infinity)
+      }
+
+      Button(action: player.toggleShuffle) {
+        Image(systemName: "shuffle")
+          .foregroundStyle(player.shuffleEnabled ? settings.accentColor : secondaryColor)
+      }
+      .accessibilityLabel(player.shuffleEnabled ? "Turn shuffle off" : "Turn shuffle on")
+      .frame(maxWidth: .infinity)
+
+      Button(action: player.cycleRepeatMode) {
+        Image(systemName: player.repeatMode.systemImage)
+          .foregroundStyle(player.repeatMode == .off ? secondaryColor : settings.accentColor)
+          .overlay(alignment: .topTrailing) {
+            if player.repeatMode == .all {
+              Circle()
+                .fill(settings.accentColor)
+                .frame(width: 5, height: 5)
+                .offset(x: 3, y: -3)
+            }
+          }
+      }
+      .accessibilityLabel(player.repeatMode.rawValue)
+      .frame(maxWidth: .infinity)
+
+      Button {
+        showingQueue = true
+      } label: {
+        Image(systemName: "list.bullet")
+      }
+      .accessibilityLabel("Show playback queue")
+      .frame(maxWidth: .infinity)
+
+      Menu {
+        ForEach(SleepTimerOption.allCases) { option in
+          Button {
+            player.setSleepTimer(option)
+          } label: {
+            if option == player.sleepTimerOption {
+              Label(option.rawValue, systemImage: "checkmark")
+            } else {
+              Text(option.rawValue)
+            }
+          }
+        }
+      } label: {
+        Image(systemName: player.sleepTimerOption == .off ? "moon.zzz" : "moon.zzz.fill")
+          .foregroundStyle(
+            player.sleepTimerOption == .off ? secondaryColor : settings.accentColor
+          )
+      }
+      .accessibilityLabel("Sleep timer: \(player.sleepTimerLabel)")
+      .frame(maxWidth: .infinity)
+    }
+    .font(settings.focusAlbumArt ? .body : .title3)
+    .frame(maxWidth: 420)
+    .padding(.horizontal, settings.focusAlbumArt ? 0 : 4)
+  }
+}
+
+private struct NowPlayingTransportControls: View {
+  @EnvironmentObject private var player: PlayerController
+  @EnvironmentObject private var settings: AppSettings
+
+  var body: some View {
+    HStack(spacing: 0) {
+      Button(action: player.previous) {
+        Image(systemName: "backward.fill")
+      }
+      .accessibilityLabel("Previous track")
+      .frame(maxWidth: .infinity)
+
+      Button {
+        player.skip(by: -15)
+      } label: {
+        Image(systemName: "gobackward.15")
+      }
+      .accessibilityLabel("Rewind 15 seconds")
+      .frame(maxWidth: .infinity)
+
+      Button(action: player.toggle) {
+        Image(systemName: player.isPlaying ? "pause.fill" : "play.fill")
+          .font(.system(size: settings.focusAlbumArt ? 34 : 42))
+      }
+      .accessibilityLabel(player.isPlaying ? "Pause" : "Play")
+      .frame(maxWidth: .infinity)
+
+      Button {
+        player.skip(by: 15)
+      } label: {
+        Image(systemName: "goforward.15")
+      }
+      .accessibilityLabel("Jump ahead 15 seconds")
+      .frame(maxWidth: .infinity)
+
+      Button(action: player.next) {
+        Image(systemName: "forward.fill")
+      }
+      .accessibilityLabel("Next track")
+      .frame(maxWidth: .infinity)
+    }
+    .foregroundStyle(settings.textAccentColor)
+    .font(settings.focusAlbumArt ? .title3 : .title2)
+    .frame(maxWidth: 420)
+    .padding(.horizontal, settings.focusAlbumArt ? 0 : 4)
+  }
+}
+
+private struct NowPlayingLyricsControl: View {
+  @EnvironmentObject private var player: PlayerController
+  @EnvironmentObject private var lyricsStore: LyricsStore
+  @Binding var showingLyrics: Bool
+  @Binding var showingFileImporter: Bool
+  @Binding var importTrackID: UUID?
+
+  private var hasReadableLyrics: Bool {
+    lyricsStore.document?.hasReadableLyrics == true
+  }
+
+  private var buttonColor: Color {
+    hasReadableLyrics
+      ? Color(red: 1.0, green: 0.72, blue: 0.16)
+      : Color.gray.opacity(0.55)
+  }
+
+  var body: some View {
+    Button {
+      guard hasReadableLyrics else { return }
+      withAnimation(.spring(response: 0.38, dampingFraction: 0.86)) {
+        showingLyrics.toggle()
+      }
+    } label: {
+      Image(systemName: showingLyrics ? "text.quote.fill" : "text.quote")
+        .foregroundStyle(buttonColor)
+    }
+    .disabled(player.currentTrack == nil)
+    .accessibilityLabel(hasReadableLyrics ? "Show lyrics" : "Add or show lyrics")
+    .accessibilityHint(
+      hasReadableLyrics
+        ? "Tap to display lyrics. Touch and hold to choose an LRC file."
+        : "Touch and hold to choose an LRC file for this track."
+    )
+    .highPriorityGesture(
+      LongPressGesture(minimumDuration: 0.65)
+        .onEnded { _ in
+          guard let track = player.currentTrack else { return }
+          withAnimation(.spring(response: 0.38, dampingFraction: 0.86)) {
+            showingLyrics = false
+          }
+          importTrackID = track.id
+          showingFileImporter = true
+        }
+    )
+  }
+}
+
+private struct NowPlayingLyricsBubble: View {
+  @EnvironmentObject private var player: PlayerController
+  @EnvironmentObject private var playbackProgress: PlaybackProgress
+  let document: LyricsDocument
+  let onDismiss: () -> Void
+  let onMaximize: (() -> Void)?
+  let onMinimize: (() -> Void)?
+  let isFullScreen: Bool
+
+  private var activeLineID: Int? {
+    guard document.hasSyncedLyrics else { return nil }
+    // Some audiobook exporters emit a syntactically valid LRC whose timeline
+    // covers only a tiny fraction of the audio. Treat that as untimed rather
+    // than highlighting the final line as soon as playback passes the bogus
+    // endpoint. A normal LRC covers the track and remains fully synchronized.
+    if let lastStartTime = document.syncedLines.last?.startTime,
+       player.duration > 30,
+       lastStartTime < player.duration * 0.25 {
+      return nil
+    }
+    var low = 0
+    var high = document.syncedLines.count
+    while low < high {
+      let middle = (low + high) / 2
+      if document.syncedLines[middle].startTime <= playbackProgress.elapsed {
+        low = middle + 1
+      } else {
+        high = middle
+      }
+    }
+    guard low > 0 else { return nil }
+    return document.syncedLines[low - 1].id
+  }
+
+  var body: some View {
+    VStack(alignment: .leading, spacing: 10) {
+      HStack(spacing: 8) {
+        Label("Lyrics", systemImage: "text.quote.fill")
+          .font(.headline.weight(.bold))
+          .foregroundStyle(.white)
+
+        Spacer(minLength: 0)
+
+        if isFullScreen, let onMinimize {
+          Button(action: onMinimize) {
+            Image(systemName: "arrow.down.right.and.arrow.up.left")
+              .font(.caption.weight(.bold))
+              .foregroundStyle(.white)
+              .frame(width: 28, height: 28)
+              .background(Color.white.opacity(0.16), in: Circle())
+          }
+          .accessibilityLabel("Restore lyrics over album artwork")
+        } else if let onMaximize {
+          Button(action: onMaximize) {
+            Image(systemName: "arrow.up.left.and.arrow.down.right")
+              .font(.caption.weight(.bold))
+              .foregroundStyle(.white)
+              .frame(width: 28, height: 28)
+              .background(Color.white.opacity(0.16), in: Circle())
+          }
+          .accessibilityLabel("Maximize lyrics")
+        }
+
+        Button(action: onDismiss) {
+          Image(systemName: "xmark")
+            .font(.caption.weight(.bold))
+            .foregroundStyle(.white)
+            .frame(width: 28, height: 28)
+            .background(Color.white.opacity(0.16), in: Circle())
+        }
+        .accessibilityLabel("Close lyrics")
+      }
+
+      if document.hasSyncedLyrics {
+        ScrollViewReader { proxy in
+          ScrollView {
+            LazyVStack(alignment: .leading, spacing: 8) {
+              // Breathing room lets the first and last lines reach the center
+              // of the bubble just like lines in the middle of the document.
+              Color.clear.frame(height: 86)
+              ForEach(document.syncedLines) { line in
+                NowPlayingSyncedLyricLine(
+                  line: line,
+                  isActive: line.id == activeLineID
+                )
+                  .id(line.id)
+              }
+              Color.clear.frame(height: 86)
+            }
+          }
+          .scrollIndicators(.hidden)
+          .onAppear {
+            guard let activeLineID else { return }
+            DispatchQueue.main.async {
+              proxy.scrollTo(activeLineID, anchor: .center)
+            }
+          }
+          .onChange(of: activeLineID) { _, lineID in
+            guard let lineID else { return }
+            withAnimation(.easeInOut(duration: 0.28)) {
+              proxy.scrollTo(lineID, anchor: .center)
+            }
+          }
+        }
+      } else {
+        ScrollView {
+          Text(document.displayText)
+            .font(.subheadline)
+            .foregroundStyle(.white.opacity(0.9))
+            .frame(maxWidth: .infinity, alignment: .leading)
+        }
+        .scrollIndicators(.hidden)
+      }
+    }
+    .padding(14)
+    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+    .background {
+      if isFullScreen {
+        Color.black.opacity(0.90)
+          .ignoresSafeArea()
+      } else {
+        RoundedRectangle(cornerRadius: 18, style: .continuous)
+          .fill(Color.black.opacity(0.90))
+      }
+    }
+    .overlay {
+      if !isFullScreen {
+        RoundedRectangle(cornerRadius: 18, style: .continuous)
+          .stroke(Color.white.opacity(0.24), lineWidth: 1)
+      }
+    }
+    .shadow(
+      color: isFullScreen ? .clear : .black.opacity(0.75),
+      radius: isFullScreen ? 0 : 12,
+      y: isFullScreen ? 0 : 5
+    )
+  }
+}
+
+private struct NowPlayingSyncedLyricLine: View {
+  let line: SyncedLyricLine
+  let isActive: Bool
+
+  var body: some View {
+    let lyricText = line.text.isEmpty ? " " : line.text
+    Text(lyricText)
+      .font(.subheadline.weight(isActive ? .bold : .regular))
+      .foregroundStyle(
+        isActive
+          ? Color(red: 1.0, green: 0.72, blue: 0.16)
+          : Color.white.opacity(0.86)
+      )
+      .frame(maxWidth: .infinity, alignment: .leading)
+  }
+}
+
 private struct NowPlayingArtworkPager: View {
   @EnvironmentObject private var player: PlayerController
+  @EnvironmentObject private var settings: AppSettings
   @State private var dragOffset: CGFloat = 0
   @State private var isCompletingTransition = false
   @State private var transitionToken = UUID()
+  let lyricsDocument: LyricsDocument?
+  @Binding var showingLyrics: Bool
+  let onDismissLyrics: () -> Void
+  let onMaximizeLyrics: () -> Void
   let onTapArtwork: () -> Void
 
-  init(onTapArtwork: @escaping () -> Void = {}) {
+  init(
+    lyricsDocument: LyricsDocument?,
+    showingLyrics: Binding<Bool>,
+    onDismissLyrics: @escaping () -> Void,
+    onMaximizeLyrics: @escaping () -> Void,
+    onTapArtwork: @escaping () -> Void = {}
+  ) {
+    self.lyricsDocument = lyricsDocument
+    self._showingLyrics = showingLyrics
+    self.onDismissLyrics = onDismissLyrics
+    self.onMaximizeLyrics = onMaximizeLyrics
     self.onTapArtwork = onTapArtwork
   }
 
@@ -506,16 +981,37 @@ private struct NowPlayingArtworkPager: View {
   var body: some View {
     GeometryReader { proxy in
       let pageWidth = max(1, proxy.size.width)
+      let artworkHeight = settings.focusAlbumArt ? min(pageWidth, 520) : 260
+      let panelWidth = min(max(pageWidth - 24, 1), 360)
       ZStack(alignment: .leading) {
         HStack(spacing: 0) {
-          artworkPage(previousTrack, pageWidth: pageWidth)
-          artworkPage(currentTrack, pageWidth: pageWidth, isCurrent: true)
-          artworkPage(nextTrack, pageWidth: pageWidth)
+          artworkPage(previousTrack, pageWidth: pageWidth, pageHeight: artworkHeight)
+          artworkPage(currentTrack, pageWidth: pageWidth, pageHeight: artworkHeight, isCurrent: true)
+          artworkPage(nextTrack, pageWidth: pageWidth, pageHeight: artworkHeight)
         }
         .frame(width: pageWidth * 3, alignment: .leading)
         .offset(x: -pageWidth + dragOffset)
       }
-      .frame(width: pageWidth, height: 260, alignment: .leading)
+      .frame(width: pageWidth, height: artworkHeight, alignment: .leading)
+      .overlay(alignment: .center) {
+        if showingLyrics, let lyricsDocument, lyricsDocument.hasReadableLyrics {
+          NowPlayingLyricsBubble(
+            document: lyricsDocument,
+            onDismiss: onDismissLyrics,
+            onMaximize: onMaximizeLyrics,
+            onMinimize: nil,
+            isFullScreen: false
+          )
+          .frame(width: panelWidth, height: 232)
+          .transition(
+            .asymmetric(
+              insertion: .scale(scale: 0.82, anchor: .center).combined(with: .opacity),
+              removal: .scale(scale: 0.96, anchor: .center).combined(with: .opacity)
+            )
+          )
+          .zIndex(20)
+        }
+      }
       .contentShape(Rectangle())
       .clipped()
       .gesture(
@@ -546,23 +1042,25 @@ private struct NowPlayingArtworkPager: View {
       )
       .accessibilityElement(children: .contain)
       .accessibilityHint("Swipe left for the next track or right for the previous track")
+
     }
-    .frame(height: 260)
+    .frame(height: settings.focusAlbumArt ? min(UIScreen.main.bounds.width, 520) : 260)
   }
 
   @ViewBuilder
-  private func artworkPage(_ track: Track?, pageWidth: CGFloat, isCurrent: Bool = false) -> some View {
+  private func artworkPage(_ track: Track?, pageWidth: CGFloat, pageHeight: CGFloat, isCurrent: Bool = false) -> some View {
     HStack {
       Spacer(minLength: 0)
       CachedPagerArtwork(
         data: track.flatMap { player.artworkData(for: $0) },
-        embedded: track.map { player.artworkIsEmbedded(for: $0) } ?? true
+        embedded: track.map { player.artworkIsEmbedded(for: $0) } ?? true,
+        size: settings.focusAlbumArt ? min(pageWidth, pageHeight) : 252
       )
       .shadow(radius: 18, y: 8)
       .accessibilityLabel(track.map { "\($0.album) artwork" } ?? "No adjacent track")
       Spacer(minLength: 0)
     }
-    .frame(width: pageWidth, height: 260)
+    .frame(width: pageWidth, height: pageHeight)
     .simultaneousGesture(
       TapGesture().onEnded {
         if isCurrent { onTapArtwork() }
@@ -595,10 +1093,11 @@ private struct NowPlayingArtworkPager: View {
 private struct CachedPagerArtwork: View {
   let data: Data?
   let embedded: Bool
+  let size: CGFloat
 
   var body: some View {
-    ArtworkView(data: data, embedded: embedded, size: 252)
-      .frame(width: 252, height: 252)
+    ArtworkView(data: data, embedded: embedded, size: size)
+      .frame(width: size, height: size)
   }
 }
 
@@ -751,7 +1250,7 @@ private struct PlaybackBookmarksView: View {
           header: { EmptyView() },
           footer: {
             Text(
-              "Bookmarks are saved for this track and remain available after restarting Resonance.")
+              "Bookmarks are saved for this track and remain available after restarting MeiKyo.")
           }
         )
 

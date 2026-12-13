@@ -35,7 +35,7 @@ final class ResonanceAppIntentRuntime {
             return
         }
 
-        throw ResonanceIntentError.notFound("I couldn't find the song \(name) in Resonance.")
+        throw ResonanceIntentError.notFound("I couldn't find the song \(name) in MeiKyo.")
     }
 
     func playAlbum(named name: String) async throws {
@@ -54,7 +54,7 @@ final class ResonanceAppIntentRuntime {
             return
         }
 
-        throw ResonanceIntentError.notFound("I couldn't find the album \(name) in Resonance.")
+        throw ResonanceIntentError.notFound("I couldn't find the album \(name) in MeiKyo.")
     }
 
     func playArtist(named name: String) async throws {
@@ -75,14 +75,14 @@ final class ResonanceAppIntentRuntime {
             return
         }
 
-        throw ResonanceIntentError.notFound("I couldn't find the artist \(name) in Resonance.")
+        throw ResonanceIntentError.notFound("I couldn't find the artist \(name) in MeiKyo.")
     }
 
     func resumeAudiobook() async throws {
         guard let player, let library else { throw ResonanceIntentError.runtimeUnavailable }
         let candidates = library.albums.filter { player.isAudiobook(albumArtist: $0.artist, album: $0.title) }
         guard !candidates.isEmpty else {
-            throw ResonanceIntentError.notFound("I couldn't find a marked audiobook in Resonance.")
+            throw ResonanceIntentError.notFound("I couldn't find a marked audiobook in MeiKyo.")
         }
 
         let candidateKeys = Set(candidates.map { PlayerController.audiobookAlbumKey(albumArtist: $0.artist, album: $0.title) })
@@ -111,7 +111,7 @@ private enum ResonanceIntentError: LocalizedError {
     var errorDescription: String? {
         switch self {
         case .runtimeUnavailable:
-            return "Resonance is still starting. Please try again."
+            return "MeiKyo is still starting. Please try again."
         case .notFound(let message):
             return message
         }
@@ -135,7 +135,7 @@ struct ResonanceMediaEntity: AppEntity, Identifiable, Sendable {
         self.title = title
     }
 
-    static let typeDisplayRepresentation = TypeDisplayRepresentation(name: "Resonance media")
+    static let typeDisplayRepresentation = TypeDisplayRepresentation(name: "MeiKyo media")
     static let defaultQuery = ResonanceMediaEntityQuery()
 
     var displayRepresentation: DisplayRepresentation {
@@ -161,7 +161,7 @@ struct ResonanceMediaEntityQuery: EntityQuery, EntityStringQuery {
 
 struct ResonancePlaySongIntent: AppIntent {
     static let title: LocalizedStringResource = "Play Song"
-    static let description = IntentDescription("Play a song in Resonance.")
+    static let description = IntentDescription("Play a song in MeiKyo.")
     static let openAppWhenRun: Bool = true
 
     @Parameter(title: "Song")
@@ -169,13 +169,13 @@ struct ResonancePlaySongIntent: AppIntent {
 
     func perform() async throws -> some IntentResult & ProvidesDialog {
         try await ResonanceAppIntentRuntime.shared.playSong(named: song.title)
-        return .result(dialog: "Playing \(song.title) in Resonance.")
+        return .result(dialog: "Playing \(song.title) in MeiKyo.")
     }
 }
 
 struct ResonancePlayAlbumIntent: AppIntent {
     static let title: LocalizedStringResource = "Play Album"
-    static let description = IntentDescription("Play an album in Resonance.")
+    static let description = IntentDescription("Play an album in MeiKyo.")
     static let openAppWhenRun: Bool = true
 
     @Parameter(title: "Album")
@@ -183,13 +183,13 @@ struct ResonancePlayAlbumIntent: AppIntent {
 
     func perform() async throws -> some IntentResult & ProvidesDialog {
         try await ResonanceAppIntentRuntime.shared.playAlbum(named: album.title)
-        return .result(dialog: "Playing \(album.title) in Resonance.")
+        return .result(dialog: "Playing \(album.title) in MeiKyo.")
     }
 }
 
 struct ResonancePlayArtistIntent: AppIntent {
     static let title: LocalizedStringResource = "Play Artist"
-    static let description = IntentDescription("Play an artist in Resonance.")
+    static let description = IntentDescription("Play an artist in MeiKyo.")
     static let openAppWhenRun: Bool = true
 
     @Parameter(title: "Artist")
@@ -197,18 +197,18 @@ struct ResonancePlayArtistIntent: AppIntent {
 
     func perform() async throws -> some IntentResult & ProvidesDialog {
         try await ResonanceAppIntentRuntime.shared.playArtist(named: artist.title)
-        return .result(dialog: "Playing \(artist.title) in Resonance.")
+        return .result(dialog: "Playing \(artist.title) in MeiKyo.")
     }
 }
 
 struct ResonanceResumeAudiobookIntent: AppIntent {
     static let title: LocalizedStringResource = "Resume Audiobook"
-    static let description = IntentDescription("Resume the most recently bookmarked audiobook in Resonance.")
+    static let description = IntentDescription("Resume the most recently bookmarked audiobook in MeiKyo.")
     static let openAppWhenRun: Bool = true
 
     func perform() async throws -> some IntentResult & ProvidesDialog {
         try await ResonanceAppIntentRuntime.shared.resumeAudiobook()
-        return .result(dialog: "Resuming your audiobook in Resonance.")
+        return .result(dialog: "Resuming your audiobook in MeiKyo.")
     }
 }
 

@@ -14,6 +14,7 @@ struct AlbumDetailView: View {
     @State private var showingRemovalOptions = false
     @State private var showingAlbumOptions = false
     @State private var showingLibraryOptions = false
+    @State private var selectedDisc: Int?
     let album: Album
 
     private var liveTracks: [Track] {
@@ -39,11 +40,42 @@ struct AlbumDetailView: View {
         )
     }
 
-    private var displayedTracks: [Track] { liveAlbum.tracks }
+    private var availableDiscs: [Int] {
+        Array(Set(liveAlbum.tracks.map(\.discNumber))).sorted()
+    }
+
+    private var displayedTracks: [Track] {
+        liveAlbum.tracks.filter { selectedDisc == nil || $0.discNumber == selectedDisc }
+    }
 
     private var albumHero: some View {
         ResonanceDetailHeroHeader(title: liveAlbum.title) {
             VStack(spacing: 4) {
+                if settings.focusAlbumArt {
+                    ArtworkView(
+                        data: liveAlbum.artworkData,
+                        embedded: liveAlbum.artworkIsEmbedded,
+                        size: 390,
+                        borderColor: settings.flacAlert && liveAlbum.isFlacOnly ? Color(red: 0.95, green: 0.7, blue: 0.1) : nil
+                    )
+                    .aspectRatio(1, contentMode: .fit)
+                    .frame(maxWidth: .infinity)
+
+                    HStack(spacing: 6) {
+                        ResonanceHeroActionButton(title: "Play", systemImage: "play.fill", tint: settings.accentColor, prominent: true) {
+                            player.resumeAudiobookAlbum(liveAlbum.tracks, albumArtist: liveAlbum.artist, album: liveAlbum.title)
+                        }
+                        ResonanceHeroActionButton(title: library.isAlbumFavorite(liveAlbum) ? "Unfavorite" : "Favorite", systemImage: "heart", tint: settings.accentColor, prominent: false) {
+                            library.toggleFavorite(liveAlbum)
+                        }
+                        ResonanceHeroActionButton(title: "Play Next", systemImage: "text.insert", tint: settings.accentColor, prominent: false) {
+                            player.playNext(liveAlbum.tracks)
+                        }
+                        ResonanceHeroActionButton(title: "Add to Queue", systemImage: "text.append", tint: settings.accentColor, prominent: false) {
+                            player.addToQueue(liveAlbum.tracks)
+                        }
+                    }
+                } else {
                 HStack(alignment: .center, spacing: 16) {
                     VStack(spacing: 6) {
                         ResonanceHeroActionButton(title: "Play", systemImage: "play.fill", tint: settings.accentColor, prominent: true) {
@@ -78,6 +110,7 @@ struct AlbumDetailView: View {
                             player.addToQueue(liveAlbum.tracks)
                         }
                     }
+                }
                 }
                 Text(liveAlbum.artist)
                     .font(.caption)
@@ -114,7 +147,7 @@ struct AlbumDetailView: View {
     private func trackRow(_ track: Track) -> some View {
         let leadingNumber = track.trackNumber > 0 ? "\(track.trackNumber)" : "–"
         Button { player.play(track, in: liveAlbum.tracks) } label: {
-            TrackListRow(track: track, leadingNumber: leadingNumber, showsArtwork: true, large: false, showsAlbum: false)
+            TrackListRow(track: track, leadingNumber: leadingNumber, showsArtwork: true, large: settings.focusAlbumArt, showsAlbum: false)
         }
         .buttonStyle(.plain)
         .trackLibraryActions(track)
@@ -123,6 +156,11 @@ struct AlbumDetailView: View {
     var body: some View {
         VStack(spacing: 0) {
             albumHero
+            if availableDiscs.count > 1 {
+                DiscSelectionPicker(discs: availableDiscs, selection: $selectedDisc)
+                    .padding(.horizontal)
+                    .padding(.vertical, 6)
+            }
             List {
                 Section("Tracks") {
                     ForEach(displayedTracks, id: \.id) { track in
@@ -306,13 +344,13 @@ struct AlbumDetailView: View {
                 Task { await library.removeTracks(liveAlbum.tracks, deletingFiles: false) }
                 dismiss()
             }
-            Button("Delete from iPhone", role: .destructive) {
+            Button("Delete from Device", role: .destructive) {
                 Task { await library.removeTracks(liveAlbum.tracks, deletingFiles: true) }
                 dismiss()
             }
             Button("Cancel", role: .cancel) { }
         } message: {
-            Text("Remove from Library keeps the audio files on your iPhone. Delete from iPhone permanently removes them.")
+            Text("Remove from Library keeps the audio files on your device. Delete from Device permanently removes them.")
         }
         .contentShape(Rectangle())
         .gesture(
@@ -323,6 +361,25 @@ struct AlbumDetailView: View {
                     }
                 }
         )
+    }
+}
+
+struct DiscSelectionPicker: View {
+    @EnvironmentObject private var settings: AppSettings
+    let discs: [Int]
+    @Binding var selection: Int?
+
+    var body: some View {
+        Picker("Disc", selection: $selection) {
+            Text("All Discs").tag(Optional<Int>.none)
+            ForEach(discs, id: \.self) { disc in
+                Text("Disc \(disc)").tag(Optional(disc))
+            }
+        }
+        .pickerStyle(.menu)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .tint(settings.accentColor)
+        .accessibilityLabel("Album disc")
     }
 }
 
@@ -498,7 +555,7 @@ struct TrackListRow: View {
                         Image(systemName: "pencil.circle.fill")
                             .font(.caption2)
                             .foregroundStyle(.tint)
-                            .accessibilityLabel("Metadata edited in Resonance")
+                            .accessibilityLabel("Metadata edited in MeiKyo")
                     }
                 }
                 if showsAlbum {

@@ -1,6 +1,8 @@
 import SwiftUI
 import Security
 import UIKit
+@preconcurrency import CoreBluetooth
+import AVFAudio
 
 enum RemoteLibraryBackend: String, CaseIterable, Identifiable {
     case subsonic = "Navidrome / Subsonic / OpenSubsonic"
@@ -13,6 +15,88 @@ enum RemoteLibraryBackend: String, CaseIterable, Identifiable {
         case .subsonic: "Navidrome / Subsonic"
         case .resonanceManifest: "Resonance Manifest"
         }
+    }
+}
+
+struct AccessoryBattery: Identifiable, Hashable, Sendable {
+    let id: UUID
+    let name: String
+    let percentage: Int
+}
+
+@MainActor
+final class AccessoryBatteryStore: NSObject, ObservableObject {
+    @Published private(set) var batteries: [AccessoryBattery] = []
+    private let batteryService = CBUUID(string: "180F")
+    private var central: CBCentralManager!
+    private var scanTask: Task<Void, Never>?
+
+    override init() {
+        super.init()
+        central = CBCentralManager(delegate: self, queue: .main)
+    }
+
+    func refresh() {
+        scanTask?.cancel()
+        batteries = []
+        guard central.state == .poweredOn else { return }
+        central.scanForPeripherals(
+            withServices: [batteryService],
+            options: [CBCentralManagerScanOptionAllowDuplicatesKey: false]
+        )
+        scanTask = Task { @MainActor [weak self] in
+            try? await Task.sleep(for: .seconds(8))
+            guard !Task.isCancelled else { return }
+            self?.central.stopScan()
+        }
+    }
+
+    private func publish(level: Int, peripheral: CBPeripheral) {
+        let item = AccessoryBattery(
+            id: peripheral.identifier,
+            name: peripheral.name?.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty == false
+                ? peripheral.name!.trimmingCharacters(in: .whitespacesAndNewlines)
+                : "Bluetooth accessory",
+            percentage: min(100, max(0, level))
+        )
+        batteries.removeAll { $0.id == item.id }
+        batteries.append(item)
+    }
+}
+
+extension AccessoryBatteryStore: CBCentralManagerDelegate {
+    nonisolated func centralManagerDidUpdateState(_ central: CBCentralManager) {
+        Task { @MainActor [weak self] in
+            if central.state == .poweredOn { self?.refresh() } else { self?.batteries = [] }
+        }
+    }
+
+    nonisolated func centralManager(_ central: CBCentralManager, didDiscover peripheral: CBPeripheral, advertisementData: [String : Any], rssi RSSI: NSNumber) {
+        central.connect(peripheral, options: nil)
+    }
+
+    nonisolated func centralManager(_ central: CBCentralManager, didConnect peripheral: CBPeripheral) {
+        peripheral.delegate = self
+        peripheral.discoverServices([CBUUID(string: "180F")])
+    }
+}
+
+extension AccessoryBatteryStore: CBPeripheralDelegate {
+    nonisolated func peripheral(_ peripheral: CBPeripheral, didDiscoverServices error: Error?) {
+        guard error == nil else { return }
+        peripheral.services?.first(where: { $0.uuid == CBUUID(string: "180F") })
+            .map { peripheral.discoverCharacteristics([CBUUID(string: "2A19")], for: $0) }
+    }
+
+    nonisolated func peripheral(_ peripheral: CBPeripheral, didDiscoverCharacteristicsFor service: CBService, error: Error?) {
+        guard error == nil else { return }
+        service.characteristics?.first(where: { $0.uuid == CBUUID(string: "2A19") })
+            .map { peripheral.readValue(for: $0) }
+    }
+
+    nonisolated func peripheral(_ peripheral: CBPeripheral, didUpdateValueFor characteristic: CBCharacteristic, error: Error?) {
+        guard error == nil, characteristic.uuid == CBUUID(string: "2A19"), let byte = characteristic.value?.first else { return }
+        Task { @MainActor [weak self] in self?.publish(level: Int(byte), peripheral: peripheral) }
     }
 }
 
@@ -200,6 +284,14 @@ enum ResonanceHeroButtonStyle: String, CaseIterable, Identifiable, Hashable {
     }
 }
 
+enum ResonanceAppInformation {
+    static let displayName = "MeiKyo"
+    static let displayNameWithKanji = "MeiKyo 鳴響"
+    static let privacyPolicyURL = URL(string: "https://resonance-privacy.saiyansource-3119.chatgpt.site/")!
+    static let projectMURL = URL(string: "https://github.com/projectM-visualizer/projectm")!
+    static let projectMPresetsURL = URL(string: "https://github.com/projectM-visualizer/presets-cream-of-the-crop")!
+}
+
 
 @MainActor
 final class AppSettings: ObservableObject {
@@ -209,6 +301,7 @@ final class AppSettings: ObservableObject {
     @AppStorage("visualTheme") private var visualThemeRaw = ResonanceVisualTheme.nocturne.rawValue
     @Published private(set) var customThemeImageData: Data?
     @AppStorage("heroButtonStyle") private var heroButtonStyleRaw = ResonanceHeroButtonStyle.softGlass.rawValue
+    @AppStorage("focusAlbumArt") var focusAlbumArt = false
     @AppStorage("accentHex") private var accentHexStorage = "A855F7"
     @AppStorage("applyThemeColorToText") private var applyThemeColorToTextStorage = true
     @AppStorage("applyThemeColorToTextConfigured") private var applyThemeColorToTextConfigured = false
@@ -224,15 +317,26 @@ final class AppSettings: ObservableObject {
     @AppStorage("settingsReportedErrorsExpanded") var settingsReportedErrorsExpanded = true
     @AppStorage("settingsStreamingExpanded") var settingsStreamingExpanded = true
     @AppStorage("settingsFinderExpanded") var settingsFinderExpanded = true
+    @AppStorage("settingsMusicLibraryExpanded") var settingsMusicLibraryExpanded = true
+    @AppStorage("settingsVisualizerExpanded") var settingsVisualizerExpanded = true
     @AppStorage("settingsLibraryExpanded") var settingsLibraryExpanded = true
     @AppStorage("settingsPrototypeExpanded") var settingsPrototypeExpanded = true
+    @AppStorage("settingsAboutExpanded") var settingsAboutExpanded = true
+    @AppStorage("resonance.privacyPolicyAcknowledged") var privacyPolicyAcknowledged = false
     @AppStorage("showArtworkWarning") var showArtworkWarning = true
+    @AppStorage("musicBrainzArtworkNoticeAcknowledged") var musicBrainzArtworkNoticeAcknowledged = false
     @AppStorage("flacAlert") var flacAlert = false
     @AppStorage("showFrameDiagnostics") var showFrameDiagnostics = false
+    @AppStorage("showVisualizerFPSCounter") var showVisualizerFPSCounter = false
+    @AppStorage(VisualizerTelemetryConfiguration.enabledKey) var visualizerTelemetryEnabled = false
     @AppStorage("showLockScreenArtwork") var showLockScreenArtwork = true
     @AppStorage("preloadNextTrack") var preloadNextTrack = true
     @AppStorage("localBufferMB") var localBufferMB = 64.0
     @AppStorage("networkBufferMB") var networkBufferMB = 128.0
+    @AppStorage("resonance.projectmd.fullscreenLyricsEnabled") var projectMFullscreenLyricsEnabled = true
+    @AppStorage("resonance.projectmd.shufflePresets") var projectMShufflePresets = true
+    @AppStorage("resonance.projectmd.autoCyclePresets") var projectMAutoCyclePresets = true
+    @AppStorage("resonance.projectmd.fullscreenDefaultsConfigured") var projectMDefaultsConfigured = false
     @AppStorage("streamingGaplessExperimental") var streamingGaplessExperimental = false
     @AppStorage("experimentalBackgroundDownloads") var experimentalBackgroundDownloads = false
     @AppStorage("streamBackend") private var streamBackendRaw = RemoteLibraryBackend.subsonic.rawValue
@@ -246,9 +350,17 @@ final class AppSettings: ObservableObject {
         didSet { KeychainCredentialStore.save(streamPassword, account: "remote-library-password") }
     }
 
+    var visualizerTelemetryAvailable: Bool {
+        VisualizerTelemetryConfiguration.isCompiledIn
+    }
+
     init() {
         streamPassword = KeychainCredentialStore.load(account: "remote-library-password") ?? ""
         customThemeImageData = try? Data(contentsOf: Self.customThemeImageURL)
+
+        // Remote server connections are HTTPS-only. Keep the persisted key for
+        // upgrade compatibility, but normalize older HTTP-enabled settings.
+        streamUseHTTPS = true
 
         // Build 85 stored this option as false by default. Migrate existing users
         // once so themed text is the default; a custom visual theme remains the
@@ -262,7 +374,6 @@ final class AppSettings: ObservableObject {
             streamBackendRaw = RemoteLibraryBackend.subsonic.rawValue
             if streamPort == "8080" { streamPort = "" }
             if streamManifestPath == "/resonance/library.json" { streamManifestPath = "/rest" }
-            streamUseHTTPS = true
             streamBackendDefaultsApplied = true
         }
     }
@@ -270,6 +381,10 @@ final class AppSettings: ObservableObject {
     var streamBackend: RemoteLibraryBackend {
         get { RemoteLibraryBackend(rawValue: streamBackendRaw) ?? .subsonic }
         set { streamBackendRaw = newValue.rawValue; objectWillChange.send() }
+    }
+
+    var lyricsProviderConfiguration: LyricsProviderConfiguration? {
+        LyricsProviderConfiguration.lrclib
     }
 
     func applyStreamingDefaults(for backend: RemoteLibraryBackend) {
@@ -282,7 +397,7 @@ final class AppSettings: ObservableObject {
             }
             streamUseHTTPS = true
         case .resonanceManifest:
-            if streamPort.isEmpty { streamPort = "8080" }
+            if streamPort == "8080" { streamPort = "" }
             if streamManifestPath.isEmpty || streamManifestPath == "/rest" {
                 streamManifestPath = "/resonance/library.json"
             }

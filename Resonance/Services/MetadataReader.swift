@@ -57,6 +57,7 @@ struct MetadataReader {
             releaseYearCandidate = await firstYear(keys: ["date", "year", "releasedate", "tdrc", "day"], metadata: metadata, dictionary: audioInfo)
         }
         let releaseYear = releaseYearCandidate ?? 0
+        let genre = await firstString(keys: ["genre", "tcon"], metadata: metadata, dictionary: audioInfo)
 
         let artwork: Data?
         if let flacArtwork = flac?.pictureData {
@@ -76,6 +77,7 @@ struct MetadataReader {
             album: album,
             trackNumber: trackNumber,
             discNumber: discNumber,
+            genre: genre,
             releaseYear: releaseYear,
             duration: duration,
             fileURL: url,
@@ -484,8 +486,9 @@ enum MetadataTagWriter {
         comments.append(contentsOf: newValues.filter { !$0.1.isEmpty })
 
         var result = Data()
-        appendLE32(9, to: &result)
-        result.append(Data("Resonance".utf8))
+        let vendor = Data("MeiKyo".utf8)
+        appendLE32(vendor.count, to: &result)
+        result.append(vendor)
         appendLE32(comments.count, to: &result)
         for (key, value) in comments {
             let encoded = Data("\(key)=\(value)".utf8)

@@ -48,7 +48,7 @@ case "$1" in
       exit 2
     fi
     simulator="$2"
-    app_path=$(xcrun simctl get_app_container "$simulator" com.example.ResonancePrototype app)
+		app_path=$(xcrun simctl get_app_container "$simulator" com.briangarcia.meikyo app)
     artifact_version=$(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "$app_path/Info.plist")
     artifact_build=$(/usr/libexec/PlistBuddy -c 'Print :CFBundleVersion' "$app_path/Info.plist")
     printf '%s\n' "Simulator: $simulator"

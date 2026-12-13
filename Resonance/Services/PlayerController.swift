@@ -93,6 +93,9 @@ private struct PreparedNowPlayingArtwork: Sendable {
 @MainActor
 final class PlayerController: NSObject, ObservableObject {
   let progress = PlaybackProgress()
+  /// Monotonic playback-start identity used by Now Playing to re-read local
+  /// lyric files after a resume or backend restart.
+  @Published private(set) var playbackRestartID = 0
   @Published private(set) var currentTrack: Track?
   @Published private(set) var nowPlayingPresentationRequest = 0
   @Published private(set) var isPlaying = false
@@ -334,7 +337,14 @@ final class PlayerController: NSObject, ObservableObject {
       playbackRate = 1
       return
     }
+    if isPlaying {
+      updateElapsedFromClock()
+    }
     playbackRate = min(max(rate, 0.75), 2.0)
+    if isPlaying {
+      playbackAnchorElapsed = elapsed
+      playbackAnchorDate = Date()
+    }
     applyPlaybackRate()
   }
 
@@ -480,6 +490,7 @@ final class PlayerController: NSObject, ObservableObject {
     playbackAnchorDate = Date()
     playbackAnchorElapsed = elapsed
     isPlaying = true
+    markPlaybackRestart()
     applyPlaybackRate()
     startPlaybackTimer()
     updateNowPlaying()
@@ -952,6 +963,10 @@ final class PlayerController: NSObject, ObservableObject {
     onRuntimeError?(source, cleaned)
   }
 
+  private func markPlaybackRestart() {
+    playbackRestartID &+= 1
+  }
+
   /// Stops only the backend that is currently active. This avoids lazily
   /// constructing and resetting the local AVAudioEngine for remote playback,
   /// and avoids the redundant double-reset that previously occurred before
@@ -1006,7 +1021,7 @@ final class PlayerController: NSObject, ObservableObject {
 
   private func isRemoteURL(_ url: URL) -> Bool {
     let scheme = url.scheme?.lowercased()
-    return scheme == "http" || scheme == "https"
+    return scheme == "https"
   }
 
   private func isSameAlbum(_ lhs: Track, _ rhs: Track) -> Bool {
@@ -1200,6 +1215,7 @@ final class PlayerController: NSObject, ObservableObject {
       playbackAnchorElapsed = elapsed
       playbackAnchorDate = autoPlay ? Date() : nil
       isPlaying = autoPlay
+      if autoPlay { markPlaybackRestart() }
       if !autoPlay { gaplessEngine.pause() }
       if notifyTrackStarted {
         ResonanceDiagnostics.shared.record("playback.trackStarted.callback.begin")
@@ -1429,6 +1445,7 @@ final class PlayerController: NSObject, ObservableObject {
       playbackAnchorElapsed = elapsed
       playbackAnchorDate = autoPlay ? Date() : nil
       isPlaying = autoPlay
+      if autoPlay { markPlaybackRestart() }
       if !autoPlay { gaplessEngine.pause() }
       if notifyTrackStarted {
         ResonanceDiagnostics.shared.record("playback.trackStarted.callback.begin")
@@ -1524,6 +1541,7 @@ final class PlayerController: NSObject, ObservableObject {
       playbackAnchorElapsed = elapsed
       playbackAnchorDate = autoPlay ? Date() : nil
       isPlaying = autoPlay
+      if autoPlay { markPlaybackRestart() }
       if notifyTrackStarted {
         ResonanceDiagnostics.shared.record("playback.trackStarted.callback.begin")
         onTrackStarted?(track)
@@ -1575,6 +1593,7 @@ final class PlayerController: NSObject, ObservableObject {
     playbackAnchorElapsed = elapsed
     playbackAnchorDate = autoPlay ? Date() : nil
     isPlaying = autoPlay
+    if autoPlay { markPlaybackRestart() }
     newPlayer.rate = autoPlay ? Float(playbackRate) : 0
     preloadedTrackID = nil
     preloadedTrackTitle = nil
@@ -2252,7 +2271,12 @@ final class PlayerController: NSObject, ObservableObject {
     switch activeBackend {
     case .gapless:
       guard isPlaying, let playbackAnchorDate else { return }
-      elapsed = min(duration, playbackAnchorElapsed + Date().timeIntervalSince(playbackAnchorDate))
+      let effectiveRate = isCurrentAudiobook ? playbackRate : 1
+      elapsed = min(
+        duration,
+        playbackAnchorElapsed
+          + Date().timeIntervalSince(playbackAnchorDate) * effectiveRate
+      )
     case .legacy:
       if let audioPlayer { elapsed = audioPlayer.currentTime }
     case .remote:

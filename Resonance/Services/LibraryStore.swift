@@ -284,7 +284,7 @@ final class LibraryStore: ObservableObject {
         if let persistentMusicFolderName {
             return "Files › \(persistentMusicFolderName)"
         }
-        return "On My iPhone › MeiKyo › \(Self.sharedMusicFolderName)"
+        return "On My Device › MeiKyo › \(Self.sharedMusicFolderName)"
     }
 
     var usesPersistentMusicFolder: Bool {
@@ -862,11 +862,27 @@ final class LibraryStore: ObservableObject {
         artworkData: Data?,
         replaceArtwork: Bool
     ) async -> String? {
+        ResonanceDiagnostics.shared.recordDeferredAlways(
+            "library.metadata.trackSave.begin",
+            details: [
+                "track": String(trackID.uuidString.prefix(8)),
+                "artworkBytes": String(artworkData?.count ?? 0),
+                "replaceArtwork": String(replaceArtwork)
+            ]
+        )
         guard let index = tracks.firstIndex(where: { $0.id == trackID }) else {
+            ResonanceDiagnostics.shared.recordDeferredAlways(
+                "library.metadata.trackSave.rejected",
+                details: ["reason": "track-not-in-library"]
+            )
             return "The selected track is no longer in the local library."
         }
         let track = tracks[index]
         guard let url = track.fileURL, !track.isRemote else {
+            ResonanceDiagnostics.shared.recordDeferredAlways(
+                "library.metadata.trackSave.rejected",
+                details: ["reason": track.isRemote ? "remote-track" : "missing-file-url"]
+            )
             return "Metadata tags can only be edited on local files."
         }
 
@@ -888,7 +904,17 @@ final class LibraryStore: ObservableObject {
                 replaceArtwork: replaceArtwork
             )
         ])
-        if let failure = result.failures.first { return failure }
+        if let failure = result.failures.first {
+            ResonanceDiagnostics.shared.recordDeferredAlways(
+                "library.metadata.trackSave.failed",
+                details: [
+                    "track": String(trackID.uuidString.prefix(8)),
+                    "failureCount": String(result.failures.count),
+                    "error": failure
+                ]
+            )
+            return failure
+        }
 
         metadataOverrides.removeValue(forKey: trackID)
         persistMetadataOverrides()
@@ -909,6 +935,10 @@ final class LibraryStore: ObservableObject {
                 replaceArtwork: replaceArtwork
             )
         ])
+        ResonanceDiagnostics.shared.recordDeferredAlways(
+            "library.metadata.trackSave.rereadRequested",
+            details: ["track": String(trackID.uuidString.prefix(8))]
+        )
         return nil
     }
 
@@ -971,6 +1001,15 @@ final class LibraryStore: ObservableObject {
         replaceArtwork: Bool,
         clearArtworkOverride: Bool
     ) async -> String? {
+        ResonanceDiagnostics.shared.recordDeferredAlways(
+            "library.metadata.artistSave.begin",
+            details: [
+                "artistTrackCount": String(artist.albums.flatMap(\.tracks).count),
+                "artworkBytes": String(artworkData?.count ?? 0),
+                "replaceArtwork": String(replaceArtwork),
+                "clearArtworkOverride": String(clearArtworkOverride)
+            ]
+        )
         let cleanedName = name.trimmingCharacters(in: .whitespacesAndNewlines)
         let cleanedAlbumArtist = albumArtist.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !cleanedName.isEmpty else { return "Enter an artist name." }
@@ -1034,6 +1073,14 @@ final class LibraryStore: ObservableObject {
         persistMetadataOverrides()
         persistArtistMetadataOverrides()
         await refreshMetadataFiles(from: writeResult, requests: requests)
+        ResonanceDiagnostics.shared.recordDeferredAlways(
+            "library.metadata.artistSave.end",
+            details: [
+                "requestCount": String(requests.count),
+                "successCount": String(writableIDs.count),
+                "failureCount": String(failures.count)
+            ]
+        )
         return failures.isEmpty ? nil : failures.first
     }
 
@@ -1075,6 +1122,14 @@ final class LibraryStore: ObservableObject {
         artworkData: Data?,
         replaceArtwork: Bool
     ) async -> String? {
+        ResonanceDiagnostics.shared.recordDeferredAlways(
+            "library.metadata.albumSave.begin",
+            details: [
+                "trackCount": String(trackIDs.count),
+                "artworkBytes": String(artworkData?.count ?? 0),
+                "replaceArtwork": String(replaceArtwork)
+            ]
+        )
         let ids = Set(trackIDs)
         guard !ids.isEmpty else { return "The selected album has no tracks." }
         let requests = tracks.compactMap { track -> MetadataWriteRequest? in
@@ -1122,6 +1177,14 @@ final class LibraryStore: ObservableObject {
         for id in writableIDs { metadataOverrides.removeValue(forKey: id) }
         persistMetadataOverrides()
         await refreshMetadataFiles(from: writeResult, requests: requests)
+        ResonanceDiagnostics.shared.recordDeferredAlways(
+            "library.metadata.albumSave.end",
+            details: [
+                "requestCount": String(requests.count),
+                "successCount": String(writableIDs.count),
+                "failureCount": String(failures.count)
+            ]
+        )
         return failures.isEmpty ? nil : failures.first
     }
 
@@ -1167,9 +1230,28 @@ final class LibraryStore: ObservableObject {
         from result: MetadataWriteBatchResult,
         requests: [MetadataWriteRequest]
     ) async {
+        ResonanceDiagnostics.shared.recordDeferredAlways(
+            "library.metadata.reread.begin",
+            details: [
+                "requestCount": String(requests.count),
+                "successfulCount": String(result.successfulIDs.count)
+            ]
+        )
         for request in requests where result.successfulIDs.contains(request.id) {
+            ResonanceDiagnostics.shared.recordDeferredAlways(
+                "library.metadata.reread.request",
+                details: ["track": String(request.id.uuidString.prefix(8))]
+            )
             await refreshDownloadedTrack(at: request.url)
+            ResonanceDiagnostics.shared.recordDeferredAlways(
+                "library.metadata.reread.completed",
+                details: ["track": String(request.id.uuidString.prefix(8))]
+            )
         }
+        ResonanceDiagnostics.shared.recordDeferredAlways(
+            "library.metadata.reread.end",
+            details: ["requestCount": String(requests.count)]
+        )
     }
 
     func resetMetadataOverrides(for trackIDs: [UUID]) async {

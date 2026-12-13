@@ -170,7 +170,7 @@ struct StreamingLibraryView: View {
             settings.streamBackend.rawValue,
             settings.streamHost,
             settings.streamPort,
-            settings.streamUseHTTPS ? "https" : "http",
+            "https",
             settings.streamManifestPath,
             settings.streamUsername
         ].joined(separator: "|")
@@ -384,6 +384,7 @@ struct StreamingLibraryView: View {
         .sheet(isPresented: $showingOptions) {
             RemoteLibraryOptionsSheet()
                 .presentationDetents([.medium, .large])
+                .presentationDragIndicator(.visible)
         }
         .alert("Download Streaming Library", isPresented: $showingDownloadPrompt) {
             Button("Download Entire Library") {
@@ -479,12 +480,10 @@ struct RemoteDownloadOverlay: View {
                 .accessibilityLabel("File replacement options")
             } else if downloads.isDownloading {
                 RemoteDownloadBanner(
-                    title: downloads.currentTitle,
                     completed: downloads.completedCount,
                     total: downloads.totalCount,
-                    completedBytes: downloads.currentCompletedBytes,
-                    totalBytes: downloads.currentTotalBytes,
                     queue: downloads.downloadQueue,
+                    liveProgress: downloads.liveProgress,
                     cancel: downloads.cancel,
                     cancelTrack: downloads.cancelDownload,
                     requeueTrack: downloads.requeueDownload
@@ -508,6 +507,25 @@ struct RemoteDownloadOverlay: View {
                 .background(settings.themeSurfaceGradient)
                 .accessibilityElement(children: .combine)
                 .accessibilityLabel("A download is ready to resume")
+            } else if let notice = downloads.completedDownloadNotice {
+                HStack(spacing: 10) {
+                    Image(systemName: "checkmark.circle.fill")
+                        .foregroundStyle(.green)
+                    Text(notice)
+                        .font(.caption.weight(.semibold))
+                        .lineLimit(2)
+                    Spacer(minLength: 0)
+                    Button("Close") {
+                        downloads.dismissCompletedDownloadNotice()
+                    }
+                    .buttonStyle(.bordered)
+                    .font(.caption.weight(.semibold))
+                }
+                .padding(.horizontal)
+                .padding(.vertical, 8)
+                .background(settings.themeSurfaceGradient)
+                .accessibilityElement(children: .contain)
+                .accessibilityLabel("Download complete")
             } else {
                 EmptyView()
             }
@@ -517,25 +535,32 @@ struct RemoteDownloadOverlay: View {
 
 private struct RemoteDownloadBanner: View {
     @EnvironmentObject private var settings: AppSettings
-    let title: String
     let completed: Int
     let total: Int
-    let completedBytes: Int64
-    let totalBytes: Int64
     let queue: [RemoteDownloadProgress]
+    @ObservedObject var liveProgress: RemoteDownloadLiveProgress
     let cancel: () -> Void
     let cancelTrack: (UUID) -> Void
     let requeueTrack: (UUID) -> Void
     @State private var isExpanded = false
 
+    private var activeProgress: RemoteDownloadProgress? {
+        liveProgress.snapshot
+    }
+
+    private func displayedQueueItem(_ item: RemoteDownloadProgress) -> RemoteDownloadProgress {
+        guard activeProgress?.id == item.id, let activeProgress else { return item }
+        return activeProgress
+    }
+
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
             HStack(spacing: 10) {
                 Group {
-                    if totalBytes > 0 {
+                    if let activeProgress, activeProgress.total > 0 {
                         ProgressView(
-                            value: Double(completedBytes),
-                            total: Double(totalBytes)
+                            value: Double(activeProgress.completed),
+                            total: Double(activeProgress.total)
                         )
                     } else {
                         ProgressView()
@@ -545,12 +570,12 @@ private struct RemoteDownloadBanner: View {
                 VStack(alignment: .leading, spacing: 2) {
                     Text("Downloading \(min(completed + 1, total)) of \(total)")
                         .font(.caption.weight(.semibold))
-                    Text(title)
+                    Text(activeProgress?.title ?? "Preparing next download…")
                         .font(.caption2)
                         .lineLimit(1)
                         .foregroundStyle(.secondary)
-                    if totalBytes > 0 {
-                        Text("\(ByteCountFormatter.string(fromByteCount: completedBytes, countStyle: .file)) of \(ByteCountFormatter.string(fromByteCount: totalBytes, countStyle: .file))")
+                    if let activeProgress, activeProgress.total > 0 {
+                        Text("\(ByteCountFormatter.string(fromByteCount: Int64(activeProgress.completed), countStyle: .file)) of \(ByteCountFormatter.string(fromByteCount: Int64(activeProgress.total), countStyle: .file))")
                             .font(.caption2.monospacedDigit())
                             .foregroundStyle(.secondary)
                     }
@@ -594,7 +619,11 @@ private struct RemoteDownloadBanner: View {
                 ScrollView {
                     VStack(alignment: .leading, spacing: 2) {
                         ForEach(queue) { item in
-                            RemoteDownloadQueueRow(item: item, cancel: cancelTrack, requeue: requeueTrack)
+                            RemoteDownloadQueueRow(
+                                item: displayedQueueItem(item),
+                                cancel: cancelTrack,
+                                requeue: requeueTrack
+                            )
                         }
                     }
                 }
@@ -740,12 +769,17 @@ private struct RemoteLibraryOptionsSheet: View {
     @Environment(\.dismiss) private var dismiss
     @EnvironmentObject private var settings: AppSettings
     @EnvironmentObject private var remote: RemoteLibraryStore
+    @State private var draftGrouping: RemoteBrowseGrouping = .artists
+    @State private var draftSortDirection: SortDirection = .ascending
+    @State private var draftLayout: AlbumLayout = .grid
+    @State private var draftThumbnailSize: LibraryThumbnailSize = .medium
+    @State private var draftTextSize: LibraryTextSize = .standard
 
     var body: some View {
         NavigationStack {
             Form {
                 Section("Browse Streaming Library By") {
-                    Picker("Remote grouping", selection: $remote.grouping) {
+                    Picker("Remote grouping", selection: $draftGrouping) {
                         ForEach(RemoteBrowseGrouping.allCases) { grouping in
                             Text(grouping.rawValue).tag(grouping)
                         }
@@ -755,7 +789,7 @@ private struct RemoteLibraryOptionsSheet: View {
                 }
 
                 Section("Sort Order") {
-                    Picker("Sort direction", selection: $remote.sortDirection) {
+                    Picker("Sort direction", selection: $draftSortDirection) {
                         ForEach(SortDirection.allCases) { direction in
                             Label(
                                 direction.rawValue,
@@ -768,7 +802,7 @@ private struct RemoteLibraryOptionsSheet: View {
                 }
 
                 Section("View Style") {
-                    Picker("Streaming view style", selection: $settings.albumLayout) {
+                    Picker("Streaming view style", selection: $draftLayout) {
                         ForEach(AlbumLayout.allCases) { layout in
                             Text(layout.displayName).tag(layout)
                         }
@@ -786,12 +820,12 @@ private struct RemoteLibraryOptionsSheet: View {
                         .font(.caption)
                         .foregroundStyle(.secondary)
 
-                    Picker("Artwork size", selection: $settings.libraryThumbnailSize) {
+                    Picker("Artwork size", selection: $draftThumbnailSize) {
                         ForEach(LibraryThumbnailSize.allCases) { size in
                             Text(size.rawValue).tag(size)
                         }
                     }
-                    Picker("Text size", selection: $settings.libraryTextSize) {
+                    Picker("Text size", selection: $draftTextSize) {
                         ForEach(LibraryTextSize.allCases) { size in
                             Text(size.rawValue).tag(size)
                         }
@@ -802,8 +836,23 @@ private struct RemoteLibraryOptionsSheet: View {
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .confirmationAction) {
-                    Button("Done") { dismiss() }
+                    Button("Cancel", role: .cancel) { dismiss() }
+                    Button("Apply") {
+                        remote.grouping = draftGrouping
+                        remote.sortDirection = draftSortDirection
+                        settings.albumLayout = draftLayout
+                        settings.libraryThumbnailSize = draftThumbnailSize
+                        settings.libraryTextSize = draftTextSize
+                        dismiss()
+                    }
                 }
+            }
+            .onAppear {
+                draftGrouping = remote.grouping
+                draftSortDirection = remote.sortDirection
+                draftLayout = settings.albumLayout
+                draftThumbnailSize = settings.libraryThumbnailSize
+                draftTextSize = settings.libraryTextSize
             }
             .onChange(of: remote.grouping) { _, grouping in
                 ResonanceDiagnostics.shared.recordDeferred(
@@ -868,8 +917,8 @@ private struct RemoteArtistCollectionView: View {
 
     private var columns: [GridItem] {
         Array(
-            repeating: GridItem(.flexible(), spacing: 12),
-            count: settings.libraryThumbnailSize.gridColumnCount
+            repeating: GridItem(.flexible(), spacing: ResonanceGridMetrics.columnSpacing),
+            count: ResonanceGridMetrics.columnCount(for: settings.libraryThumbnailSize)
         )
     }
 
@@ -1122,8 +1171,8 @@ private struct RemoteAlbumCollectionView: View {
 
     private var columns: [GridItem] {
         Array(
-            repeating: GridItem(.flexible(), spacing: 12),
-            count: settings.libraryThumbnailSize.gridColumnCount
+            repeating: GridItem(.flexible(), spacing: ResonanceGridMetrics.columnSpacing),
+            count: ResonanceGridMetrics.columnCount(for: settings.libraryThumbnailSize)
         )
     }
 
@@ -1457,8 +1506,8 @@ struct RemoteArtistDetailView: View {
 
     private var columns: [GridItem] {
         Array(
-            repeating: GridItem(.flexible(), spacing: 12),
-            count: settings.libraryThumbnailSize.gridColumnCount
+            repeating: GridItem(.flexible(), spacing: ResonanceGridMetrics.columnSpacing),
+            count: ResonanceGridMetrics.columnCount(for: settings.libraryThumbnailSize)
         )
     }
 
@@ -1556,6 +1605,23 @@ struct RemoteArtistDetailView: View {
                 reservesTopMiniPlayerClearance: true
             ) {
                 VStack(spacing: 4) {
+                    if settings.focusAlbumArt {
+                        RemoteArtwork(context: RemoteArtworkContext(artist), size: 360)
+                            .aspectRatio(1, contentMode: .fit)
+                            .frame(maxWidth: .infinity)
+                        HStack(spacing: 6) {
+                            ResonanceHeroActionButton(title: "Play", systemImage: "play.fill", tint: settings.accentColor, prominent: true) {
+                                Task { await remote.playArtist(artist, using: player) }
+                            }
+                            ResonanceHeroActionButton(title: "Shuffle", systemImage: "shuffle", tint: settings.accentColor, prominent: false) {
+                                Task { await remote.playArtist(artist, using: player, shuffle: true) }
+                            }
+                            RemoteDownloadHeroMenu(scope: "Artist", tracks: allTracks)
+                            ResonanceHeroActionButton(title: "Add to Queue", systemImage: "text.append", tint: settings.accentColor, prominent: false) {
+                                Task { await remote.addToQueue(allTracks, using: player) }
+                            }
+                        }
+                    } else {
                     HStack(alignment: .center, spacing: 16) {
                         VStack(spacing: 6) {
                             ResonanceHeroActionButton(title: "Play", systemImage: "play.fill", tint: settings.accentColor, prominent: true) {
@@ -1577,6 +1643,7 @@ struct RemoteArtistDetailView: View {
                                 Task { await remote.addToQueue(allTracks, using: player) }
                             }
                         }
+                    }
                     }
                 }
                 .resonanceHeroSurface()
@@ -1799,6 +1866,7 @@ struct RemoteArtistDetailView: View {
         .sheet(isPresented: $showingLibraryOptions) {
             RemoteLibraryOptionsSheet()
                 .presentationDetents([.medium, .large])
+                .presentationDragIndicator(.visible)
         }
         .fullScreenCover(item: $presentedAlbum) { album in
             NavigationStack {
@@ -2062,7 +2130,16 @@ struct RemoteAlbumDetailView: View {
     @State private var artworkData: Data?
     @State private var resolvedArtworkData: Data?
     @State private var isAutomaticallySelectedArtwork = false
+    @State private var selectedDisc: Int?
     let album: RemoteAlbum
+
+    private var availableDiscs: [Int] {
+        Array(Set(album.tracks.map(\.discNumber))).sorted()
+    }
+
+    private var displayedTracks: [RemoteTrackItem] {
+        album.tracks.filter { selectedDisc == nil || $0.discNumber == selectedDisc }
+    }
 
     private var albumHero: some View {
         ResonanceDetailHeroHeader(
@@ -2070,6 +2147,29 @@ struct RemoteAlbumDetailView: View {
             reservesTopMiniPlayerClearance: true
         ) {
             VStack(spacing: 8) {
+                if settings.focusAlbumArt {
+                    RemoteArtwork(
+                        context: RemoteArtworkContext(album),
+                        size: 390,
+                        overrideData: artworkData ?? resolvedArtworkData,
+                        showWarningBorder: artworkData != nil || isAutomaticallySelectedArtwork,
+                        borderColor: settings.flacAlert && album.isFlacOnly ? Color(red: 0.95, green: 0.7, blue: 0.1) : nil
+                    )
+                    .aspectRatio(1, contentMode: .fit)
+                    .frame(maxWidth: .infinity)
+                    HStack(spacing: 6) {
+                        ResonanceHeroActionButton(title: "Play", systemImage: "play.fill", tint: settings.accentColor, prominent: true) {
+                            Task { await remote.playAlbum(album, using: player) }
+                        }
+                        RemoteDownloadHeroMenu(scope: "Album", tracks: album.tracks)
+                        ResonanceHeroActionButton(title: "Play Next", systemImage: "text.insert", tint: settings.accentColor, prominent: false) {
+                            Task { await remote.playNext(album.tracks, using: player) }
+                        }
+                        ResonanceHeroActionButton(title: "Add to Queue", systemImage: "text.append", tint: settings.accentColor, prominent: false) {
+                            Task { await remote.addToQueue(album.tracks, using: player) }
+                        }
+                    }
+                } else {
                 HStack(alignment: .center, spacing: 16) {
                     VStack(spacing: 10) {
                         ResonanceHeroActionButton(title: "Play", systemImage: "play.fill", tint: settings.accentColor, prominent: true) {
@@ -2094,6 +2194,7 @@ struct RemoteAlbumDetailView: View {
                             Task { await remote.addToQueue(album.tracks, using: player) }
                         }
                     }
+                }
                 }
 
                 Text(album.releaseYear > 0 ? "\(album.artist) • \(album.releaseYear)" : album.artist)
@@ -2125,7 +2226,7 @@ struct RemoteAlbumDetailView: View {
         Button {
             Task { await remote.play(track, in: album.tracks, using: player) }
         } label: {
-            RemoteTrackRow(track: track, isPlaying: player.currentTrack?.id == track.id)
+            RemoteTrackRow(track: track, isPlaying: player.currentTrack?.id == track.id, large: settings.focusAlbumArt)
         }
         .buttonStyle(.plain)
         .remoteTrackSwipeActions(track)
@@ -2160,9 +2261,14 @@ struct RemoteAlbumDetailView: View {
     var body: some View {
         VStack(spacing: 0) {
             albumHero
+            if availableDiscs.count > 1 {
+                DiscSelectionPicker(discs: availableDiscs, selection: $selectedDisc)
+                    .padding(.horizontal)
+                    .padding(.vertical, 6)
+            }
             List {
                 Section("Tracks") {
-                    ForEach(album.tracks) { track in
+                    ForEach(displayedTracks) { track in
                         trackRow(track)
                     }
                     .listRowBackground(Color.clear)
@@ -2719,31 +2825,33 @@ private struct RemoteCollectionRow: View {
 }
 
 private struct RemoteTrackRow: View {
+    @EnvironmentObject private var settings: AppSettings
     let track: RemoteTrackItem
     let isPlaying: Bool
     var showsArtist: Bool = true
+    var large: Bool = false
 
     var body: some View {
-        HStack(spacing: 10) {
+        HStack(spacing: large ? 12 : 10) {
             if isPlaying {
                 Image(systemName: "waveform")
                     .foregroundStyle(.tint)
-                    .frame(width: 18)
+                .frame(width: large ? 28 : 18)
             } else {
                 Text(track.trackNumber > 0 ? String(track.trackNumber) : "—")
                     .font(.caption.monospacedDigit())
                     .foregroundStyle(.secondary)
-                    .frame(width: 18)
+                    .frame(width: large ? 28 : 18)
             }
             RemoteArtwork(
                 context: RemoteArtworkContext(track),
-                size: 42,
+                size: large ? max(76, settings.libraryThumbnailSize.points * 2) : 42,
             )
-            VStack(alignment: .leading, spacing: 2) {
+            VStack(alignment: .leading, spacing: large ? 4 : 2) {
                 Text(track.title).lineLimit(1)
                 if showsArtist {
                     Text("\(track.artist) • \(track.album)")
-                        .font(.caption)
+                        .font(large ? .subheadline : .caption)
                         .foregroundStyle(.secondary)
                         .lineLimit(1)
                 }
@@ -3049,7 +3157,7 @@ private struct RemoteArtwork: View {
                 if isLoading && !didFail { ProgressView().controlSize(.small) }
             }
         }
-        .frame(width: size, height: size)
+                .frame(width: size, height: size)
         .clipped()
         .clipShape(RoundedRectangle(cornerRadius: max(7, size * 0.09)))
         .overlay {
