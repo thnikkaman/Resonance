@@ -1,5 +1,25 @@
 import SwiftUI
 
+extension View {
+    @ViewBuilder
+    func transparentDetailNavigation() -> some View {
+        if #available(iOS 26.0, *) {
+            toolbarBackground(.hidden, for: .navigationBar)
+                .scrollEdgeEffectHidden(true, for: .top)
+        } else {
+            toolbarBackground(.hidden, for: .navigationBar)
+        }
+    }
+
+    // Keep hero controls independent when they share a single List row.
+    func resonanceDetailHeaderRow() -> some View {
+        buttonStyle(.plain)
+            .listRowInsets(EdgeInsets())
+            .listRowSeparator(.hidden)
+            .listRowBackground(Color.clear)
+    }
+}
+
 struct AlbumDetailView: View {
     @Environment(\.dismiss) private var dismiss
     @Environment(\.resonanceLayeredNavigationActive) private var layeredNavigation
@@ -149,28 +169,30 @@ struct AlbumDetailView: View {
     }
 
     var body: some View {
-        VStack(spacing: 0) {
-            albumHero
-            if availableDiscs.count > 1 {
-                DiscSelectionPicker(discs: availableDiscs, selection: $selectedDisc)
-                    .padding(.horizontal)
-                    .padding(.vertical, 6)
+        List {
+            VStack(spacing: 0) {
+                albumHero
+                if availableDiscs.count > 1 {
+                    DiscSelectionPicker(discs: availableDiscs, selection: $selectedDisc)
+                        .padding(.horizontal)
+                        .padding(.vertical, 6)
+                }
             }
-            List {
-                Section("Tracks") {
-                    ForEach(displayedTracks, id: \.id) { track in
-                        trackRow(track)
-                    }
-                    .listRowBackground(Color.clear)
+            .resonanceDetailHeaderRow()
+
+            Section("Tracks") {
+                ForEach(displayedTracks, id: \.id) { track in
+                    trackRow(track)
                 }
                 .listRowBackground(Color.clear)
             }
-            .listStyle(.plain)
             .listRowBackground(Color.clear)
-            .scrollContentBackground(.hidden)
-            .background { ResonanceThemeSurfaceBackdrop() }
-            .resonanceDetailBottomSpace()
         }
+        .listStyle(.plain)
+        .listRowBackground(Color.clear)
+        .scrollContentBackground(.hidden)
+        .background { ResonanceThemeSurfaceBackdrop() }
+        .resonanceDetailBottomSpace()
         .background {
             // The detail destination owns its page backdrop so the image stays
             // behind the hero and track list when pushed from Library.
@@ -178,6 +200,7 @@ struct AlbumDetailView: View {
         }
         .navigationTitle(liveAlbum.title)
         .navigationBarTitleDisplayMode(.inline)
+        .transparentDetailNavigation()
         .resonanceDetailTabNavigation()
         .toolbar {
             ToolbarItem(placement: .topBarLeading) {

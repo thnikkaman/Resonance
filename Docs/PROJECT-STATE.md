@@ -1,8 +1,19 @@
 # Resonance verified project state
 
-Last verified: 2026-12-13
+Last verified: 2026-12-14
 
-## Current handoff — MeiKyo 1.2.0 feature port — 2026-12-13
+## MeiKyo 1.2.1 (373) — 2026-12-14
+
+Apple confirmed upload and began processing build 373. Check processing in App Store Connect before selecting the build for review. No review submission or public release was performed.
+
+Local and streaming artist and album pages scroll artwork and actions together with the content. Fixed navigation stays transparent there and across Settings. The user confirmed detail navigation on iPhone 17 simulator build 371. Build 372 launched with the Settings change. Settings visual acceptance remains open.
+
+- Source branch `agent/meikyo-121-373`, local code commit `98e18a4` based on GitHub main `e25b9c4`. Use updated GitHub main for future work.
+- Release archive in Xcode Archives, 2026-12-14. As with 368, omit the CarPlay scene from the release plist and clear CODE_SIGN_ENTITLEMENTS and SWIFT_ACTIVE_COMPILATION_CONDITIONS for distribution. Keep RESONANCE_TEST_BUILD diagnostics on for feature testing only.
+- Missing vendor dSYMs for GoogleCast and five JieLi frameworks limit symbolication. Upload succeeded.
+- CarPlay startup changes are in source. Before enabling CarPlay, replace navigation-only CPSearchTemplate with A–Z artist browsing, obtain Audio entitlement and provisioning, and verify dashboard-first launch and playback. Cast hardware validation remains open.
+
+## Previous handoff — MeiKyo 1.2.0 feature port — 2026-12-13
 
 - Source checkout: `agent/meikyo-build354-port`, rebased onto GitHub `main` at `5b42bc5`; it contains the 1.2.0 feature port and current build 368 fixes from the live MeiKyo 1.1.1/build 354 baseline.
 - Test artifact: MeiKyo 1.2.0/build 368 is installed on the user's iPhone 17 Pro. The user confirms the JBL Live 770NC battery percentage is now visible.

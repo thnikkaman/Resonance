@@ -5,10 +5,10 @@ import UIKit
 struct ResonanceApp: App {
     @UIApplicationDelegateAdaptor(ResonanceAppDelegate.self) private var appDelegate
     @Environment(\.scenePhase) private var scenePhase
-    @StateObject private var library = LibraryStore()
-    @StateObject private var player = PlayerController()
-    @StateObject private var settings = AppSettings()
-    @StateObject private var remoteLibrary = RemoteLibraryStore()
+    @StateObject private var library: LibraryStore
+    @StateObject private var player: PlayerController
+    @StateObject private var settings: AppSettings
+    @StateObject private var remoteLibrary: RemoteLibraryStore
     @StateObject private var remoteDownloads = RemoteDownloadManager()
     @StateObject private var errorLog = AppErrorLog()
     @StateObject private var lyricsStore = LyricsStore()
@@ -16,6 +16,17 @@ struct ResonanceApp: App {
     @StateObject private var headphoneBattery = HeadphoneBatteryMonitor()
 
     init() {
+        let library = LibraryStore()
+        _library = StateObject(wrappedValue: library)
+        let player = PlayerController()
+        _player = StateObject(wrappedValue: player)
+        let settings = AppSettings()
+        _settings = StateObject(wrappedValue: settings)
+        let remoteLibrary = RemoteLibraryStore()
+        _remoteLibrary = StateObject(wrappedValue: remoteLibrary)
+        CarPlayCoordinator.shared.configure(
+            library: library, remoteLibrary: remoteLibrary, player: player, settings: settings
+        )
         UIScrollView.appearance().bounces = false
         UIScrollView.appearance().alwaysBounceVertical = false
         ResonanceDiagnostics.shared.record("app.init")
@@ -44,12 +55,6 @@ struct ResonanceApp: App {
                     remoteLibrary.updateAudiobookSelection($0)
                 }
                 .onAppear {
-                    CarPlayCoordinator.shared.configure(
-                        library: library,
-                        remoteLibrary: remoteLibrary,
-                        player: player,
-                        settings: settings
-                    )
                     ResonanceAppIntentRuntime.shared.configure(
                         library: library,
                         player: player,

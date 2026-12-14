@@ -1585,7 +1585,7 @@ struct RemoteArtistDetailView: View {
         }
     }
 
-    var body: some View {
+    private var artistHeader: some View {
         VStack(spacing: 0) {
             ResonanceDetailHeroHeader(
                 title: artist.name,
@@ -1652,12 +1652,19 @@ struct RemoteArtistDetailView: View {
             .background {
                 ResonanceThemeSurfaceBackdrop()
             }
+        }
+    }
 
+    var body: some View {
+        VStack(spacing: 0) {
             ScrollViewReader { proxy in
                 ZStack(alignment: settings.leftHandedAlphabet ? .leading : .trailing) {
                     Group {
                         if settings.artistAlbumLayout == .grid && settings.albumLayout == .grid {
                             ScrollView {
+                                artistHeader
+                                    .padding(settings.leftHandedAlphabet ? .leading : .trailing, 36)
+
                                 ResonanceAlphabetGrid(
                                     sections: indexedAlbumSections,
                                     columns: columns,
@@ -1677,6 +1684,9 @@ struct RemoteArtistDetailView: View {
                             }
                         } else {
                             List {
+                                artistHeader
+                                    .resonanceDetailHeaderRow()
+
                                 Button {
                                     guard !gestureCoordinator.isHorizontalSwipeSuppressed else { return }
                                     if layeredNavigation {
@@ -1769,6 +1779,7 @@ struct RemoteArtistDetailView: View {
             ResonanceThemeBackdrop()
         }
         .navigationBarTitleDisplayMode(.inline)
+        .transparentDetailNavigation()
         .resonanceDetailTabNavigation()
         .toolbar {
             ToolbarItem(placement: .topBarLeading) {
@@ -2227,32 +2238,35 @@ struct RemoteAlbumDetailView: View {
     }
 
     var body: some View {
-        VStack(spacing: 0) {
-            albumHero
-            if availableDiscs.count > 1 {
-                DiscSelectionPicker(discs: availableDiscs, selection: $selectedDisc)
-                    .padding(.horizontal)
-                    .padding(.vertical, 6)
+        List {
+            VStack(spacing: 0) {
+                albumHero
+                if availableDiscs.count > 1 {
+                    DiscSelectionPicker(discs: availableDiscs, selection: $selectedDisc)
+                        .padding(.horizontal)
+                        .padding(.vertical, 6)
+                }
             }
-            List {
-                Section("Tracks") {
-                    ForEach(displayedTracks) { track in
-                        trackRow(track)
-                    }
-                    .listRowBackground(Color.clear)
+            .resonanceDetailHeaderRow()
+
+            Section("Tracks") {
+                ForEach(displayedTracks) { track in
+                    trackRow(track)
                 }
                 .listRowBackground(Color.clear)
             }
-            .listStyle(.plain)
             .listRowBackground(Color.clear)
-            .scrollContentBackground(.hidden)
-            .background {
-                ResonanceThemeSurfaceBackdrop()
-            }
-            .resonanceDetailBottomSpace()
         }
+        .listStyle(.plain)
+        .listRowBackground(Color.clear)
+        .scrollContentBackground(.hidden)
+        .background {
+            ResonanceThemeSurfaceBackdrop()
+        }
+        .resonanceDetailBottomSpace()
         .background { ResonanceThemeBackdrop() }
         .navigationBarTitleDisplayMode(.inline)
+        .transparentDetailNavigation()
         .resonanceDetailTabNavigation()
         .toolbar {
             ToolbarItem(placement: .topBarLeading) {

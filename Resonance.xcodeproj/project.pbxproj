@@ -578,11 +578,11 @@
 				"$(inherited)",
 				"@executable_path/Frameworks",
 			);
-			"CURRENT_PROJECT_VERSION" = "368";
+			"CURRENT_PROJECT_VERSION" = "373";
 			"CODE_SIGN_ENTITLEMENTS" = "Resonance/Resonance.entitlements";
 			"DEVELOPMENT_TEAM" = "98CWMFS26R";
 			"OTHER_CFLAGS" = "-DGLES_SILENCE_DEPRECATION";
-			"MARKETING_VERSION" = "1.2.0";
+			"MARKETING_VERSION" = "1.2.1";
 			"INFOPLIST_FILE" = "Resonance/Info.plist";
 			"TARGETED_DEVICE_FAMILY" = "1";
 			"CLANG_CXX_LANGUAGE_STANDARD" = "c++17";
@@ -1064,7 +1064,7 @@
 				"$(DERIVED_FILE_DIR)/libprojectM-ios.a",
 			);
 			"OTHER_CFLAGS" = "-DGLES_SILENCE_DEPRECATION";
-			"MARKETING_VERSION" = "1.2.0";
+			"MARKETING_VERSION" = "1.2.1";
 			"CODE_SIGN_ENTITLEMENTS" = "Resonance/Resonance.entitlements";
 			"INFOPLIST_FILE" = "Resonance/Info.plist";
 			"TARGETED_DEVICE_FAMILY" = "1";
@@ -1084,7 +1084,7 @@
 			"SWIFT_EMIT_LOC_STRINGS" = "YES";
 			"PRODUCT_NAME" = "MeiKyo";
 			"PRODUCT_BUNDLE_IDENTIFIER" = "com.briangarcia.meikyo";
-			"CURRENT_PROJECT_VERSION" = "368";
+			"CURRENT_PROJECT_VERSION" = "373";
 			"CODE_SIGN_STYLE" = "Automatic";
 			"SWIFT_ACTIVE_COMPILATION_CONDITIONS" = "$(inherited) RESONANCE_TEST_BUILD";
 		};

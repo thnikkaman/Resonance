@@ -1250,7 +1250,7 @@ struct ArtistDetailView: View {
         )
     }
 
-    var body: some View {
+    private var artistHeader: some View {
         VStack(spacing: 0) {
             ResonanceDetailHeroHeader(
                 title: liveArtist.name,
@@ -1341,12 +1341,19 @@ struct ArtistDetailView: View {
             .background {
                 ResonanceThemeSurfaceBackdrop()
             }
+        }
+    }
 
+    var body: some View {
+        VStack(spacing: 0) {
             ScrollViewReader { proxy in
                 ZStack(alignment: settings.leftHandedAlphabet ? .leading : .trailing) {
                     Group {
                         if settings.artistAlbumLayout == .grid && settings.albumLayout == .grid {
                             ScrollView {
+                                artistHeader
+                                    .padding(settings.leftHandedAlphabet ? .leading : .trailing, 36)
+
                                 ResonanceAlphabetGrid(
                                     sections: indexedAlbumSections,
                                     columns: gridColumns,
@@ -1401,6 +1408,9 @@ struct ArtistDetailView: View {
                             }
                         } else {
                             List {
+                                artistHeader
+                                    .resonanceDetailHeaderRow()
+
                                 Button {
                                     guard !gestureCoordinator.isHorizontalSwipeSuppressed else { return }
                                     if layeredNavigation {
@@ -1509,6 +1519,7 @@ struct ArtistDetailView: View {
             ResonanceThemeBackdrop()
         }
         .navigationBarTitleDisplayMode(.inline)
+        .transparentDetailNavigation()
         .resonanceDetailTabNavigation()
         .toolbar {
             ToolbarItem(placement: .topBarLeading) {

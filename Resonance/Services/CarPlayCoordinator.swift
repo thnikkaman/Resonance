@@ -71,6 +71,16 @@ final class CarPlayCoordinator: NSObject, CPInterfaceControllerDelegate, CPSearc
   func connect(_ controller: CPInterfaceController) {
     interfaceController = controller
     controller.delegate = self
+    if UIApplication.shared.applicationState != .active,
+       let settings, settings.privacyPolicyAcknowledged, let library, let remoteLibrary {
+      Task { @MainActor in
+        await library.refreshForActiveState()
+        guard self.interfaceController === controller else { return }
+        await remoteLibrary.activateCachedCatalogAndCheckForChanges(using: settings)
+        self.refreshVisibleList()
+        ResonanceDiagnostics.shared.recordDeferred("carplay.catalog.ready")
+      }
+    }
     refreshTheme()
     controller.setRootTemplate(makeRootTemplate(), animated: false) { [weak self] succeeded, error in
       ResonanceDiagnostics.shared.recordDeferred(
@@ -140,6 +150,10 @@ final class CarPlayCoordinator: NSObject, CPInterfaceControllerDelegate, CPSearc
   }
 
   private func showArtists(from source: Source) {
+    guard settings?.privacyPolicyAcknowledged == true else {
+      showMessage("Open MeiKyo on your iPhone to finish setup.")
+      return
+    }
     switch source {
     case .local:
       let title = "Local Library"

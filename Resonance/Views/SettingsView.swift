@@ -723,6 +723,7 @@ struct SettingsView: View {
             }
         }
         .navigationTitle("Settings")
+        .transparentDetailNavigation()
         .navigationBarTitleDisplayMode(horizontalSizeClass == .regular ? .inline : .large)
         .tint(settings.accentColor)
         .buttonStyle(ResonanceSettingsActionButtonStyle())
@@ -1394,6 +1395,7 @@ private struct SettingsCategoryPage<Content: View>: View {
             }
         }
         .navigationTitle(title)
+        .transparentDetailNavigation()
         .navigationBarTitleDisplayMode(.inline)
         .tint(settings.accentColor)
         .buttonStyle(ResonanceSettingsActionButtonStyle())

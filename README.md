@@ -1,6 +1,12 @@
 # MeiKyo 鳴響 — Project Resonance
 
-## MeiKyo version 1.2.0 — current test build 368 — 2026-12-13
+## MeiKyo 1.2.1 (373) — 2026-12-14
+
+Apple confirmed upload and began processing build 373. Check processing in App Store Connect before selecting the build for review. No review submission or public release was performed.
+
+Local and streaming artist and album pages scroll artwork and actions together with the content. Fixed navigation stays transparent there and across Settings. The user confirmed detail navigation on iPhone 17 simulator build 371. Build 372 launched with the Settings change. Settings visual acceptance remains open.
+
+## MeiKyo version 1.2.0 — previous test build 368 — 2026-12-13
 
 The live-build feature port is based on MeiKyo 1.1.1/build 354. Signed Debug test build 1.2.0/build 368 is installed on the user's iPhone 17 Pro. The user confirms the JBL Live 770NC battery percentage is visible. Build 367 diagnostics verified automatic playback recovery after headset reconnect, with the audio engine running.
 
