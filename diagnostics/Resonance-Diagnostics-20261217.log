@@ -1,0 +1,2314 @@
+2026-12-16T13:08:48Z scene.phase.task phase=inactive
+2026-12-16T13:08:48Z scene.phase.task phase=background
+2026-12-16T13:21:45Z scene.phase.task phase=inactive
+2026-12-16T13:21:45Z playback.audio_route.bluetooth_removed paused=false reason=0 wasPlaying=false
+2026-12-16T13:21:45Z scene.phase.task phase=active
+2026-12-16T13:21:45Z scene.active.refresh.begin
+2026-12-16T13:21:45Z download.resume.request active=false background=true backgroundRecordCount=0 remoteTrackCount=13530 savedCount=0
+2026-12-16T13:21:45Z download.resume.deferred backgroundRecordCount=0 reason=no_saved_ids_or_records savedCount=0
+2026-12-16T13:21:45Z scene.active.refresh.end
+2026-12-16T13:21:47Z settings.category.opened category=streaming
+2026-12-16T13:22:14Z scene.phase.task phase=inactive
+2026-12-16T13:22:15Z scene.phase.task phase=background
+2026-12-16T15:18:51Z scene.phase.task phase=inactive
+2026-12-16T15:18:51Z playback.audio_route.bluetooth_added reason=0 resumed=false wasPlaying=false
+2026-12-16T15:18:51Z scene.phase.task phase=active
+2026-12-16T15:18:51Z scene.active.refresh.begin
+2026-12-16T15:18:51Z download.resume.request active=false background=true backgroundRecordCount=0 remoteTrackCount=13530 savedCount=0
+2026-12-16T15:18:51Z download.resume.deferred backgroundRecordCount=0 reason=no_saved_ids_or_records savedCount=0
+2026-12-16T15:18:51Z scene.active.refresh.end
+2026-12-16T15:18:52Z navigation.settings.close to=3
+2026-12-16T15:19:06Z playback.request autoPlay=true backend=local queueCount=82 startTime=766.000
+2026-12-16T15:19:06Z playback.startup.stage generation=8 stage=Local request accepted
+2026-12-16T15:19:06Z playback.startup.stage generation=9 stage=Previous playback backend stopped
+2026-12-16T15:19:06Z playback.startup.stage generation=9 stage=Preparing local audio engine
+2026-12-16T15:19:06Z playback.gapless.prepared duration=1586.666 engineRunning=true graphSampleRate=22050 meter=0.00000 outputSampleRate=44100 playerNodePlaying=true preparationMs=245.5 sourceChannels=1 sourceFrames=34985984 sourceSampleRate=22050
+2026-12-16T15:19:06Z playback.trackStarted.callback.begin
+2026-12-16T15:19:06Z playback.trackStarted.callback.end
+2026-12-16T15:19:06Z playback.runtime.stage generation=9 stage=Publishing Lock Screen metadata
+2026-12-16T15:19:06Z nowPlaying.update.begin artworkSetting=true backend=gapless
+2026-12-16T15:19:06Z nowPlaying.update.publish
+2026-12-16T15:19:06Z playback.runtime.stage generation=9 stage=Lock Screen metadata published; scheduling playback timer
+2026-12-16T15:19:06Z playback.timer.created
+2026-12-16T15:19:06Z playback.runtime.stage generation=9 stage=Playback timer scheduled
+2026-12-16T15:19:06Z playback.startup.stage generation=9 stage=Local playback started successfully
+2026-12-16T15:19:07Z lyrics.local.rescan.begin
+2026-12-16T15:19:07Z artwork.local.thumbnail bytes=515408 durationMs=257 pixels=126 result=ready
+2026-12-16T15:19:07Z lyrics.local.lookup audioExists=true audioURL=true overrideCandidate=true requestedSiblingSearch=true selectedFolderBookmark=true siblingCandidate=false siblingExists=false
+2026-12-16T15:19:07Z lyrics.local.lookup.result candidate=none parsed=false
+2026-12-16T15:19:07Z lyrics.local.lookup audioExists=true audioURL=true overrideCandidate=true requestedSiblingSearch=true selectedFolderBookmark=true siblingCandidate=false siblingExists=false
+2026-12-16T15:19:07Z lyrics.local.lookup.result candidate=none parsed=false
+2026-12-16T15:19:07Z artwork.local.thumbnail bytes=515408 durationMs=297 pixels=756 result=ready
+2026-12-16T15:19:07Z artwork.local.thumbnail bytes=515408 durationMs=298 pixels=756 result=ready
+2026-12-16T15:19:07Z nowPlaying.artwork.handlerPrepared bytes=2030356
+2026-12-16T15:19:07Z playback.timer.tick.begin tick=1
+2026-12-16T15:19:07Z playback.timer.gapless.begin
+2026-12-16T15:19:07Z playback.timer.gapless.end engineRunning=true meter=0.24334 playerNodePlaying=true
+2026-12-16T15:19:07Z playback.runtime.stage generation=9 stage=First playback timer tick completed
+2026-12-16T15:19:07Z playback.timer.nowPlayingProgress.begin
+2026-12-16T15:19:07Z playback.timer.nowPlayingProgress.end
+2026-12-16T15:19:07Z playback.timer.tick.end
+2026-12-16T15:19:07Z playback.timer.tick.begin tick=2
+2026-12-16T15:19:07Z playback.timer.gapless.begin
+2026-12-16T15:19:07Z playback.timer.gapless.end engineRunning=true meter=0.25093 playerNodePlaying=true
+2026-12-16T15:19:07Z playback.timer.tick.end
+2026-12-16T15:19:07Z playback.timer.tick.begin tick=3
+2026-12-16T15:19:07Z playback.timer.gapless.begin
+2026-12-16T15:19:07Z playback.timer.gapless.end engineRunning=true meter=0.20001 playerNodePlaying=true
+2026-12-16T15:19:07Z playback.timer.tick.end
+2026-12-16T15:19:12Z scene.phase.task phase=inactive
+2026-12-16T15:19:13Z scene.phase.task phase=active
+2026-12-16T15:19:13Z scene.active.refresh.begin
+2026-12-16T15:19:13Z scene.phase.task phase=background
+2026-12-16T15:19:13Z download.resume.request active=false background=true backgroundRecordCount=0 remoteTrackCount=13530 savedCount=0
+2026-12-16T15:19:13Z download.resume.deferred backgroundRecordCount=0 reason=no_saved_ids_or_records savedCount=0
+2026-12-16T15:19:13Z scene.active.refresh.end
+2026-12-16T15:32:47Z playback.gapless.boundary.begin preloadedTarget=true queueIndex=3 repeatMode=Off targetAvailable=true
+2026-12-16T15:32:47Z playback.gapless.preload result=complete
+2026-12-16T15:32:47Z nowPlaying.update.begin artworkSetting=true backend=gapless
+2026-12-16T15:32:47Z nowPlaying.update.publish
+2026-12-16T15:32:47Z playback.gapless.boundary.end result=advanced
+2026-12-16T15:32:47Z lyrics.local.lookup audioExists=true audioURL=true overrideCandidate=true requestedSiblingSearch=true selectedFolderBookmark=true siblingCandidate=false siblingExists=false
+2026-12-16T15:32:47Z lyrics.local.lookup.result candidate=none parsed=false
+2026-12-16T15:32:47Z nowPlaying.artwork.handlerPrepared bytes=2030356
+2026-12-16T15:32:50Z lyrics.lookup.completed found=false synced=false
+2026-12-16T15:38:55Z playback.remoteCommand command=pause
+2026-12-16T15:38:55Z nowPlaying.update.begin artworkSetting=true backend=gapless
+2026-12-16T15:38:55Z nowPlaying.update.publish
+2026-12-16T15:38:58Z playback.audio_route.bluetooth_removed paused=false reason=2 wasPlaying=false
+2026-12-16T15:38:59Z audio.session.interruption.began wasPlaying=false
+2026-12-16T15:43:10Z scene.phase.task phase=inactive
+2026-12-16T15:43:11Z scene.phase.task phase=active
+2026-12-16T15:43:11Z scene.active.refresh.begin
+2026-12-16T15:43:11Z download.resume.request active=false background=true backgroundRecordCount=0 remoteTrackCount=13530 savedCount=0
+2026-12-16T15:43:11Z download.resume.deferred backgroundRecordCount=0 reason=no_saved_ids_or_records savedCount=0
+2026-12-16T15:43:11Z scene.active.refresh.end
+2026-12-16T15:43:21Z scene.phase.task phase=inactive
+2026-12-16T15:43:21Z scene.phase.task phase=background
+2026-12-16T15:43:30Z scene.phase.task phase=inactive
+2026-12-16T15:43:30Z playback.audio_route.bluetooth_added reason=0 resumed=false wasPlaying=false
+2026-12-16T15:43:30Z scene.phase.task phase=active
+2026-12-16T15:43:30Z scene.active.refresh.begin
+2026-12-16T15:43:30Z download.resume.request active=false background=true backgroundRecordCount=0 remoteTrackCount=13530 savedCount=0
+2026-12-16T15:43:30Z download.resume.deferred backgroundRecordCount=0 reason=no_saved_ids_or_records savedCount=0
+2026-12-16T15:43:30Z scene.active.refresh.end
+2026-12-16T15:43:32Z playback.timer.created
+2026-12-16T15:43:32Z nowPlaying.update.begin artworkSetting=true backend=gapless
+2026-12-16T15:43:32Z nowPlaying.update.publish
+2026-12-16T15:43:32Z lyrics.local.rescan.begin
+2026-12-16T15:43:32Z lyrics.local.lookup audioExists=true audioURL=true overrideCandidate=true requestedSiblingSearch=true selectedFolderBookmark=true siblingCandidate=false siblingExists=false
+2026-12-16T15:43:32Z lyrics.local.lookup.result candidate=none parsed=false
+2026-12-16T15:43:32Z playback.timer.tick.begin tick=1
+2026-12-16T15:43:32Z playback.timer.gapless.begin
+2026-12-16T15:43:32Z playback.timer.gapless.end engineRunning=true meter=0.26564 playerNodePlaying=true
+2026-12-16T15:43:32Z playback.timer.nowPlayingProgress.begin
+2026-12-16T15:43:32Z playback.timer.nowPlayingProgress.end
+2026-12-16T15:43:32Z playback.timer.tick.end
+2026-12-16T15:43:32Z playback.timer.tick.begin tick=2
+2026-12-16T15:43:32Z playback.timer.gapless.begin
+2026-12-16T15:43:32Z playback.timer.gapless.end engineRunning=true meter=0.30672 playerNodePlaying=true
+2026-12-16T15:43:32Z playback.timer.tick.end
+2026-12-16T15:43:32Z playback.timer.tick.begin tick=3
+2026-12-16T15:43:32Z playback.timer.gapless.begin
+2026-12-16T15:43:32Z playback.timer.gapless.end engineRunning=true meter=0.01897 playerNodePlaying=true
+2026-12-16T15:43:32Z playback.timer.tick.end
+2026-12-16T15:44:14Z scene.phase.task phase=inactive
+2026-12-16T15:44:15Z scene.phase.task phase=active
+2026-12-16T15:44:15Z scene.active.refresh.begin
+2026-12-16T15:44:15Z scene.phase.task phase=background
+2026-12-16T15:44:16Z download.resume.request active=false background=true backgroundRecordCount=0 remoteTrackCount=13530 savedCount=0
+2026-12-16T15:44:16Z download.resume.deferred backgroundRecordCount=0 reason=no_saved_ids_or_records savedCount=0
+2026-12-16T15:44:16Z scene.active.refresh.end
+2026-12-16T15:54:41Z playback.remoteCommand command=pause
+2026-12-16T15:54:41Z nowPlaying.update.begin artworkSetting=true backend=gapless
+2026-12-16T15:54:41Z nowPlaying.update.publish
+2026-12-16T16:03:12Z playback.audio_route.bluetooth_removed paused=false reason=2 wasPlaying=false
+2026-12-16T16:03:13Z audio.session.interruption.began wasPlaying=false
+2026-12-16T16:09:50Z playback.audio_route.bluetooth_added reason=0 resumed=false wasPlaying=false
+2026-12-16T16:09:57Z scene.phase.task phase=inactive
+2026-12-16T16:09:58Z scene.phase.task phase=active
+2026-12-16T16:09:58Z scene.active.refresh.begin
+2026-12-16T16:09:58Z download.resume.request active=false background=true backgroundRecordCount=0 remoteTrackCount=13530 savedCount=0
+2026-12-16T16:09:58Z download.resume.deferred backgroundRecordCount=0 reason=no_saved_ids_or_records savedCount=0
+2026-12-16T16:09:58Z scene.active.refresh.end
+2026-12-16T16:10:03Z playback.audio_route.changed currentBluetooth=true previousBluetooth=true reason=1
+2026-12-16T16:10:27Z playback.audio_route.changed currentBluetooth=true previousBluetooth=true reason=2
+2026-12-16T16:10:53Z scene.phase.task phase=inactive
+2026-12-16T16:10:54Z scene.phase.task phase=active
+2026-12-16T16:10:54Z scene.active.refresh.begin
+2026-12-16T16:10:55Z scene.phase.task phase=background
+2026-12-16T16:10:55Z download.resume.request active=false background=true backgroundRecordCount=0 remoteTrackCount=13530 savedCount=0
+2026-12-16T16:10:55Z download.resume.deferred backgroundRecordCount=0 reason=no_saved_ids_or_records savedCount=0
+2026-12-16T16:10:55Z scene.active.refresh.end
+2026-12-16T16:28:07Z playback.audio_route.bluetooth_removed paused=false reason=0 wasPlaying=false
+2026-12-16T16:28:09Z scene.phase.task phase=inactive
+2026-12-16T16:28:10Z scene.phase.task phase=active
+2026-12-16T16:28:10Z scene.active.refresh.begin
+2026-12-16T16:28:10Z download.resume.request active=false background=true backgroundRecordCount=0 remoteTrackCount=13530 savedCount=0
+2026-12-16T16:28:10Z download.resume.deferred backgroundRecordCount=0 reason=no_saved_ids_or_records savedCount=0
+2026-12-16T16:28:10Z scene.active.refresh.end
+2026-12-16T16:28:11Z playback.audio_route.bluetooth_added reason=1 resumed=false wasPlaying=false
+2026-12-16T16:28:23Z playback.timer.created
+2026-12-16T16:28:23Z nowPlaying.update.begin artworkSetting=true backend=gapless
+2026-12-16T16:28:23Z nowPlaying.update.publish
+2026-12-16T16:28:23Z lyrics.local.rescan.begin
+2026-12-16T16:28:23Z lyrics.local.lookup audioExists=true audioURL=true overrideCandidate=true requestedSiblingSearch=true selectedFolderBookmark=true siblingCandidate=false siblingExists=false
+2026-12-16T16:28:23Z lyrics.local.lookup.result candidate=none parsed=false
+2026-12-16T16:28:23Z playback.timer.tick.begin tick=1
+2026-12-16T16:28:23Z playback.timer.gapless.begin
+2026-12-16T16:28:23Z playback.timer.gapless.end engineRunning=true meter=0.59773 playerNodePlaying=true
+2026-12-16T16:28:23Z playback.timer.tick.end
+2026-12-16T16:28:23Z playback.timer.tick.begin tick=2
+2026-12-16T16:28:23Z playback.timer.gapless.begin
+2026-12-16T16:28:23Z playback.timer.gapless.end engineRunning=true meter=0.59773 playerNodePlaying=true
+2026-12-16T16:28:23Z playback.timer.tick.end
+2026-12-16T16:28:23Z playback.timer.tick.begin tick=3
+2026-12-16T16:28:23Z playback.timer.gapless.begin
+2026-12-16T16:28:23Z playback.timer.gapless.end engineRunning=true meter=0.07747 playerNodePlaying=true
+2026-12-16T16:28:23Z playback.timer.nowPlayingProgress.begin
+2026-12-16T16:28:23Z playback.timer.nowPlayingProgress.end
+2026-12-16T16:28:23Z playback.timer.tick.end
+2026-12-16T16:28:26Z nowPlaying.update.begin artworkSetting=true backend=gapless
+2026-12-16T16:28:26Z nowPlaying.update.publish
+2026-12-16T16:28:28Z playback.seek.begin backend=gapless duration=1241.385 position=1026.020
+2026-12-16T16:28:28Z playback.request autoPlay=false backend=local queueCount=82 startTime=1026.020
+2026-12-16T16:28:28Z playback.startup.stage generation=9 stage=Local request accepted
+2026-12-16T16:28:28Z playback.startup.stage generation=10 stage=Previous playback backend stopped
+2026-12-16T16:28:28Z playback.startup.stage generation=10 stage=Preparing local audio engine
+2026-12-16T16:28:28Z playback.gapless.prepared duration=1241.385 engineRunning=true graphSampleRate=22050 meter=0.00000 outputSampleRate=44100 playerNodePlaying=true preparationMs=39.6 sourceChannels=1 sourceFrames=27372544 sourceSampleRate=22050
+2026-12-16T16:28:28Z playback.runtime.stage generation=10 stage=Publishing Lock Screen metadata
+2026-12-16T16:28:28Z nowPlaying.update.begin artworkSetting=true backend=gapless
+2026-12-16T16:28:28Z nowPlaying.update.publish
+2026-12-16T16:28:28Z playback.runtime.stage generation=10 stage=Lock Screen metadata published; scheduling playback timer
+2026-12-16T16:28:28Z playback.timer.created
+2026-12-16T16:28:28Z playback.runtime.stage generation=10 stage=Playback timer scheduled
+2026-12-16T16:28:28Z playback.startup.stage generation=10 stage=Local playback started successfully
+2026-12-16T16:28:28Z playback.seek.completed backend=gapless position=1026.020 success=true
+2026-12-16T16:28:29Z playback.timer.tick.begin tick=1
+2026-12-16T16:28:29Z playback.timer.gapless.begin
+2026-12-16T16:28:29Z playback.timer.gapless.end engineRunning=true meter=0.00000 playerNodePlaying=false
+2026-12-16T16:28:29Z playback.runtime.stage generation=10 stage=First playback timer tick completed
+2026-12-16T16:28:29Z playback.timer.nowPlayingProgress.begin
+2026-12-16T16:28:29Z playback.timer.nowPlayingProgress.end
+2026-12-16T16:28:29Z playback.timer.tick.end
+2026-12-16T16:28:29Z playback.timer.tick.begin tick=2
+2026-12-16T16:28:29Z playback.timer.gapless.begin
+2026-12-16T16:28:29Z playback.timer.gapless.end engineRunning=true meter=0.00000 playerNodePlaying=false
+2026-12-16T16:28:29Z playback.timer.tick.end
+2026-12-16T16:28:29Z playback.timer.tick.begin tick=3
+2026-12-16T16:28:29Z playback.timer.gapless.begin
+2026-12-16T16:28:29Z playback.timer.gapless.end engineRunning=true meter=0.00000 playerNodePlaying=false
+2026-12-16T16:28:29Z playback.timer.tick.end
+2026-12-16T16:28:33Z scene.phase.task phase=inactive
+2026-12-16T16:28:34Z scene.phase.task phase=background
+2026-12-16T16:29:08Z playback.audio_route.bluetooth_removed paused=false reason=2 wasPlaying=false
+2026-12-16T16:29:09Z audio.session.interruption.began wasPlaying=false
+2026-12-16T17:17:44Z scene.phase.task phase=inactive
+2026-12-16T17:17:44Z playback.audio_route.bluetooth_removed paused=false reason=0 wasPlaying=false
+2026-12-16T17:17:44Z scene.phase.task phase=active
+2026-12-16T17:17:44Z scene.active.refresh.begin
+2026-12-16T17:17:44Z download.resume.request active=false background=true backgroundRecordCount=0 remoteTrackCount=13530 savedCount=0
+2026-12-16T17:17:44Z download.resume.deferred backgroundRecordCount=0 reason=no_saved_ids_or_records savedCount=0
+2026-12-16T17:17:44Z scene.active.refresh.end
+2026-12-16T17:17:46Z navigation.settings.open from=3
+2026-12-16T17:17:48Z settings.category.opened category=reported-errors
+2026-12-16T17:18:02Z scene.phase.task phase=inactive
+2026-12-16T17:18:03Z scene.phase.task phase=background
+2026-12-16T18:03:01Z diagnostics.ready location=Documents/Resonance-Diagnostics.log
+2026-12-16T18:03:01Z library.folder_bookmark.restore result=access-started stale=false
+2026-12-16T18:03:01Z app.init
+2026-12-16T18:03:01Z cast.sdk.initialized
+2026-12-16T18:03:01Z scene.phase.task phase=inactive
+2026-12-16T18:03:01Z scene.phase.task phase=active
+2026-12-16T18:03:01Z scene.active.refresh.begin
+2026-12-16T18:03:01Z remote.catalogCheck.begin backend=Navidrome / Subsonic force=false trackCount=13530
+2026-12-16T18:03:02Z remote.catalogCache.activated trackCount=13530
+2026-12-16T18:03:03Z remote.browse.prewarm durationMs=822 projection=artists trackCount=13530
+2026-12-16T18:03:04Z audio.session.interruption.began wasPlaying=false
+2026-12-16T18:03:04Z carplay.lifecycle.connected error=none rootInstalled=true
+2026-12-16T18:03:10Z library.cached.fileprovider.rebase changedCount=0 trackCount=8161
+2026-12-16T18:03:19Z library.cached.fileprovider.rebase changedCount=0 trackCount=8161
+2026-12-16T18:03:19Z download.resume.request active=false background=true backgroundRecordCount=0 remoteTrackCount=13530 savedCount=0
+2026-12-16T18:03:19Z download.resume.deferred backgroundRecordCount=0 reason=no_saved_ids_or_records savedCount=0
+2026-12-16T18:03:19Z scene.active.refresh.end
+2026-12-16T18:03:22Z playback.request autoPlay=true backend=local queueCount=82 startTime=1041.000
+2026-12-16T18:03:22Z playback.startup.stage generation=0 stage=Local request accepted
+2026-12-16T18:03:22Z playback.startup.stage generation=1 stage=Previous playback backend stopped
+2026-12-16T18:03:22Z playback.startup.stage generation=1 stage=Preparing local audio engine
+2026-12-16T18:03:23Z playback.gapless.prepared duration=1241.385 engineRunning=true graphSampleRate=22050 meter=0.00000 outputSampleRate=44100 playerNodePlaying=true preparationMs=785.4 sourceChannels=1 sourceFrames=27372544 sourceSampleRate=22050
+2026-12-16T18:03:23Z playback.trackStarted.callback.begin
+2026-12-16T18:03:23Z playback.trackStarted.callback.end
+2026-12-16T18:03:23Z playback.runtime.stage generation=1 stage=Publishing Lock Screen metadata
+2026-12-16T18:03:23Z nowPlaying.update.begin artworkSetting=true backend=gapless
+2026-12-16T18:03:23Z nowPlaying.update.publish
+2026-12-16T18:03:23Z playback.runtime.stage generation=1 stage=Lock Screen metadata published; scheduling playback timer
+2026-12-16T18:03:23Z playback.timer.created
+2026-12-16T18:03:23Z playback.runtime.stage generation=1 stage=Playback timer scheduled
+2026-12-16T18:03:23Z playback.startup.stage generation=1 stage=Local playback started successfully
+2026-12-16T18:03:25Z lyrics.local.rescan.begin
+2026-12-16T18:03:25Z artwork.local.thumbnail bytes=515408 durationMs=1554 pixels=756 result=ready
+2026-12-16T18:03:25Z artwork.local.thumbnail bytes=515408 durationMs=1554 pixels=756 result=ready
+2026-12-16T18:03:25Z artwork.local.thumbnail bytes=515408 durationMs=1554 pixels=756 result=ready
+2026-12-16T18:03:25Z playback.audio_route.changed currentBluetooth=false previousBluetooth=false reason=3
+2026-12-16T18:03:25Z lyrics.local.lookup audioExists=true audioURL=true overrideCandidate=true requestedSiblingSearch=true selectedFolderBookmark=true siblingCandidate=false siblingExists=false
+2026-12-16T18:03:25Z lyrics.local.lookup.result candidate=none parsed=false
+2026-12-16T18:03:25Z lyrics.local.lookup audioExists=true audioURL=true overrideCandidate=true requestedSiblingSearch=true selectedFolderBookmark=true siblingCandidate=false siblingExists=false
+2026-12-16T18:03:25Z lyrics.local.lookup.result candidate=none parsed=false
+2026-12-16T18:03:26Z playback.timer.tick.begin tick=1
+2026-12-16T18:03:26Z playback.timer.gapless.begin
+2026-12-16T18:03:26Z playback.timer.gapless.end engineRunning=true meter=0.53118 playerNodePlaying=true
+2026-12-16T18:03:26Z playback.runtime.stage generation=1 stage=First playback timer tick completed
+2026-12-16T18:03:26Z playback.timer.nowPlayingProgress.begin
+2026-12-16T18:03:26Z playback.timer.nowPlayingProgress.end
+2026-12-16T18:03:26Z playback.timer.tick.end
+2026-12-16T18:03:26Z nowPlaying.artwork.handlerPrepared bytes=2030356
+2026-12-16T18:03:26Z playback.timer.tick.begin tick=2
+2026-12-16T18:03:26Z playback.timer.gapless.begin
+2026-12-16T18:03:26Z playback.timer.gapless.end engineRunning=true meter=0.05703 playerNodePlaying=true
+2026-12-16T18:03:26Z playback.timer.tick.end
+2026-12-16T18:03:27Z playback.timer.tick.begin tick=3
+2026-12-16T18:03:27Z playback.timer.gapless.begin
+2026-12-16T18:03:27Z playback.timer.gapless.end engineRunning=true meter=0.00046 playerNodePlaying=true
+2026-12-16T18:03:27Z playback.timer.nowPlayingProgress.begin
+2026-12-16T18:03:27Z playback.timer.nowPlayingProgress.end
+2026-12-16T18:03:27Z playback.timer.tick.end
+2026-12-16T18:03:28Z lyrics.lookup.completed found=false synced=false
+2026-12-16T18:03:53Z scene.phase.task phase=inactive
+2026-12-16T18:03:53Z scene.phase.task phase=background
+2026-12-16T18:06:44Z playback.gapless.boundary.begin preloadedTarget=true queueIndex=4 repeatMode=Off targetAvailable=true
+2026-12-16T18:06:44Z playback.gapless.preload result=complete
+2026-12-16T18:06:44Z nowPlaying.update.begin artworkSetting=true backend=gapless
+2026-12-16T18:06:44Z nowPlaying.update.publish
+2026-12-16T18:06:44Z playback.gapless.boundary.end result=advanced
+2026-12-16T18:06:44Z lyrics.local.lookup audioExists=true audioURL=true overrideCandidate=true requestedSiblingSearch=true selectedFolderBookmark=true siblingCandidate=false siblingExists=false
+2026-12-16T18:06:44Z lyrics.local.lookup.result candidate=none parsed=false
+2026-12-16T18:06:44Z nowPlaying.artwork.handlerPrepared bytes=2030356
+2026-12-16T18:06:47Z lyrics.lookup.completed found=false synced=false
+2026-12-16T18:12:35Z carplay.lifecycle.disconnected
+2026-12-16T18:12:35Z playback.audio_route.changed currentBluetooth=false previousBluetooth=false reason=2
+2026-12-16T18:12:36Z nowPlaying.update.begin artworkSetting=true backend=gapless
+2026-12-16T18:12:36Z nowPlaying.update.publish
+2026-12-16T18:12:36Z audio.session.interruption.began backend=gapless generation=1 wasPlaying=true
+2026-12-16T18:33:46Z playback.audio_route.bluetooth_removed paused=false reason=0 wasPlaying=false
+2026-12-16T18:55:46Z scene.phase.task phase=inactive
+2026-12-16T18:55:47Z scene.phase.task phase=active
+2026-12-16T18:55:47Z scene.active.refresh.begin
+2026-12-16T18:55:47Z download.resume.request active=false background=true backgroundRecordCount=0 remoteTrackCount=13530 savedCount=0
+2026-12-16T18:55:47Z download.resume.deferred backgroundRecordCount=0 reason=no_saved_ids_or_records savedCount=0
+2026-12-16T18:55:47Z scene.active.refresh.end
+2026-12-16T18:55:48Z scene.phase.task phase=inactive
+2026-12-16T18:55:49Z scene.phase.task phase=background
+2026-12-16T18:56:15Z diagnostics.ready location=Documents/Resonance-Diagnostics.log
+2026-12-16T18:56:15Z library.folder_bookmark.restore result=access-started stale=false
+2026-12-16T18:56:15Z app.init
+2026-12-16T18:56:15Z cast.sdk.initialized
+2026-12-16T18:56:15Z scene.phase.task phase=inactive
+2026-12-16T18:56:15Z battery.monitor.visibility active=false allowed=false fullScreen=false sheet=false visible=false
+2026-12-16T18:56:15Z scene.phase.task phase=active
+2026-12-16T18:56:15Z scene.active.refresh.begin
+2026-12-16T18:56:16Z remote.catalogCheck.begin backend=Navidrome / Subsonic force=false trackCount=13530
+2026-12-16T18:56:16Z remote.catalogCache.activated trackCount=13530
+2026-12-16T18:56:17Z remote.browse.prewarm durationMs=917 projection=artists trackCount=13530
+2026-12-16T18:56:19Z library.cached.fileprovider.rebase changedCount=0 trackCount=8161
+2026-12-16T18:56:26Z library.cached.fileprovider.rebase changedCount=0 trackCount=8161
+2026-12-16T18:56:26Z scene.phase.task phase=inactive
+2026-12-16T18:56:26Z download.resume.request active=false background=true backgroundRecordCount=0 remoteTrackCount=13530 savedCount=0
+2026-12-16T18:56:26Z download.resume.deferred backgroundRecordCount=0 reason=no_saved_ids_or_records savedCount=0
+2026-12-16T18:56:26Z scene.active.refresh.end
+2026-12-16T18:56:26Z scene.phase.task phase=active
+2026-12-16T18:56:26Z scene.active.refresh.begin
+2026-12-16T18:56:26Z download.resume.request active=false background=true backgroundRecordCount=0 remoteTrackCount=13530 savedCount=0
+2026-12-16T18:56:26Z download.resume.deferred backgroundRecordCount=0 reason=no_saved_ids_or_records savedCount=0
+2026-12-16T18:56:26Z scene.active.refresh.end
+2026-12-16T18:56:26Z scene.phase.task phase=background
+2026-12-16T19:44:36Z playback.audio_route.bluetooth_added reason=0 resumed=false wasPlaying=false
+2026-12-16T19:59:43Z scene.phase.task phase=inactive
+2026-12-16T19:59:43Z playback.audio_route.changed currentBluetooth=true previousBluetooth=true reason=0
+2026-12-16T19:59:44Z scene.phase.task phase=active
+2026-12-16T19:59:44Z scene.active.refresh.begin
+2026-12-16T19:59:44Z download.resume.request active=false background=true backgroundRecordCount=0 remoteTrackCount=13530 savedCount=0
+2026-12-16T19:59:44Z download.resume.deferred backgroundRecordCount=0 reason=no_saved_ids_or_records savedCount=0
+2026-12-16T19:59:44Z scene.active.refresh.end
+2026-12-16T19:59:45Z scene.phase.task phase=inactive
+2026-12-16T19:59:46Z scene.phase.task phase=background
+2026-12-16T22:01:14Z scene.phase.task phase=inactive
+2026-12-16T22:01:14Z playback.audio_route.bluetooth_removed paused=false reason=0 wasPlaying=false
+2026-12-16T22:01:14Z scene.phase.task phase=active
+2026-12-16T22:01:14Z scene.active.refresh.begin
+2026-12-16T22:01:14Z download.resume.request active=false background=true backgroundRecordCount=0 remoteTrackCount=13530 savedCount=0
+2026-12-16T22:01:14Z download.resume.deferred backgroundRecordCount=0 reason=no_saved_ids_or_records savedCount=0
+2026-12-16T22:01:14Z scene.active.refresh.end
+2026-12-16T22:01:20Z playback.request autoPlay=true backend=local queueCount=82 startTime=352.000
+2026-12-16T22:01:20Z playback.startup.stage generation=0 stage=Local request accepted
+2026-12-16T22:01:20Z playback.startup.stage generation=1 stage=Previous playback backend stopped
+2026-12-16T22:01:20Z playback.startup.stage generation=1 stage=Preparing local audio engine
+2026-12-16T22:01:21Z playback.gapless.prepared duration=1469.498 engineRunning=true graphSampleRate=22050 meter=0.00000 outputSampleRate=44100 playerNodePlaying=true preparationMs=250.8 sourceChannels=1 sourceFrames=32402432 sourceSampleRate=22050
+2026-12-16T22:01:21Z playback.trackStarted.callback.begin
+2026-12-16T22:01:21Z playback.trackStarted.callback.end
+2026-12-16T22:01:21Z playback.runtime.stage generation=1 stage=Publishing Lock Screen metadata
+2026-12-16T22:01:21Z nowPlaying.update.begin artworkSetting=true backend=gapless
+2026-12-16T22:01:21Z nowPlaying.update.publish
+2026-12-16T22:01:21Z playback.runtime.stage generation=1 stage=Lock Screen metadata published; scheduling playback timer
+2026-12-16T22:01:21Z playback.timer.created
+2026-12-16T22:01:21Z playback.runtime.stage generation=1 stage=Playback timer scheduled
+2026-12-16T22:01:21Z playback.startup.stage generation=1 stage=Local playback started successfully
+2026-12-16T22:01:21Z lyrics.local.rescan.begin
+2026-12-16T22:01:21Z battery.monitor.visibility active=true allowed=true fullScreen=false sheet=false visible=true
+2026-12-16T22:01:21Z battery.monitor.started
+2026-12-16T22:01:21Z battery.route.disconnected
+2026-12-16T22:01:21Z artwork.local.thumbnail bytes=515408 durationMs=591 pixels=756 result=ready
+2026-12-16T22:01:21Z artwork.local.thumbnail bytes=515408 durationMs=591 pixels=756 result=ready
+2026-12-16T22:01:21Z artwork.local.thumbnail bytes=515408 durationMs=591 pixels=756 result=ready
+2026-12-16T22:01:22Z lyrics.local.lookup audioExists=true audioURL=true overrideCandidate=true requestedSiblingSearch=true selectedFolderBookmark=true siblingCandidate=false siblingExists=false
+2026-12-16T22:01:22Z lyrics.local.lookup audioExists=true audioURL=true overrideCandidate=true requestedSiblingSearch=true selectedFolderBookmark=true siblingCandidate=false siblingExists=false
+2026-12-16T22:01:22Z lyrics.local.lookup.result candidate=none parsed=false
+2026-12-16T22:01:22Z lyrics.local.lookup.result candidate=none parsed=false
+2026-12-16T22:01:22Z nowPlaying.artwork.handlerPrepared bytes=2030356
+2026-12-16T22:01:22Z playback.timer.tick.begin tick=1
+2026-12-16T22:01:22Z playback.timer.gapless.begin
+2026-12-16T22:01:22Z playback.timer.gapless.end engineRunning=true meter=0.00044 playerNodePlaying=true
+2026-12-16T22:01:22Z playback.runtime.stage generation=1 stage=First playback timer tick completed
+2026-12-16T22:01:22Z playback.timer.nowPlayingProgress.begin
+2026-12-16T22:01:22Z playback.timer.nowPlayingProgress.end
+2026-12-16T22:01:22Z playback.timer.tick.end
+2026-12-16T22:01:22Z playback.timer.tick.begin tick=2
+2026-12-16T22:01:22Z playback.timer.gapless.begin
+2026-12-16T22:01:22Z playback.timer.gapless.end engineRunning=true meter=0.00048 playerNodePlaying=true
+2026-12-16T22:01:22Z playback.timer.tick.end
+2026-12-16T22:01:22Z playback.timer.tick.begin tick=3
+2026-12-16T22:01:22Z playback.timer.gapless.begin
+2026-12-16T22:01:22Z playback.timer.gapless.end engineRunning=true meter=0.00044 playerNodePlaying=true
+2026-12-16T22:01:22Z playback.timer.tick.end
+2026-12-16T22:01:23Z carplay.lifecycle.connected error=none rootInstalled=true
+2026-12-16T22:01:25Z playback.audio_route.changed currentBluetooth=false previousBluetooth=false reason=1
+2026-12-16T22:01:25Z battery.route.disconnected
+2026-12-16T22:01:25Z playback.seek.begin backend=gapless duration=1469.498 position=341.185
+2026-12-16T22:01:25Z playback.request autoPlay=true backend=local queueCount=82 startTime=341.185
+2026-12-16T22:01:25Z playback.startup.stage generation=1 stage=Local request accepted
+2026-12-16T22:01:25Z playback.startup.stage generation=2 stage=Previous playback backend stopped
+2026-12-16T22:01:25Z playback.startup.stage generation=2 stage=Preparing local audio engine
+2026-12-16T22:01:25Z playback.gapless.prepared duration=1469.498 engineRunning=true graphSampleRate=22050 meter=0.00000 outputSampleRate=48000 playerNodePlaying=true preparationMs=38.8 sourceChannels=1 sourceFrames=32402432 sourceSampleRate=22050
+2026-12-16T22:01:25Z playback.runtime.stage generation=2 stage=Publishing Lock Screen metadata
+2026-12-16T22:01:25Z nowPlaying.update.begin artworkSetting=true backend=gapless
+2026-12-16T22:01:25Z nowPlaying.update.publish
+2026-12-16T22:01:25Z playback.runtime.stage generation=2 stage=Lock Screen metadata published; scheduling playback timer
+2026-12-16T22:01:25Z playback.timer.created
+2026-12-16T22:01:25Z playback.runtime.stage generation=2 stage=Playback timer scheduled
+2026-12-16T22:01:25Z playback.startup.stage generation=2 stage=Local playback started successfully
+2026-12-16T22:01:25Z playback.seek.completed backend=gapless position=341.185 success=true
+2026-12-16T22:01:25Z lyrics.local.rescan.begin
+2026-12-16T22:01:25Z lyrics.local.lookup audioExists=true audioURL=true overrideCandidate=true requestedSiblingSearch=true selectedFolderBookmark=true siblingCandidate=false siblingExists=false
+2026-12-16T22:01:25Z lyrics.local.lookup.result candidate=none parsed=false
+2026-12-16T22:01:26Z playback.timer.tick.begin tick=1
+2026-12-16T22:01:26Z playback.timer.gapless.begin
+2026-12-16T22:01:26Z playback.timer.gapless.end engineRunning=true meter=0.18146 playerNodePlaying=true
+2026-12-16T22:01:26Z playback.runtime.stage generation=2 stage=First playback timer tick completed
+2026-12-16T22:01:26Z playback.timer.nowPlayingProgress.begin
+2026-12-16T22:01:26Z playback.timer.nowPlayingProgress.end
+2026-12-16T22:01:26Z playback.timer.tick.end
+2026-12-16T22:01:26Z playback.timer.tick.begin tick=2
+2026-12-16T22:01:26Z playback.timer.gapless.begin
+2026-12-16T22:01:26Z playback.timer.gapless.end engineRunning=true meter=0.10552 playerNodePlaying=true
+2026-12-16T22:01:26Z playback.timer.tick.end
+2026-12-16T22:01:27Z playback.timer.tick.begin tick=3
+2026-12-16T22:01:27Z playback.timer.gapless.begin
+2026-12-16T22:01:27Z playback.timer.gapless.end engineRunning=true meter=0.00049 playerNodePlaying=true
+2026-12-16T22:01:27Z playback.timer.nowPlayingProgress.begin
+2026-12-16T22:01:27Z playback.timer.nowPlayingProgress.end
+2026-12-16T22:01:27Z playback.timer.tick.end
+2026-12-16T22:01:30Z lyrics.lookup.completed found=false synced=false
+2026-12-16T22:01:51Z carplay.search.opened scope=local
+2026-12-16T22:02:07Z carplay.search.opened scope=local
+2026-12-16T22:02:14Z carplay.search.results count=4 queryLength=1 scope=local
+2026-12-16T22:02:14Z carplay.search.results count=2 queryLength=2 scope=local
+2026-12-16T22:02:14Z carplay.search.results count=0 queryLength=3 scope=local
+2026-12-16T22:02:15Z carplay.search.results count=0 queryLength=4 scope=local
+2026-12-16T22:02:36Z carplay.search.opened scope=local
+2026-12-16T22:02:37Z carplay.search.results count=3 queryLength=1 scope=local
+2026-12-16T22:02:38Z carplay.search.results count=1 queryLength=2 scope=local
+2026-12-16T22:02:38Z carplay.search.results count=1 queryLength=3 scope=local
+2026-12-16T22:02:39Z carplay.search.result.dismissed error=none success=true
+2026-12-16T22:02:39Z carplay.selection entity=artist id=albumArtist|dennis e. taylor source=local
+2026-12-16T22:02:40Z carplay.selection entity=album id=Dennis E. Taylor|The Infinite Extent source=local
+2026-12-16T22:02:41Z carplay.selection entity=track id=D648F48C-03AD-43C3-9679-D96A94537EF3 source=local
+2026-12-16T22:02:41Z playback.request autoPlay=true backend=local queueCount=75 startTime=0.000
+2026-12-16T22:02:41Z playback.startup.stage generation=2 stage=Local request accepted
+2026-12-16T22:02:42Z playback.startup.stage generation=3 stage=Previous playback backend stopped
+2026-12-16T22:02:42Z playback.startup.stage generation=3 stage=Preparing local audio engine
+2026-12-16T22:02:42Z playback.gapless.prepared duration=105.260 engineRunning=true graphSampleRate=44100 meter=0.00000 outputSampleRate=44100 playerNodePlaying=true preparationMs=60.4 sourceChannels=2 sourceFrames=4641966 sourceSampleRate=44100
+2026-12-16T22:02:42Z playback.trackStarted.callback.begin
+2026-12-16T22:02:42Z playback.trackStarted.callback.end
+2026-12-16T22:02:42Z playback.runtime.stage generation=3 stage=Publishing Lock Screen metadata
+2026-12-16T22:02:42Z nowPlaying.update.begin artworkSetting=true backend=gapless
+2026-12-16T22:02:42Z nowPlaying.update.publish
+2026-12-16T22:02:42Z playback.runtime.stage generation=3 stage=Lock Screen metadata published; scheduling playback timer
+2026-12-16T22:02:42Z playback.timer.created
+2026-12-16T22:02:42Z playback.runtime.stage generation=3 stage=Playback timer scheduled
+2026-12-16T22:02:42Z playback.startup.stage generation=3 stage=Local playback started successfully
+2026-12-16T22:02:42Z lyrics.local.rescan.begin
+2026-12-16T22:02:42Z nowPlaying.artwork.handlerPrepared bytes=114100
+2026-12-16T22:02:42Z lyrics.local.lookup audioExists=true audioURL=true overrideCandidate=true requestedSiblingSearch=true selectedFolderBookmark=true siblingCandidate=false siblingExists=false
+2026-12-16T22:02:42Z lyrics.local.lookup.result candidate=none parsed=false
+2026-12-16T22:02:42Z lyrics.local.lookup audioExists=true audioURL=true overrideCandidate=true requestedSiblingSearch=true selectedFolderBookmark=true siblingCandidate=false siblingExists=false
+2026-12-16T22:02:42Z lyrics.local.lookup.result candidate=none parsed=false
+2026-12-16T22:02:42Z playback.timer.tick.begin tick=1
+2026-12-16T22:02:42Z playback.timer.gapless.begin
+2026-12-16T22:02:42Z playback.timer.gapless.end engineRunning=true meter=0.00084 playerNodePlaying=true
+2026-12-16T22:02:42Z playback.runtime.stage generation=3 stage=First playback timer tick completed
+2026-12-16T22:02:42Z playback.timer.tick.end
+2026-12-16T22:02:43Z playback.timer.tick.begin tick=2
+2026-12-16T22:02:43Z playback.timer.gapless.begin
+2026-12-16T22:02:43Z playback.timer.gapless.end engineRunning=true meter=0.78974 playerNodePlaying=true
+2026-12-16T22:02:43Z playback.timer.nowPlayingProgress.begin
+2026-12-16T22:02:43Z playback.timer.nowPlayingProgress.end
+2026-12-16T22:02:43Z playback.timer.tick.end
+2026-12-16T22:02:43Z playback.timer.tick.begin tick=3
+2026-12-16T22:02:43Z playback.timer.gapless.begin
+2026-12-16T22:02:43Z playback.timer.gapless.end engineRunning=true meter=0.60890 playerNodePlaying=true
+2026-12-16T22:02:43Z playback.timer.tick.end
+2026-12-16T22:02:46Z lyrics.lookup.completed found=false synced=false
+2026-12-16T22:02:56Z nowPlaying.update.begin artworkSetting=true backend=gapless
+2026-12-16T22:02:56Z nowPlaying.update.publish
+2026-12-16T22:02:58Z navigation.swipe.back
+2026-12-16T22:02:58Z battery.monitor.visibility active=true allowed=false fullScreen=false sheet=false visible=false
+2026-12-16T22:02:59Z navigation.swipe.back
+2026-12-16T22:03:02Z playback.request autoPlay=true backend=local queueCount=82 startTime=352.000
+2026-12-16T22:03:02Z playback.startup.stage generation=3 stage=Local request accepted
+2026-12-16T22:03:02Z playback.startup.stage generation=4 stage=Previous playback backend stopped
+2026-12-16T22:03:02Z playback.startup.stage generation=4 stage=Preparing local audio engine
+2026-12-16T22:03:02Z playback.gapless.prepared duration=1469.498 engineRunning=true graphSampleRate=22050 meter=0.00000 outputSampleRate=44100 playerNodePlaying=true preparationMs=44.5 sourceChannels=1 sourceFrames=32402432 sourceSampleRate=22050
+2026-12-16T22:03:02Z playback.trackStarted.callback.begin
+2026-12-16T22:03:02Z playback.trackStarted.callback.end
+2026-12-16T22:03:02Z playback.runtime.stage generation=4 stage=Publishing Lock Screen metadata
+2026-12-16T22:03:02Z nowPlaying.update.begin artworkSetting=true backend=gapless
+2026-12-16T22:03:02Z nowPlaying.update.publish
+2026-12-16T22:03:02Z playback.runtime.stage generation=4 stage=Lock Screen metadata published; scheduling playback timer
+2026-12-16T22:03:02Z playback.timer.created
+2026-12-16T22:03:02Z playback.runtime.stage generation=4 stage=Playback timer scheduled
+2026-12-16T22:03:02Z playback.startup.stage generation=4 stage=Local playback started successfully
+2026-12-16T22:03:04Z lyrics.local.rescan.begin
+2026-12-16T22:03:04Z battery.monitor.visibility active=true allowed=true fullScreen=false sheet=false visible=true
+2026-12-16T22:03:04Z battery.monitor.started
+2026-12-16T22:03:04Z battery.route.disconnected
+2026-12-16T22:03:04Z artwork.local.thumbnail bytes=515408 durationMs=1031 pixels=756 result=ready
+2026-12-16T22:03:04Z artwork.local.thumbnail bytes=515408 durationMs=1031 pixels=756 result=ready
+2026-12-16T22:03:04Z artwork.local.thumbnail bytes=515408 durationMs=1031 pixels=756 result=ready
+2026-12-16T22:03:04Z artwork.local.thumbnail bytes=515408 durationMs=545 pixels=126 result=ready
+2026-12-16T22:03:04Z lyrics.local.lookup audioExists=true audioURL=true overrideCandidate=true requestedSiblingSearch=true selectedFolderBookmark=true siblingCandidate=false siblingExists=false
+2026-12-16T22:03:04Z lyrics.local.lookup.result candidate=none parsed=false
+2026-12-16T22:03:04Z lyrics.local.lookup audioExists=true audioURL=true overrideCandidate=true requestedSiblingSearch=true selectedFolderBookmark=true siblingCandidate=false siblingExists=false
+2026-12-16T22:03:04Z lyrics.local.lookup.result candidate=none parsed=false
+2026-12-16T22:03:04Z playback.timer.tick.begin tick=1
+2026-12-16T22:03:04Z playback.timer.gapless.begin
+2026-12-16T22:03:04Z playback.timer.gapless.end engineRunning=true meter=0.26343 playerNodePlaying=true
+2026-12-16T22:03:04Z playback.runtime.stage generation=4 stage=First playback timer tick completed
+2026-12-16T22:03:04Z playback.timer.nowPlayingProgress.begin
+2026-12-16T22:03:04Z playback.timer.nowPlayingProgress.end
+2026-12-16T22:03:04Z playback.timer.tick.end
+2026-12-16T22:03:04Z nowPlaying.artwork.handlerPrepared bytes=2030356
+2026-12-16T22:03:05Z playback.timer.tick.begin tick=2
+2026-12-16T22:03:05Z playback.timer.gapless.begin
+2026-12-16T22:03:05Z playback.timer.gapless.end engineRunning=true meter=0.42115 playerNodePlaying=true
+2026-12-16T22:03:05Z playback.timer.tick.end
+2026-12-16T22:03:05Z playback.timer.tick.begin tick=3
+2026-12-16T22:03:05Z playback.timer.gapless.begin
+2026-12-16T22:03:05Z playback.timer.gapless.end engineRunning=true meter=0.36206 playerNodePlaying=true
+2026-12-16T22:03:05Z playback.timer.tick.end
+2026-12-16T22:03:31Z scene.phase.task phase=inactive
+2026-12-16T22:03:31Z battery.monitor.visibility active=false allowed=false fullScreen=false sheet=false visible=true
+2026-12-16T22:03:32Z scene.phase.task phase=background
+2026-12-16T22:09:27Z scene.phase.task phase=inactive
+2026-12-16T22:09:27Z scene.phase.task phase=active
+2026-12-16T22:09:27Z scene.active.refresh.begin
+2026-12-16T22:09:27Z battery.monitor.visibility active=true allowed=true fullScreen=false sheet=false visible=true
+2026-12-16T22:09:27Z battery.monitor.started
+2026-12-16T22:09:27Z battery.route.disconnected
+2026-12-16T22:09:27Z download.resume.request active=false background=true backgroundRecordCount=0 remoteTrackCount=13530 savedCount=0
+2026-12-16T22:09:27Z download.resume.deferred backgroundRecordCount=0 reason=no_saved_ids_or_records savedCount=0
+2026-12-16T22:09:27Z scene.active.refresh.end
+2026-12-16T22:09:30Z navigation.swipe.back
+2026-12-16T22:09:30Z battery.monitor.visibility active=true allowed=false fullScreen=false sheet=false visible=false
+2026-12-16T22:09:30Z navigation.swipe.back
+2026-12-16T22:09:32Z navigation.swipe.back
+2026-12-16T22:10:07Z alphabet.touch.begin columnWidth=32.0 globalMaxX=33.0 globalMinX=1.0 globalX=11.3 globalY=608.7 height=730.0 hitWidth=32.0 leftHanded=true phase=changed surface=artists width=32.0 x=10.3 y=488.7
+2026-12-16T22:10:07Z alphabet.gesture.begin surface=artists
+2026-12-16T22:10:07Z alphabet.selection index=23 key=Y surface=artists
+2026-12-16T22:10:07Z alphabet.selection index=22 key=W surface=artists
+2026-12-16T22:10:07Z alphabet.selection index=23 key=Y surface=artists
+2026-12-16T22:10:07Z alphabet.touch.end columnWidth=32.0 firstX=10.3 firstY=488.7 globalMaxX=33.0 globalMinX=1.0 globalX=16.3 globalY=613.3 height=730.0 hitWidth=32.0 leftHanded=true phase=ended samples=19 surface=artists width=32.0 x=15.3 y=493.3
+2026-12-16T22:10:07Z alphabet.gesture.end selected=Y surface=artists
+2026-12-16T22:10:24Z playback.request autoPlay=true backend=local queueCount=12 startTime=0.000
+2026-12-16T22:10:24Z playback.startup.stage generation=4 stage=Local request accepted
+2026-12-16T22:10:24Z playback.startup.stage generation=5 stage=Previous playback backend stopped
+2026-12-16T22:10:24Z playback.startup.stage generation=5 stage=Preparing local audio engine
+2026-12-16T22:10:24Z playback.gapless.prepared duration=332.453 engineRunning=true graphSampleRate=44100 meter=0.00000 outputSampleRate=44100 playerNodePlaying=true preparationMs=64.4 sourceChannels=2 sourceFrames=14661192 sourceSampleRate=44100
+2026-12-16T22:10:24Z playback.trackStarted.callback.begin
+2026-12-16T22:10:24Z playback.trackStarted.callback.end
+2026-12-16T22:10:24Z playback.runtime.stage generation=5 stage=Publishing Lock Screen metadata
+2026-12-16T22:10:24Z nowPlaying.update.begin artworkSetting=true backend=gapless
+2026-12-16T22:10:24Z nowPlaying.update.publish
+2026-12-16T22:10:24Z playback.runtime.stage generation=5 stage=Lock Screen metadata published; scheduling playback timer
+2026-12-16T22:10:24Z playback.timer.created
+2026-12-16T22:10:24Z playback.runtime.stage generation=5 stage=Playback timer scheduled
+2026-12-16T22:10:24Z playback.startup.stage generation=5 stage=Local playback started successfully
+2026-12-16T22:10:25Z lyrics.local.rescan.begin
+2026-12-16T22:10:25Z battery.monitor.visibility active=true allowed=true fullScreen=false sheet=false visible=true
+2026-12-16T22:10:25Z battery.monitor.started
+2026-12-16T22:10:25Z battery.route.disconnected
+2026-12-16T22:10:25Z artwork.local.thumbnail bytes=120447 durationMs=155 pixels=126 result=ready
+2026-12-16T22:10:25Z lyrics.local.lookup audioExists=true audioURL=true overrideCandidate=true requestedSiblingSearch=false selectedFolderBookmark=true siblingCandidate=false siblingExists=false
+2026-12-16T22:10:25Z lyrics.local.lookup.result candidate=none parsed=false
+2026-12-16T22:10:25Z lyrics.local.lookup audioExists=true audioURL=true overrideCandidate=true requestedSiblingSearch=false selectedFolderBookmark=true siblingCandidate=false siblingExists=false
+2026-12-16T22:10:25Z lyrics.local.lookup.result candidate=none parsed=false
+2026-12-16T22:10:25Z nowPlaying.artwork.handlerPrepared bytes=152951
+2026-12-16T22:10:25Z playback.timer.tick.begin tick=1
+2026-12-16T22:10:25Z playback.timer.gapless.begin
+2026-12-16T22:10:25Z playback.timer.gapless.end engineRunning=true meter=0.00000 playerNodePlaying=true
+2026-12-16T22:10:25Z playback.runtime.stage generation=5 stage=First playback timer tick completed
+2026-12-16T22:10:25Z playback.timer.tick.end
+2026-12-16T22:10:25Z playback.timer.tick.begin tick=2
+2026-12-16T22:10:25Z playback.timer.gapless.begin
+2026-12-16T22:10:25Z playback.timer.gapless.end engineRunning=true meter=0.04593 playerNodePlaying=true
+2026-12-16T22:10:25Z playback.timer.tick.end
+2026-12-16T22:10:25Z playback.timer.tick.begin tick=3
+2026-12-16T22:10:25Z playback.timer.gapless.begin
+2026-12-16T22:10:25Z playback.timer.gapless.end engineRunning=true meter=0.03685 playerNodePlaying=true
+2026-12-16T22:10:25Z playback.timer.tick.end
+2026-12-16T22:10:28Z lyrics.lookup.completed found=true synced=true
+2026-12-16T22:10:54Z scene.phase.task phase=inactive
+2026-12-16T22:10:54Z battery.monitor.visibility active=false allowed=false fullScreen=false sheet=false visible=true
+2026-12-16T22:10:54Z scene.phase.task phase=active
+2026-12-16T22:10:54Z scene.active.refresh.begin
+2026-12-16T22:10:54Z battery.monitor.visibility active=true allowed=true fullScreen=false sheet=false visible=true
+2026-12-16T22:10:54Z battery.monitor.started
+2026-12-16T22:10:54Z battery.route.disconnected
+2026-12-16T22:10:54Z scene.phase.task phase=background
+2026-12-16T22:10:54Z battery.monitor.visibility active=false allowed=false fullScreen=false sheet=false visible=true
+2026-12-16T22:10:54Z download.resume.request active=false background=true backgroundRecordCount=0 remoteTrackCount=13530 savedCount=0
+2026-12-16T22:10:54Z download.resume.deferred backgroundRecordCount=0 reason=no_saved_ids_or_records savedCount=0
+2026-12-16T22:10:54Z scene.active.refresh.end
+2026-12-16T22:15:57Z playback.gapless.boundary.begin preloadedTarget=true queueIndex=0 repeatMode=Off targetAvailable=true
+2026-12-16T22:15:57Z playback.gapless.preload result=complete
+2026-12-16T22:15:57Z nowPlaying.update.begin artworkSetting=true backend=gapless
+2026-12-16T22:15:57Z nowPlaying.update.publish
+2026-12-16T22:15:57Z playback.gapless.boundary.end result=advanced
+2026-12-16T22:15:57Z nowPlaying.artwork.handlerPrepared bytes=152951
+2026-12-16T22:15:57Z lyrics.local.lookup audioExists=true audioURL=true overrideCandidate=true requestedSiblingSearch=false selectedFolderBookmark=true siblingCandidate=false siblingExists=false
+2026-12-16T22:15:57Z lyrics.local.lookup.result candidate=none parsed=false
+2026-12-16T22:15:58Z lyrics.lookup.completed found=true synced=true
+2026-12-16T22:23:53Z playback.gapless.boundary.begin preloadedTarget=true queueIndex=1 repeatMode=Off targetAvailable=true
+2026-12-16T22:23:53Z playback.gapless.preload result=complete
+2026-12-16T22:23:53Z nowPlaying.update.begin artworkSetting=true backend=gapless
+2026-12-16T22:23:53Z nowPlaying.update.publish
+2026-12-16T22:23:53Z playback.gapless.boundary.end result=advanced
+2026-12-16T22:23:53Z nowPlaying.artwork.handlerPrepared bytes=152951
+2026-12-16T22:23:53Z lyrics.local.lookup audioExists=true audioURL=true overrideCandidate=true requestedSiblingSearch=false selectedFolderBookmark=true siblingCandidate=false siblingExists=false
+2026-12-16T22:23:53Z lyrics.local.lookup.result candidate=none parsed=false
+2026-12-16T22:23:53Z lyrics.lookup.completed found=true synced=true
+2026-12-16T22:29:51Z playback.gapless.boundary.begin preloadedTarget=true queueIndex=2 repeatMode=Off targetAvailable=true
+2026-12-16T22:29:51Z playback.gapless.preload result=complete
+2026-12-16T22:29:51Z nowPlaying.update.begin artworkSetting=true backend=gapless
+2026-12-16T22:29:51Z nowPlaying.update.publish
+2026-12-16T22:29:51Z playback.gapless.boundary.end result=advanced
+2026-12-16T22:29:51Z nowPlaying.artwork.handlerPrepared bytes=152951
+2026-12-16T22:29:51Z lyrics.local.lookup audioExists=true audioURL=true overrideCandidate=true requestedSiblingSearch=false selectedFolderBookmark=true siblingCandidate=false siblingExists=false
+2026-12-16T22:29:51Z lyrics.local.lookup.result candidate=none parsed=false
+2026-12-16T22:29:51Z lyrics.lookup.completed found=true synced=true
+2026-12-16T22:33:41Z playback.gapless.boundary.begin preloadedTarget=true queueIndex=3 repeatMode=Off targetAvailable=true
+2026-12-16T22:33:41Z playback.gapless.preload result=complete
+2026-12-16T22:33:41Z nowPlaying.update.begin artworkSetting=true backend=gapless
+2026-12-16T22:33:41Z nowPlaying.update.publish
+2026-12-16T22:33:41Z playback.gapless.boundary.end result=advanced
+2026-12-16T22:33:41Z nowPlaying.artwork.handlerPrepared bytes=152951
+2026-12-16T22:33:41Z lyrics.local.lookup audioExists=true audioURL=true overrideCandidate=true requestedSiblingSearch=false selectedFolderBookmark=true siblingCandidate=false siblingExists=false
+2026-12-16T22:33:41Z lyrics.local.lookup.result candidate=none parsed=false
+2026-12-16T22:33:42Z lyrics.lookup.completed found=true synced=true
+2026-12-16T22:49:19Z playback.gapless.boundary.begin preloadedTarget=true queueIndex=4 repeatMode=Off targetAvailable=true
+2026-12-16T22:49:19Z playback.gapless.preload result=complete
+2026-12-16T22:49:19Z nowPlaying.update.begin artworkSetting=true backend=gapless
+2026-12-16T22:49:19Z nowPlaying.update.publish
+2026-12-16T22:49:19Z playback.gapless.boundary.end result=advanced
+2026-12-16T22:49:19Z nowPlaying.artwork.handlerPrepared bytes=152951
+2026-12-16T22:49:19Z lyrics.local.lookup audioExists=true audioURL=true overrideCandidate=true requestedSiblingSearch=false selectedFolderBookmark=true siblingCandidate=false siblingExists=false
+2026-12-16T22:49:19Z lyrics.local.lookup.result candidate=none parsed=false
+2026-12-16T22:49:23Z lyrics.lookup.completed found=false synced=false
+2026-12-16T22:51:58Z playback.gapless.boundary.begin preloadedTarget=true queueIndex=5 repeatMode=Off targetAvailable=true
+2026-12-16T22:51:58Z playback.gapless.preload result=complete
+2026-12-16T22:51:58Z nowPlaying.update.begin artworkSetting=true backend=gapless
+2026-12-16T22:51:58Z nowPlaying.update.publish
+2026-12-16T22:51:58Z playback.gapless.boundary.end result=advanced
+2026-12-16T22:51:58Z nowPlaying.artwork.handlerPrepared bytes=152951
+2026-12-16T22:51:58Z lyrics.local.lookup audioExists=true audioURL=true overrideCandidate=true requestedSiblingSearch=false selectedFolderBookmark=true siblingCandidate=false siblingExists=false
+2026-12-16T22:51:58Z lyrics.local.lookup.result candidate=none parsed=false
+2026-12-16T22:51:58Z lyrics.lookup.completed found=true synced=false
+2026-12-16T22:55:48Z playback.request autoPlay=true backend=local queueCount=12 startTime=0.000
+2026-12-16T22:55:48Z playback.startup.stage generation=5 stage=Local request accepted
+2026-12-16T22:55:48Z playback.startup.stage generation=6 stage=Previous playback backend stopped
+2026-12-16T22:55:48Z playback.startup.stage generation=6 stage=Preparing local audio engine
+2026-12-16T22:55:48Z playback.gapless.prepared duration=156.080 engineRunning=true graphSampleRate=44100 meter=0.00000 outputSampleRate=44100 playerNodePlaying=true preparationMs=61.4 sourceChannels=2 sourceFrames=6883128 sourceSampleRate=44100
+2026-12-16T22:55:48Z playback.trackStarted.callback.begin
+2026-12-16T22:55:48Z playback.trackStarted.callback.end
+2026-12-16T22:55:48Z playback.runtime.stage generation=6 stage=Publishing Lock Screen metadata
+2026-12-16T22:55:48Z nowPlaying.update.begin artworkSetting=true backend=gapless
+2026-12-16T22:55:48Z nowPlaying.update.publish
+2026-12-16T22:55:48Z playback.runtime.stage generation=6 stage=Lock Screen metadata published; scheduling playback timer
+2026-12-16T22:55:48Z playback.timer.created
+2026-12-16T22:55:48Z playback.runtime.stage generation=6 stage=Playback timer scheduled
+2026-12-16T22:55:48Z playback.startup.stage generation=6 stage=Local playback started successfully
+2026-12-16T22:55:48Z lyrics.local.rescan.begin
+2026-12-16T22:55:48Z nowPlaying.artwork.handlerPrepared bytes=152951
+2026-12-16T22:55:48Z lyrics.local.lookup audioExists=true audioURL=true overrideCandidate=true requestedSiblingSearch=false selectedFolderBookmark=true siblingCandidate=false siblingExists=false
+2026-12-16T22:55:48Z lyrics.local.lookup.result candidate=none parsed=false
+2026-12-16T22:55:48Z lyrics.local.lookup audioExists=true audioURL=true overrideCandidate=true requestedSiblingSearch=false selectedFolderBookmark=true siblingCandidate=false siblingExists=false
+2026-12-16T22:55:48Z lyrics.local.lookup.result candidate=none parsed=false
+2026-12-16T22:55:48Z playback.timer.tick.begin tick=1
+2026-12-16T22:55:48Z playback.timer.gapless.begin
+2026-12-16T22:55:48Z playback.timer.gapless.end engineRunning=true meter=0.00000 playerNodePlaying=true
+2026-12-16T22:55:48Z playback.runtime.stage generation=6 stage=First playback timer tick completed
+2026-12-16T22:55:48Z playback.timer.tick.end
+2026-12-16T22:55:48Z playback.timer.tick.begin tick=2
+2026-12-16T22:55:48Z playback.timer.gapless.begin
+2026-12-16T22:55:48Z playback.timer.gapless.end engineRunning=true meter=0.00000 playerNodePlaying=true
+2026-12-16T22:55:48Z playback.timer.tick.end
+2026-12-16T22:55:48Z playback.timer.tick.begin tick=3
+2026-12-16T22:55:48Z playback.timer.gapless.begin
+2026-12-16T22:55:48Z playback.timer.gapless.end engineRunning=true meter=0.24423 playerNodePlaying=true
+2026-12-16T22:55:48Z playback.timer.tick.end
+2026-12-16T22:55:48Z lyrics.lookup.completed found=true synced=false
+2026-12-16T22:55:51Z playback.request autoPlay=true backend=local queueCount=12 startTime=0.000
+2026-12-16T22:55:51Z playback.startup.stage generation=6 stage=Local request accepted
+2026-12-16T22:55:51Z playback.startup.stage generation=7 stage=Previous playback backend stopped
+2026-12-16T22:55:51Z playback.startup.stage generation=7 stage=Preparing local audio engine
+2026-12-16T22:55:51Z playback.gapless.prepared duration=310.840 engineRunning=true graphSampleRate=44100 meter=0.00000 outputSampleRate=44100 playerNodePlaying=true preparationMs=63.2 sourceChannels=2 sourceFrames=13708044 sourceSampleRate=44100
+2026-12-16T22:55:51Z playback.trackStarted.callback.begin
+2026-12-16T22:55:51Z playback.trackStarted.callback.end
+2026-12-16T22:55:51Z playback.runtime.stage generation=7 stage=Publishing Lock Screen metadata
+2026-12-16T22:55:51Z nowPlaying.update.begin artworkSetting=true backend=gapless
+2026-12-16T22:55:51Z nowPlaying.update.publish
+2026-12-16T22:55:51Z playback.runtime.stage generation=7 stage=Lock Screen metadata published; scheduling playback timer
+2026-12-16T22:55:51Z playback.timer.created
+2026-12-16T22:55:51Z playback.runtime.stage generation=7 stage=Playback timer scheduled
+2026-12-16T22:55:51Z playback.startup.stage generation=7 stage=Local playback started successfully
+2026-12-16T22:55:51Z lyrics.local.rescan.begin
+2026-12-16T22:55:51Z nowPlaying.artwork.handlerPrepared bytes=152951
+2026-12-16T22:55:51Z lyrics.local.lookup audioExists=true audioURL=true overrideCandidate=true requestedSiblingSearch=false selectedFolderBookmark=true siblingCandidate=false siblingExists=false
+2026-12-16T22:55:51Z lyrics.local.lookup.result candidate=none parsed=false
+2026-12-16T22:55:51Z lyrics.local.lookup audioExists=true audioURL=true overrideCandidate=true requestedSiblingSearch=false selectedFolderBookmark=true siblingCandidate=false siblingExists=false
+2026-12-16T22:55:51Z lyrics.local.lookup.result candidate=none parsed=false
+2026-12-16T22:55:51Z playback.timer.tick.begin tick=1
+2026-12-16T22:55:51Z playback.timer.gapless.begin
+2026-12-16T22:55:51Z playback.timer.gapless.end engineRunning=true meter=0.00000 playerNodePlaying=true
+2026-12-16T22:55:51Z playback.runtime.stage generation=7 stage=First playback timer tick completed
+2026-12-16T22:55:51Z playback.timer.tick.end
+2026-12-16T22:55:52Z playback.timer.tick.begin tick=2
+2026-12-16T22:55:52Z playback.timer.gapless.begin
+2026-12-16T22:55:52Z playback.timer.gapless.end engineRunning=true meter=0.00000 playerNodePlaying=true
+2026-12-16T22:55:52Z playback.timer.tick.end
+2026-12-16T22:55:52Z playback.timer.tick.begin tick=3
+2026-12-16T22:55:52Z playback.timer.gapless.begin
+2026-12-16T22:55:52Z playback.timer.gapless.end engineRunning=true meter=0.00000 playerNodePlaying=true
+2026-12-16T22:55:52Z playback.timer.tick.end
+2026-12-16T22:55:52Z lyrics.lookup.completed found=true synced=false
+2026-12-16T22:55:53Z playback.request autoPlay=true backend=local queueCount=12 startTime=0.000
+2026-12-16T22:55:53Z playback.startup.stage generation=7 stage=Local request accepted
+2026-12-16T22:55:53Z playback.startup.stage generation=8 stage=Previous playback backend stopped
+2026-12-16T22:55:53Z playback.startup.stage generation=8 stage=Preparing local audio engine
+2026-12-16T22:55:53Z playback.gapless.prepared duration=381.027 engineRunning=true graphSampleRate=44100 meter=0.00000 outputSampleRate=44100 playerNodePlaying=true preparationMs=61.4 sourceChannels=2 sourceFrames=16803276 sourceSampleRate=44100
+2026-12-16T22:55:53Z playback.trackStarted.callback.begin
+2026-12-16T22:55:53Z playback.trackStarted.callback.end
+2026-12-16T22:55:53Z playback.runtime.stage generation=8 stage=Publishing Lock Screen metadata
+2026-12-16T22:55:53Z nowPlaying.update.begin artworkSetting=true backend=gapless
+2026-12-16T22:55:53Z nowPlaying.update.publish
+2026-12-16T22:55:53Z playback.runtime.stage generation=8 stage=Lock Screen metadata published; scheduling playback timer
+2026-12-16T22:55:53Z playback.timer.created
+2026-12-16T22:55:53Z playback.runtime.stage generation=8 stage=Playback timer scheduled
+2026-12-16T22:55:53Z playback.startup.stage generation=8 stage=Local playback started successfully
+2026-12-16T22:55:53Z lyrics.local.rescan.begin
+2026-12-16T22:55:53Z nowPlaying.artwork.handlerPrepared bytes=152951
+2026-12-16T22:55:53Z lyrics.local.lookup audioExists=true audioURL=true overrideCandidate=true requestedSiblingSearch=false selectedFolderBookmark=true siblingCandidate=false siblingExists=false
+2026-12-16T22:55:53Z lyrics.local.lookup.result candidate=none parsed=false
+2026-12-16T22:55:53Z lyrics.local.lookup audioExists=true audioURL=true overrideCandidate=true requestedSiblingSearch=false selectedFolderBookmark=true siblingCandidate=false siblingExists=false
+2026-12-16T22:55:53Z lyrics.local.lookup.result candidate=none parsed=false
+2026-12-16T22:55:53Z playback.timer.tick.begin tick=1
+2026-12-16T22:55:53Z playback.timer.gapless.begin
+2026-12-16T22:55:53Z playback.timer.gapless.end engineRunning=true meter=0.00000 playerNodePlaying=true
+2026-12-16T22:55:53Z playback.runtime.stage generation=8 stage=First playback timer tick completed
+2026-12-16T22:55:53Z playback.timer.tick.end
+2026-12-16T22:55:53Z playback.timer.tick.begin tick=2
+2026-12-16T22:55:53Z playback.timer.gapless.begin
+2026-12-16T22:55:53Z playback.timer.gapless.end engineRunning=true meter=0.00000 playerNodePlaying=true
+2026-12-16T22:55:53Z playback.timer.tick.end
+2026-12-16T22:55:53Z lyrics.lookup.completed found=true synced=false
+2026-12-16T22:55:53Z playback.timer.tick.begin tick=3
+2026-12-16T22:55:53Z playback.timer.gapless.begin
+2026-12-16T22:55:53Z playback.timer.gapless.end engineRunning=true meter=0.00000 playerNodePlaying=true
+2026-12-16T22:55:53Z playback.timer.tick.end
+2026-12-16T22:55:55Z playback.request autoPlay=true backend=local queueCount=12 startTime=0.000
+2026-12-16T22:55:55Z playback.startup.stage generation=8 stage=Local request accepted
+2026-12-16T22:55:55Z playback.startup.stage generation=9 stage=Previous playback backend stopped
+2026-12-16T22:55:55Z playback.startup.stage generation=9 stage=Preparing local audio engine
+2026-12-16T22:55:55Z playback.gapless.prepared duration=418.787 engineRunning=true graphSampleRate=44100 meter=0.00000 outputSampleRate=44100 playerNodePlaying=true preparationMs=61.5 sourceChannels=2 sourceFrames=18468492 sourceSampleRate=44100
+2026-12-16T22:55:55Z playback.trackStarted.callback.begin
+2026-12-16T22:55:55Z playback.trackStarted.callback.end
+2026-12-16T22:55:55Z playback.runtime.stage generation=9 stage=Publishing Lock Screen metadata
+2026-12-16T22:55:55Z nowPlaying.update.begin artworkSetting=true backend=gapless
+2026-12-16T22:55:55Z nowPlaying.update.publish
+2026-12-16T22:55:55Z playback.runtime.stage generation=9 stage=Lock Screen metadata published; scheduling playback timer
+2026-12-16T22:55:55Z playback.timer.created
+2026-12-16T22:55:55Z playback.runtime.stage generation=9 stage=Playback timer scheduled
+2026-12-16T22:55:55Z playback.startup.stage generation=9 stage=Local playback started successfully
+2026-12-16T22:55:55Z lyrics.local.rescan.begin
+2026-12-16T22:55:55Z nowPlaying.artwork.handlerPrepared bytes=152951
+2026-12-16T22:55:55Z lyrics.local.lookup audioExists=true audioURL=true overrideCandidate=true requestedSiblingSearch=false selectedFolderBookmark=true siblingCandidate=false siblingExists=false
+2026-12-16T22:55:55Z lyrics.local.lookup.result candidate=none parsed=false
+2026-12-16T22:55:55Z lyrics.local.lookup audioExists=true audioURL=true overrideCandidate=true requestedSiblingSearch=false selectedFolderBookmark=true siblingCandidate=false siblingExists=false
+2026-12-16T22:55:55Z lyrics.local.lookup.result candidate=none parsed=false
+2026-12-16T22:55:55Z playback.timer.tick.begin tick=1
+2026-12-16T22:55:55Z playback.timer.gapless.begin
+2026-12-16T22:55:55Z playback.timer.gapless.end engineRunning=true meter=0.00000 playerNodePlaying=true
+2026-12-16T22:55:55Z playback.runtime.stage generation=9 stage=First playback timer tick completed
+2026-12-16T22:55:55Z playback.timer.tick.end
+2026-12-16T22:55:55Z playback.timer.tick.begin tick=2
+2026-12-16T22:55:55Z playback.timer.gapless.begin
+2026-12-16T22:55:55Z playback.timer.gapless.end engineRunning=true meter=0.00000 playerNodePlaying=true
+2026-12-16T22:55:55Z playback.timer.tick.end
+2026-12-16T22:55:55Z lyrics.lookup.completed found=true synced=true
+2026-12-16T22:55:55Z playback.timer.tick.begin tick=3
+2026-12-16T22:55:55Z playback.timer.gapless.begin
+2026-12-16T22:55:55Z playback.timer.gapless.end engineRunning=true meter=0.10718 playerNodePlaying=true
+2026-12-16T22:55:55Z playback.timer.tick.end
+2026-12-16T22:55:56Z playback.request autoPlay=true backend=local queueCount=12 startTime=0.000
+2026-12-16T22:55:56Z playback.startup.stage generation=9 stage=Local request accepted
+2026-12-16T22:55:56Z playback.startup.stage generation=10 stage=Previous playback backend stopped
+2026-12-16T22:55:56Z playback.startup.stage generation=10 stage=Preparing local audio engine
+2026-12-16T22:55:56Z playback.gapless.prepared duration=736.933 engineRunning=true graphSampleRate=44100 meter=0.00000 outputSampleRate=44100 playerNodePlaying=true preparationMs=63.3 sourceChannels=2 sourceFrames=32498760 sourceSampleRate=44100
+2026-12-16T22:55:56Z playback.trackStarted.callback.begin
+2026-12-16T22:55:56Z playback.trackStarted.callback.end
+2026-12-16T22:55:56Z playback.runtime.stage generation=10 stage=Publishing Lock Screen metadata
+2026-12-16T22:55:56Z nowPlaying.update.begin artworkSetting=true backend=gapless
+2026-12-16T22:55:56Z nowPlaying.update.publish
+2026-12-16T22:55:56Z playback.runtime.stage generation=10 stage=Lock Screen metadata published; scheduling playback timer
+2026-12-16T22:55:56Z playback.timer.created
+2026-12-16T22:55:56Z playback.runtime.stage generation=10 stage=Playback timer scheduled
+2026-12-16T22:55:56Z playback.startup.stage generation=10 stage=Local playback started successfully
+2026-12-16T22:55:56Z lyrics.local.rescan.begin
+2026-12-16T22:55:57Z nowPlaying.artwork.handlerPrepared bytes=152951
+2026-12-16T22:55:57Z lyrics.local.lookup audioExists=true audioURL=true overrideCandidate=true requestedSiblingSearch=false selectedFolderBookmark=true siblingCandidate=false siblingExists=false
+2026-12-16T22:55:57Z lyrics.local.lookup.result candidate=none parsed=false
+2026-12-16T22:55:57Z lyrics.local.lookup audioExists=true audioURL=true overrideCandidate=true requestedSiblingSearch=false selectedFolderBookmark=true siblingCandidate=false siblingExists=false
+2026-12-16T22:55:57Z lyrics.local.lookup.result candidate=none parsed=false
+2026-12-16T22:55:57Z playback.timer.tick.begin tick=1
+2026-12-16T22:55:57Z playback.timer.gapless.begin
+2026-12-16T22:55:57Z playback.timer.gapless.end engineRunning=true meter=0.00000 playerNodePlaying=true
+2026-12-16T22:55:57Z playback.runtime.stage generation=10 stage=First playback timer tick completed
+2026-12-16T22:55:57Z playback.timer.tick.end
+2026-12-16T22:55:57Z playback.timer.tick.begin tick=2
+2026-12-16T22:55:57Z playback.timer.gapless.begin
+2026-12-16T22:55:57Z playback.timer.gapless.end engineRunning=true meter=0.00000 playerNodePlaying=true
+2026-12-16T22:55:57Z playback.timer.tick.end
+2026-12-16T22:55:57Z lyrics.lookup.completed found=true synced=true
+2026-12-16T22:55:57Z playback.timer.tick.begin tick=3
+2026-12-16T22:55:57Z playback.timer.gapless.begin
+2026-12-16T22:55:57Z playback.timer.gapless.end engineRunning=true meter=0.15605 playerNodePlaying=true
+2026-12-16T22:55:57Z playback.timer.tick.end
+2026-12-16T22:56:08Z scene.phase.task phase=inactive
+2026-12-16T22:56:09Z scene.phase.task phase=active
+2026-12-16T22:56:09Z scene.active.refresh.begin
+2026-12-16T22:56:09Z battery.monitor.visibility active=true allowed=true fullScreen=false sheet=false visible=true
+2026-12-16T22:56:09Z battery.monitor.started
+2026-12-16T22:56:09Z battery.route.disconnected
+2026-12-16T22:56:09Z download.resume.request active=false background=true backgroundRecordCount=0 remoteTrackCount=13530 savedCount=0
+2026-12-16T22:56:09Z download.resume.deferred backgroundRecordCount=0 reason=no_saved_ids_or_records savedCount=0
+2026-12-16T22:56:09Z scene.active.refresh.end
+2026-12-16T22:56:10Z navigation.swipe.back
+2026-12-16T22:56:10Z battery.monitor.visibility active=true allowed=false fullScreen=false sheet=false visible=false
+2026-12-16T22:56:11Z navigation.swipe.back
+2026-12-16T22:56:13Z navigation.swipe.back
+2026-12-16T22:56:27Z playback.request autoPlay=true backend=local queueCount=16 startTime=0.000
+2026-12-16T22:56:27Z playback.startup.stage generation=10 stage=Local request accepted
+2026-12-16T22:56:27Z playback.startup.stage generation=11 stage=Previous playback backend stopped
+2026-12-16T22:56:27Z playback.startup.stage generation=11 stage=Preparing local audio engine
+2026-12-16T22:56:27Z playback.gapless.prepared duration=69.747 engineRunning=true graphSampleRate=44100 meter=0.00000 outputSampleRate=44100 playerNodePlaying=true preparationMs=111.7 sourceChannels=2 sourceFrames=3075840 sourceSampleRate=44100
+2026-12-16T22:56:27Z playback.trackStarted.callback.begin
+2026-12-16T22:56:27Z playback.trackStarted.callback.end
+2026-12-16T22:56:27Z playback.runtime.stage generation=11 stage=Publishing Lock Screen metadata
+2026-12-16T22:56:27Z nowPlaying.update.begin artworkSetting=true backend=gapless
+2026-12-16T22:56:27Z nowPlaying.update.publish
+2026-12-16T22:56:27Z playback.runtime.stage generation=11 stage=Lock Screen metadata published; scheduling playback timer
+2026-12-16T22:56:27Z playback.timer.created
+2026-12-16T22:56:27Z playback.runtime.stage generation=11 stage=Playback timer scheduled
+2026-12-16T22:56:27Z playback.startup.stage generation=11 stage=Local playback started successfully
+2026-12-16T22:56:28Z lyrics.local.rescan.begin
+2026-12-16T22:56:28Z battery.monitor.visibility active=true allowed=true fullScreen=false sheet=false visible=true
+2026-12-16T22:56:28Z battery.monitor.started
+2026-12-16T22:56:28Z battery.route.disconnected
+2026-12-16T22:56:28Z artwork.local.thumbnail bytes=15828 durationMs=209 pixels=756 result=ready
+2026-12-16T22:56:28Z artwork.local.thumbnail bytes=15828 durationMs=210 pixels=756 result=ready
+2026-12-16T22:56:28Z artwork.local.thumbnail bytes=15828 durationMs=142 pixels=126 result=ready
+2026-12-16T22:56:28Z lyrics.local.lookup audioExists=true audioURL=true overrideCandidate=true requestedSiblingSearch=false selectedFolderBookmark=true siblingCandidate=false siblingExists=false
+2026-12-16T22:56:28Z lyrics.local.lookup.result candidate=none parsed=false
+2026-12-16T22:56:28Z lyrics.local.lookup audioExists=true audioURL=true overrideCandidate=true requestedSiblingSearch=false selectedFolderBookmark=true siblingCandidate=false siblingExists=false
+2026-12-16T22:56:28Z lyrics.local.lookup.result candidate=none parsed=false
+2026-12-16T22:56:28Z nowPlaying.artwork.handlerPrepared bytes=20467
+2026-12-16T22:56:28Z playback.timer.tick.begin tick=1
+2026-12-16T22:56:28Z playback.timer.gapless.begin
+2026-12-16T22:56:28Z playback.timer.gapless.end engineRunning=true meter=0.00000 playerNodePlaying=true
+2026-12-16T22:56:28Z playback.runtime.stage generation=11 stage=First playback timer tick completed
+2026-12-16T22:56:28Z playback.timer.tick.end
+2026-12-16T22:56:28Z playback.timer.tick.begin tick=2
+2026-12-16T22:56:28Z playback.timer.gapless.begin
+2026-12-16T22:56:28Z playback.timer.gapless.end engineRunning=true meter=0.00000 playerNodePlaying=true
+2026-12-16T22:56:28Z playback.timer.tick.end
+2026-12-16T22:56:28Z playback.timer.tick.begin tick=3
+2026-12-16T22:56:28Z playback.timer.gapless.begin
+2026-12-16T22:56:28Z playback.timer.gapless.end engineRunning=true meter=0.00000 playerNodePlaying=true
+2026-12-16T22:56:28Z playback.timer.nowPlayingProgress.begin
+2026-12-16T22:56:28Z playback.timer.nowPlayingProgress.end
+2026-12-16T22:56:28Z playback.timer.tick.end
+2026-12-16T22:56:30Z playback.request autoPlay=true backend=local queueCount=16 startTime=0.000
+2026-12-16T22:56:30Z playback.startup.stage generation=11 stage=Local request accepted
+2026-12-16T22:56:30Z playback.startup.stage generation=12 stage=Previous playback backend stopped
+2026-12-16T22:56:30Z playback.startup.stage generation=12 stage=Preparing local audio engine
+2026-12-16T22:56:30Z playback.gapless.prepared duration=221.153 engineRunning=true graphSampleRate=44100 meter=0.00000 outputSampleRate=44100 playerNodePlaying=true preparationMs=62.0 sourceChannels=2 sourceFrames=9752832 sourceSampleRate=44100
+2026-12-16T22:56:30Z playback.trackStarted.callback.begin
+2026-12-16T22:56:30Z playback.trackStarted.callback.end
+2026-12-16T22:56:30Z playback.runtime.stage generation=12 stage=Publishing Lock Screen metadata
+2026-12-16T22:56:30Z nowPlaying.update.begin artworkSetting=true backend=gapless
+2026-12-16T22:56:30Z nowPlaying.update.publish
+2026-12-16T22:56:30Z playback.runtime.stage generation=12 stage=Lock Screen metadata published; scheduling playback timer
+2026-12-16T22:56:30Z playback.timer.created
+2026-12-16T22:56:30Z playback.runtime.stage generation=12 stage=Playback timer scheduled
+2026-12-16T22:56:30Z playback.startup.stage generation=12 stage=Local playback started successfully
+2026-12-16T22:56:31Z lyrics.local.rescan.begin
+2026-12-16T22:56:31Z lyrics.local.lookup audioExists=true audioURL=true overrideCandidate=true requestedSiblingSearch=false selectedFolderBookmark=true siblingCandidate=false siblingExists=false
+2026-12-16T22:56:31Z lyrics.local.lookup.result candidate=none parsed=false
+2026-12-16T22:56:31Z lyrics.local.lookup audioExists=true audioURL=true overrideCandidate=true requestedSiblingSearch=false selectedFolderBookmark=true siblingCandidate=false siblingExists=false
+2026-12-16T22:56:31Z lyrics.local.lookup.result candidate=none parsed=false
+2026-12-16T22:56:31Z nowPlaying.artwork.handlerPrepared bytes=20467
+2026-12-16T22:56:31Z playback.timer.tick.begin tick=1
+2026-12-16T22:56:31Z playback.timer.gapless.begin
+2026-12-16T22:56:31Z playback.timer.gapless.end engineRunning=true meter=0.00042 playerNodePlaying=true
+2026-12-16T22:56:31Z playback.runtime.stage generation=12 stage=First playback timer tick completed
+2026-12-16T22:56:31Z playback.timer.tick.end
+2026-12-16T22:56:31Z playback.timer.tick.begin tick=2
+2026-12-16T22:56:31Z playback.timer.gapless.begin
+2026-12-16T22:56:31Z playback.timer.gapless.end engineRunning=true meter=0.54250 playerNodePlaying=true
+2026-12-16T22:56:31Z playback.timer.tick.end
+2026-12-16T22:56:31Z playback.timer.tick.begin tick=3
+2026-12-16T22:56:31Z playback.timer.gapless.begin
+2026-12-16T22:56:31Z playback.timer.gapless.end engineRunning=true meter=0.55417 playerNodePlaying=true
+2026-12-16T22:56:31Z playback.timer.tick.end
+2026-12-16T22:56:33Z lyrics.lookup.completed found=false synced=false
+2026-12-16T22:57:01Z scene.phase.task phase=inactive
+2026-12-16T22:57:01Z battery.monitor.visibility active=false allowed=false fullScreen=false sheet=false visible=true
+2026-12-16T22:57:01Z scene.phase.task phase=active
+2026-12-16T22:57:01Z scene.active.refresh.begin
+2026-12-16T22:57:01Z battery.monitor.visibility active=true allowed=true fullScreen=false sheet=false visible=true
+2026-12-16T22:57:01Z battery.monitor.started
+2026-12-16T22:57:01Z battery.route.disconnected
+2026-12-16T22:57:01Z scene.phase.task phase=background
+2026-12-16T22:57:01Z battery.monitor.visibility active=false allowed=false fullScreen=false sheet=false visible=true
+2026-12-16T22:57:02Z download.resume.request active=false background=true backgroundRecordCount=0 remoteTrackCount=13530 savedCount=0
+2026-12-16T22:57:02Z download.resume.deferred backgroundRecordCount=0 reason=no_saved_ids_or_records savedCount=0
+2026-12-16T22:57:02Z scene.active.refresh.end
+2026-12-16T23:00:12Z playback.gapless.boundary.begin preloadedTarget=true queueIndex=1 repeatMode=Off targetAvailable=true
+2026-12-16T23:00:12Z playback.gapless.preload result=complete
+2026-12-16T23:00:12Z nowPlaying.update.begin artworkSetting=true backend=gapless
+2026-12-16T23:00:12Z nowPlaying.update.publish
+2026-12-16T23:00:12Z playback.gapless.boundary.end result=advanced
+2026-12-16T23:00:12Z nowPlaying.artwork.handlerPrepared bytes=20467
+2026-12-16T23:00:12Z lyrics.local.lookup audioExists=true audioURL=true overrideCandidate=true requestedSiblingSearch=false selectedFolderBookmark=true siblingCandidate=false siblingExists=false
+2026-12-16T23:00:12Z lyrics.local.lookup.result candidate=none parsed=false
+2026-12-16T23:00:15Z lyrics.lookup.completed found=false synced=false
+2026-12-16T23:00:25Z playback.gapless.boundary.begin preloadedTarget=true queueIndex=2 repeatMode=Off targetAvailable=true
+2026-12-16T23:00:25Z playback.gapless.preload result=complete
+2026-12-16T23:00:25Z nowPlaying.update.begin artworkSetting=true backend=gapless
+2026-12-16T23:00:25Z nowPlaying.update.publish
+2026-12-16T23:00:25Z playback.gapless.boundary.end result=advanced
+2026-12-16T23:00:25Z nowPlaying.artwork.handlerPrepared bytes=20467
+2026-12-16T23:00:25Z lyrics.local.lookup audioExists=true audioURL=true overrideCandidate=true requestedSiblingSearch=false selectedFolderBookmark=true siblingCandidate=false siblingExists=false
+2026-12-16T23:00:25Z lyrics.local.lookup.result candidate=none parsed=false
+2026-12-16T23:00:25Z lyrics.lookup.completed found=true synced=true
+2026-12-16T23:03:48Z playback.gapless.boundary.begin preloadedTarget=true queueIndex=3 repeatMode=Off targetAvailable=true
+2026-12-16T23:03:48Z playback.gapless.preload result=complete
+2026-12-16T23:03:48Z nowPlaying.update.begin artworkSetting=true backend=gapless
+2026-12-16T23:03:48Z nowPlaying.update.publish
+2026-12-16T23:03:48Z playback.gapless.boundary.end result=advanced
+2026-12-16T23:03:48Z nowPlaying.artwork.handlerPrepared bytes=20467
+2026-12-16T23:03:48Z lyrics.local.lookup audioExists=true audioURL=true overrideCandidate=true requestedSiblingSearch=false selectedFolderBookmark=true siblingCandidate=false siblingExists=false
+2026-12-16T23:03:48Z lyrics.local.lookup.result candidate=none parsed=false
+2026-12-16T23:03:48Z lyrics.lookup.completed found=true synced=false
+2026-12-16T23:07:51Z playback.gapless.boundary.begin preloadedTarget=true queueIndex=4 repeatMode=Off targetAvailable=true
+2026-12-16T23:07:51Z playback.gapless.preload result=complete
+2026-12-16T23:07:51Z nowPlaying.update.begin artworkSetting=true backend=gapless
+2026-12-16T23:07:51Z nowPlaying.update.publish
+2026-12-16T23:07:51Z playback.gapless.boundary.end result=advanced
+2026-12-16T23:07:51Z nowPlaying.artwork.handlerPrepared bytes=20467
+2026-12-16T23:07:51Z lyrics.local.lookup audioExists=true audioURL=true overrideCandidate=true requestedSiblingSearch=false selectedFolderBookmark=true siblingCandidate=false siblingExists=false
+2026-12-16T23:07:51Z lyrics.local.lookup.result candidate=none parsed=false
+2026-12-16T23:07:52Z lyrics.lookup.completed found=true synced=false
+2026-12-16T23:10:12Z playback.gapless.boundary.begin preloadedTarget=true queueIndex=5 repeatMode=Off targetAvailable=true
+2026-12-16T23:10:12Z playback.gapless.preload result=complete
+2026-12-16T23:10:12Z nowPlaying.update.begin artworkSetting=true backend=gapless
+2026-12-16T23:10:12Z nowPlaying.update.publish
+2026-12-16T23:10:12Z playback.gapless.boundary.end result=advanced
+2026-12-16T23:10:12Z nowPlaying.artwork.handlerPrepared bytes=20467
+2026-12-16T23:10:12Z lyrics.local.lookup audioExists=true audioURL=true overrideCandidate=true requestedSiblingSearch=false selectedFolderBookmark=true siblingCandidate=false siblingExists=false
+2026-12-16T23:10:12Z lyrics.local.lookup.result candidate=none parsed=false
+2026-12-16T23:10:16Z lyrics.lookup.completed found=true synced=false
+2026-12-16T23:13:25Z playback.gapless.boundary.begin preloadedTarget=true queueIndex=6 repeatMode=Off targetAvailable=true
+2026-12-16T23:13:25Z playback.gapless.preload result=complete
+2026-12-16T23:13:25Z nowPlaying.update.begin artworkSetting=true backend=gapless
+2026-12-16T23:13:25Z nowPlaying.update.publish
+2026-12-16T23:13:25Z playback.gapless.boundary.end result=advanced
+2026-12-16T23:13:26Z nowPlaying.artwork.handlerPrepared bytes=20467
+2026-12-16T23:13:26Z lyrics.local.lookup audioExists=true audioURL=true overrideCandidate=true requestedSiblingSearch=false selectedFolderBookmark=true siblingCandidate=false siblingExists=false
+2026-12-16T23:13:26Z lyrics.local.lookup.result candidate=none parsed=false
+2026-12-16T23:13:29Z lyrics.lookup.completed found=false synced=false
+2026-12-16T23:13:38Z playback.gapless.boundary.begin preloadedTarget=true queueIndex=7 repeatMode=Off targetAvailable=true
+2026-12-16T23:13:38Z playback.gapless.preload result=complete
+2026-12-16T23:13:38Z nowPlaying.update.begin artworkSetting=true backend=gapless
+2026-12-16T23:13:38Z nowPlaying.update.publish
+2026-12-16T23:13:38Z playback.gapless.boundary.end result=advanced
+2026-12-16T23:13:38Z nowPlaying.artwork.handlerPrepared bytes=20467
+2026-12-16T23:13:38Z lyrics.local.lookup audioExists=true audioURL=true overrideCandidate=true requestedSiblingSearch=false selectedFolderBookmark=true siblingCandidate=false siblingExists=false
+2026-12-16T23:13:38Z lyrics.local.lookup.result candidate=none parsed=false
+2026-12-16T23:13:39Z lyrics.lookup.completed found=true synced=true
+2026-12-16T23:15:33Z playback.gapless.boundary.begin preloadedTarget=true queueIndex=8 repeatMode=Off targetAvailable=true
+2026-12-16T23:15:33Z playback.gapless.preload result=complete
+2026-12-16T23:15:33Z nowPlaying.update.begin artworkSetting=true backend=gapless
+2026-12-16T23:15:33Z nowPlaying.update.publish
+2026-12-16T23:15:33Z playback.gapless.boundary.end result=advanced
+2026-12-16T23:15:33Z nowPlaying.artwork.handlerPrepared bytes=20467
+2026-12-16T23:15:33Z lyrics.local.lookup audioExists=true audioURL=true overrideCandidate=true requestedSiblingSearch=false selectedFolderBookmark=true siblingCandidate=false siblingExists=false
+2026-12-16T23:15:33Z lyrics.local.lookup.result candidate=none parsed=false
+2026-12-16T23:15:33Z lyrics.lookup.completed found=true synced=true
+2026-12-16T23:15:42Z scene.phase.task phase=inactive
+2026-12-16T23:15:43Z scene.phase.task phase=active
+2026-12-16T23:15:43Z scene.active.refresh.begin
+2026-12-16T23:15:43Z battery.monitor.visibility active=true allowed=true fullScreen=false sheet=false visible=true
+2026-12-16T23:15:43Z battery.monitor.started
+2026-12-16T23:15:43Z battery.route.disconnected
+2026-12-16T23:15:43Z download.resume.request active=false background=true backgroundRecordCount=0 remoteTrackCount=13530 savedCount=0
+2026-12-16T23:15:43Z download.resume.deferred backgroundRecordCount=0 reason=no_saved_ids_or_records savedCount=0
+2026-12-16T23:15:43Z scene.active.refresh.end
+2026-12-16T23:15:44Z navigation.swipe.back
+2026-12-16T23:15:45Z battery.monitor.visibility active=true allowed=false fullScreen=false sheet=false visible=false
+2026-12-16T23:15:45Z navigation.swipe.back
+2026-12-16T23:15:47Z navigation.swipe.back
+2026-12-16T23:15:53Z alphabet.touch.begin columnWidth=32.0 globalMaxX=33.0 globalMinX=1.0 globalX=12.7 globalY=390.0 height=730.0 hitWidth=32.0 leftHanded=true phase=changed surface=artists width=32.0 x=11.7 y=270.0
+2026-12-16T23:15:53Z alphabet.gesture.begin surface=artists
+2026-12-16T23:15:53Z alphabet.selection index=11 key=L surface=artists
+2026-12-16T23:15:53Z alphabet.selection index=10 key=K surface=artists
+2026-12-16T23:15:53Z alphabet.selection index=9 key=J surface=artists
+2026-12-16T23:15:53Z alphabet.selection index=10 key=K surface=artists
+2026-12-16T23:15:54Z alphabet.touch.end columnWidth=32.0 firstX=11.7 firstY=270.0 globalMaxX=33.0 globalMinX=1.0 globalX=19.3 globalY=378.7 height=730.0 hitWidth=32.0 leftHanded=true phase=ended samples=52 surface=artists width=32.0 x=18.3 y=258.7
+2026-12-16T23:15:54Z alphabet.gesture.end selected=K surface=artists
+2026-12-16T23:15:58Z playback.request autoPlay=true backend=local queueCount=9 startTime=0.000
+2026-12-16T23:15:58Z playback.startup.stage generation=12 stage=Local request accepted
+2026-12-16T23:15:58Z playback.startup.stage generation=13 stage=Previous playback backend stopped
+2026-12-16T23:15:58Z playback.startup.stage generation=13 stage=Preparing local audio engine
+2026-12-16T23:15:58Z playback.gapless.prepared duration=474.538 engineRunning=true graphSampleRate=44100 meter=0.00000 outputSampleRate=44100 playerNodePlaying=true preparationMs=64.0 sourceChannels=2 sourceFrames=20927146 sourceSampleRate=44100
+2026-12-16T23:15:58Z playback.trackStarted.callback.begin
+2026-12-16T23:15:58Z playback.trackStarted.callback.end
+2026-12-16T23:15:58Z playback.runtime.stage generation=13 stage=Publishing Lock Screen metadata
+2026-12-16T23:15:58Z nowPlaying.update.begin artworkSetting=true backend=gapless
+2026-12-16T23:15:58Z nowPlaying.update.publish
+2026-12-16T23:15:58Z playback.runtime.stage generation=13 stage=Lock Screen metadata published; scheduling playback timer
+2026-12-16T23:15:58Z playback.timer.created
+2026-12-16T23:15:58Z playback.runtime.stage generation=13 stage=Playback timer scheduled
+2026-12-16T23:15:58Z playback.startup.stage generation=13 stage=Local playback started successfully
+2026-12-16T23:15:58Z lyrics.local.rescan.begin
+2026-12-16T23:15:58Z battery.monitor.visibility active=true allowed=true fullScreen=false sheet=false visible=true
+2026-12-16T23:15:58Z battery.monitor.started
+2026-12-16T23:15:58Z battery.route.disconnected
+2026-12-16T23:15:58Z artwork.local.thumbnail bytes=230524 durationMs=159 pixels=756 result=ready
+2026-12-16T23:15:58Z artwork.local.thumbnail bytes=230524 durationMs=159 pixels=756 result=ready
+2026-12-16T23:15:58Z artwork.local.thumbnail bytes=230524 durationMs=159 pixels=756 result=ready
+2026-12-16T23:15:58Z artwork.local.thumbnail bytes=230524 durationMs=111 pixels=126 result=ready
+2026-12-16T23:15:58Z lyrics.local.lookup audioExists=true audioURL=true overrideCandidate=true requestedSiblingSearch=false selectedFolderBookmark=true siblingCandidate=false siblingExists=false
+2026-12-16T23:15:58Z lyrics.local.lookup.result candidate=none parsed=false
+2026-12-16T23:15:58Z lyrics.local.lookup audioExists=true audioURL=true overrideCandidate=true requestedSiblingSearch=false selectedFolderBookmark=true siblingCandidate=false siblingExists=false
+2026-12-16T23:15:58Z lyrics.local.lookup.result candidate=none parsed=false
+2026-12-16T23:15:58Z nowPlaying.artwork.handlerPrepared bytes=349647
+2026-12-16T23:15:58Z playback.timer.tick.begin tick=1
+2026-12-16T23:15:58Z playback.timer.gapless.begin
+2026-12-16T23:15:58Z playback.timer.gapless.end engineRunning=true meter=0.65797 playerNodePlaying=true
+2026-12-16T23:15:58Z playback.runtime.stage generation=13 stage=First playback timer tick completed
+2026-12-16T23:15:58Z playback.timer.tick.end
+2026-12-16T23:15:59Z playback.timer.tick.begin tick=2
+2026-12-16T23:15:59Z playback.timer.gapless.begin
+2026-12-16T23:15:59Z playback.timer.gapless.end engineRunning=true meter=0.47654 playerNodePlaying=true
+2026-12-16T23:15:59Z playback.timer.tick.end
+2026-12-16T23:15:59Z lyrics.lookup.completed found=true synced=true
+2026-12-16T23:15:59Z playback.timer.tick.begin tick=3
+2026-12-16T23:15:59Z playback.timer.gapless.begin
+2026-12-16T23:15:59Z playback.timer.gapless.end engineRunning=true meter=0.42744 playerNodePlaying=true
+2026-12-16T23:15:59Z playback.timer.tick.end
+2026-12-16T23:16:01Z scene.phase.task phase=inactive
+2026-12-16T23:16:01Z battery.monitor.visibility active=false allowed=false fullScreen=false sheet=false visible=true
+2026-12-16T23:16:01Z scene.phase.task phase=active
+2026-12-16T23:16:01Z scene.active.refresh.begin
+2026-12-16T23:16:01Z battery.monitor.visibility active=true allowed=true fullScreen=false sheet=false visible=true
+2026-12-16T23:16:01Z battery.monitor.started
+2026-12-16T23:16:01Z battery.route.disconnected
+2026-12-16T23:16:01Z scene.phase.task phase=background
+2026-12-16T23:16:01Z battery.monitor.visibility active=false allowed=false fullScreen=false sheet=false visible=true
+2026-12-16T23:16:01Z download.resume.request active=false background=true backgroundRecordCount=0 remoteTrackCount=13530 savedCount=0
+2026-12-16T23:16:01Z download.resume.deferred backgroundRecordCount=0 reason=no_saved_ids_or_records savedCount=0
+2026-12-16T23:16:01Z scene.active.refresh.end
+2026-12-16T23:21:02Z carplay.lifecycle.disconnected
+2026-12-16T23:21:02Z playback.audio_route.changed currentBluetooth=false previousBluetooth=false reason=2
+2026-12-16T23:21:03Z nowPlaying.update.begin artworkSetting=true backend=gapless
+2026-12-16T23:21:03Z nowPlaying.update.publish
+2026-12-16T23:21:03Z audio.session.interruption.began backend=gapless generation=13 wasPlaying=true
+2026-12-17T03:40:54Z scene.phase.task phase=active
+2026-12-17T03:40:54Z scene.active.refresh.begin
+2026-12-17T03:40:54Z battery.monitor.visibility active=true allowed=true fullScreen=false sheet=false visible=true
+2026-12-17T03:40:54Z battery.monitor.started
+2026-12-17T03:40:54Z battery.route.disconnected
+2026-12-17T03:40:54Z scene.phase.task phase=inactive
+2026-12-17T03:40:54Z battery.monitor.visibility active=false allowed=false fullScreen=false sheet=false visible=true
+2026-12-17T03:40:54Z download.resume.request active=false background=true backgroundRecordCount=0 remoteTrackCount=13530 savedCount=0
+2026-12-17T03:40:54Z download.resume.deferred backgroundRecordCount=0 reason=no_saved_ids_or_records savedCount=0
+2026-12-17T03:40:54Z scene.active.refresh.end
+2026-12-17T03:40:54Z scene.phase.task phase=background
+2026-12-17T12:35:43Z scene.phase.task phase=inactive
+2026-12-17T12:35:43Z scene.phase.task phase=active
+2026-12-17T12:35:43Z scene.active.refresh.begin
+2026-12-17T12:35:43Z battery.monitor.visibility active=true allowed=true fullScreen=false sheet=false visible=true
+2026-12-17T12:35:43Z battery.monitor.started
+2026-12-17T12:35:43Z battery.route.disconnected
+2026-12-17T12:35:43Z download.resume.request active=false background=true backgroundRecordCount=0 remoteTrackCount=13530 savedCount=0
+2026-12-17T12:35:43Z download.resume.deferred backgroundRecordCount=0 reason=no_saved_ids_or_records savedCount=0
+2026-12-17T12:35:43Z scene.active.refresh.end
+2026-12-17T12:35:45Z navigation.swipe.back
+2026-12-17T12:35:45Z battery.monitor.visibility active=true allowed=false fullScreen=false sheet=false visible=false
+2026-12-17T12:35:46Z navigation.swipe.back
+2026-12-17T12:35:47Z navigation.swipe.back
+2026-12-17T12:35:47Z carplay.lifecycle.connected error=none rootInstalled=true
+2026-12-17T12:36:05Z carplay.search.opened scope=local
+2026-12-17T12:36:07Z carplay.search.results count=71 queryLength=1 scope=local
+2026-12-17T12:36:08Z carplay.search.results count=11 queryLength=2 scope=local
+2026-12-17T12:36:08Z carplay.search.results count=1 queryLength=3 scope=local
+2026-12-17T12:36:09Z carplay.search.results count=1 queryLength=4 scope=local
+2026-12-17T12:36:09Z carplay.search.result.dismissed error=none success=true
+2026-12-17T12:36:09Z carplay.selection entity=artist id=albumArtist|tool source=local
+2026-12-17T12:36:12Z carplay.selection entity=album id=Tool|Ænima source=local
+2026-12-17T12:36:13Z carplay.selection entity=track id=1FFD4639-D2EB-4BFD-8119-883C478171C7 source=local
+2026-12-17T12:36:13Z playback.request autoPlay=true backend=local queueCount=15 startTime=0.000
+2026-12-17T12:36:13Z playback.startup.stage generation=13 stage=Local request accepted
+2026-12-17T12:36:13Z playback.startup.stage generation=14 stage=Previous playback backend stopped
+2026-12-17T12:36:13Z playback.startup.stage generation=14 stage=Preparing local audio engine
+2026-12-17T12:36:15Z playback.gapless.prepared duration=38.800 engineRunning=true graphSampleRate=44100 meter=0.00000 outputSampleRate=44100 playerNodePlaying=true preparationMs=1227.8 sourceChannels=2 sourceFrames=1711080 sourceSampleRate=44100
+2026-12-17T12:36:15Z playback.trackStarted.callback.begin
+2026-12-17T12:36:15Z playback.trackStarted.callback.end
+2026-12-17T12:36:15Z playback.runtime.stage generation=14 stage=Publishing Lock Screen metadata
+2026-12-17T12:36:15Z nowPlaying.update.begin artworkSetting=true backend=gapless
+2026-12-17T12:36:15Z nowPlaying.update.publish
+2026-12-17T12:36:15Z playback.runtime.stage generation=14 stage=Lock Screen metadata published; scheduling playback timer
+2026-12-17T12:36:15Z playback.timer.created
+2026-12-17T12:36:15Z playback.runtime.stage generation=14 stage=Playback timer scheduled
+2026-12-17T12:36:15Z playback.startup.stage generation=14 stage=Local playback started successfully
+2026-12-17T12:36:15Z lyrics.local.rescan.begin
+2026-12-17T12:36:15Z battery.monitor.visibility active=true allowed=true fullScreen=false sheet=false visible=true
+2026-12-17T12:36:15Z battery.monitor.started
+2026-12-17T12:36:15Z battery.route.disconnected
+2026-12-17T12:36:15Z artwork.local.thumbnail bytes=77281 durationMs=396 pixels=756 result=ready
+2026-12-17T12:36:15Z artwork.local.thumbnail bytes=77281 durationMs=396 pixels=756 result=ready
+2026-12-17T12:36:15Z artwork.local.thumbnail bytes=77281 durationMs=397 pixels=756 result=ready
+2026-12-17T12:36:15Z artwork.local.thumbnail bytes=77281 durationMs=286 pixels=126 result=ready
+2026-12-17T12:36:15Z artwork.local.thumbnail bytes=102999 durationMs=243 pixels=474 result=ready
+2026-12-17T12:36:15Z artwork.local.thumbnail bytes=37982 durationMs=209 pixels=324 result=ready
+2026-12-17T12:36:15Z artwork.local.thumbnail bytes=78195 durationMs=209 pixels=324 result=ready
+2026-12-17T12:36:15Z artwork.local.thumbnail bytes=102999 durationMs=209 pixels=324 result=ready
+2026-12-17T12:36:15Z artwork.local.thumbnail bytes=1697491 durationMs=209 pixels=324 result=ready
+2026-12-17T12:36:15Z artwork.local.thumbnail bytes=66909 durationMs=210 pixels=324 result=ready
+2026-12-17T12:36:15Z artwork.local.thumbnail bytes=41043 durationMs=210 pixels=324 result=ready
+2026-12-17T12:36:15Z artwork.local.thumbnail bytes=63464 durationMs=210 pixels=324 result=ready
+2026-12-17T12:36:15Z artwork.local.thumbnail bytes=102999 durationMs=211 pixels=324 result=ready
+2026-12-17T12:36:15Z lyrics.local.lookup audioExists=true audioURL=true overrideCandidate=true requestedSiblingSearch=false selectedFolderBookmark=true siblingCandidate=false siblingExists=false
+2026-12-17T12:36:15Z lyrics.local.lookup.result candidate=none parsed=false
+2026-12-17T12:36:15Z lyrics.local.lookup audioExists=true audioURL=true overrideCandidate=true requestedSiblingSearch=false selectedFolderBookmark=true siblingCandidate=false siblingExists=false
+2026-12-17T12:36:15Z lyrics.local.lookup.result candidate=none parsed=false
+2026-12-17T12:36:15Z playback.audio_route.changed currentBluetooth=false previousBluetooth=false reason=3
+2026-12-17T12:36:15Z battery.route.disconnected
+2026-12-17T12:36:15Z nowPlaying.artwork.handlerPrepared bytes=95784
+2026-12-17T12:36:15Z playback.timer.tick.begin tick=1
+2026-12-17T12:36:15Z playback.timer.gapless.begin
+2026-12-17T12:36:15Z playback.timer.gapless.end engineRunning=false meter=0.00000 playerNodePlaying=true
+2026-12-17T12:36:15Z playback.runtime.stage generation=14 stage=First playback timer tick completed
+2026-12-17T12:36:15Z playback.timer.tick.end
+2026-12-17T12:36:15Z playback.timer.tick.begin tick=2
+2026-12-17T12:36:15Z playback.timer.gapless.begin
+2026-12-17T12:36:15Z playback.timer.gapless.end engineRunning=false meter=0.00000 playerNodePlaying=true
+2026-12-17T12:36:15Z playback.timer.tick.end
+2026-12-17T12:36:16Z playback.timer.tick.begin tick=3
+2026-12-17T12:36:16Z playback.timer.gapless.begin
+2026-12-17T12:36:16Z playback.timer.gapless.end engineRunning=false meter=0.00000 playerNodePlaying=true
+2026-12-17T12:36:16Z playback.timer.nowPlayingProgress.begin
+2026-12-17T12:36:16Z playback.timer.nowPlayingProgress.end
+2026-12-17T12:36:16Z playback.timer.tick.end
+2026-12-17T12:36:18Z lyrics.lookup.completed found=true synced=false
+2026-12-17T12:36:25Z playback.remoteCommand command=play
+2026-12-17T12:36:25Z playback.resume.recovering_stopped_graph engineRunning=false nodePlaying=true
+2026-12-17T12:36:25Z playback.timer.created
+2026-12-17T12:36:25Z nowPlaying.update.begin artworkSetting=true backend=gapless
+2026-12-17T12:36:25Z nowPlaying.update.publish
+2026-12-17T12:36:25Z lyrics.local.rescan.begin
+2026-12-17T12:36:25Z lyrics.local.lookup audioExists=true audioURL=true overrideCandidate=true requestedSiblingSearch=false selectedFolderBookmark=true siblingCandidate=false siblingExists=false
+2026-12-17T12:36:25Z lyrics.local.lookup.result candidate=none parsed=false
+2026-12-17T12:36:26Z playback.timer.tick.begin tick=1
+2026-12-17T12:36:26Z playback.timer.gapless.begin
+2026-12-17T12:36:26Z playback.timer.gapless.end engineRunning=true meter=0.00000 playerNodePlaying=true
+2026-12-17T12:36:26Z playback.timer.nowPlayingProgress.begin
+2026-12-17T12:36:26Z playback.timer.nowPlayingProgress.end
+2026-12-17T12:36:26Z playback.timer.tick.end
+2026-12-17T12:36:26Z playback.timer.tick.begin tick=2
+2026-12-17T12:36:26Z playback.timer.gapless.begin
+2026-12-17T12:36:26Z playback.timer.gapless.end engineRunning=true meter=0.00000 playerNodePlaying=true
+2026-12-17T12:36:26Z playback.timer.tick.end
+2026-12-17T12:36:26Z playback.timer.tick.begin tick=3
+2026-12-17T12:36:26Z playback.timer.gapless.begin
+2026-12-17T12:36:26Z playback.timer.gapless.end engineRunning=true meter=0.00000 playerNodePlaying=true
+2026-12-17T12:36:26Z playback.timer.tick.end
+2026-12-17T12:36:29Z playback.request autoPlay=true backend=local queueCount=15 startTime=0.000
+2026-12-17T12:36:29Z playback.startup.stage generation=14 stage=Local request accepted
+2026-12-17T12:36:29Z playback.startup.stage generation=15 stage=Previous playback backend stopped
+2026-12-17T12:36:29Z playback.startup.stage generation=15 stage=Preparing local audio engine
+2026-12-17T12:36:29Z playback.gapless.prepared duration=364.227 engineRunning=true graphSampleRate=44100 meter=0.00000 outputSampleRate=44100 playerNodePlaying=true preparationMs=62.6 sourceChannels=2 sourceFrames=16062396 sourceSampleRate=44100
+2026-12-17T12:36:29Z playback.trackStarted.callback.begin
+2026-12-17T12:36:29Z playback.trackStarted.callback.end
+2026-12-17T12:36:29Z playback.runtime.stage generation=15 stage=Publishing Lock Screen metadata
+2026-12-17T12:36:29Z nowPlaying.update.begin artworkSetting=true backend=gapless
+2026-12-17T12:36:29Z nowPlaying.update.publish
+2026-12-17T12:36:29Z playback.runtime.stage generation=15 stage=Lock Screen metadata published; scheduling playback timer
+2026-12-17T12:36:29Z playback.timer.created
+2026-12-17T12:36:29Z playback.runtime.stage generation=15 stage=Playback timer scheduled
+2026-12-17T12:36:29Z playback.startup.stage generation=15 stage=Local playback started successfully
+2026-12-17T12:36:29Z lyrics.local.rescan.begin
+2026-12-17T12:36:30Z lyrics.local.lookup audioExists=true audioURL=true overrideCandidate=true requestedSiblingSearch=false selectedFolderBookmark=true siblingCandidate=false siblingExists=false
+2026-12-17T12:36:30Z lyrics.local.lookup.result candidate=none parsed=false
+2026-12-17T12:36:30Z lyrics.local.lookup audioExists=true audioURL=true overrideCandidate=true requestedSiblingSearch=false selectedFolderBookmark=true siblingCandidate=false siblingExists=false
+2026-12-17T12:36:30Z lyrics.local.lookup.result candidate=none parsed=false
+2026-12-17T12:36:30Z nowPlaying.artwork.handlerPrepared bytes=95784
+2026-12-17T12:36:30Z playback.timer.tick.begin tick=1
+2026-12-17T12:36:30Z playback.timer.gapless.begin
+2026-12-17T12:36:30Z playback.timer.gapless.end engineRunning=true meter=0.18543 playerNodePlaying=true
+2026-12-17T12:36:30Z playback.runtime.stage generation=15 stage=First playback timer tick completed
+2026-12-17T12:36:30Z playback.timer.tick.end
+2026-12-17T12:36:30Z playback.timer.tick.begin tick=2
+2026-12-17T12:36:30Z playback.timer.gapless.begin
+2026-12-17T12:36:30Z playback.timer.gapless.end engineRunning=true meter=0.47726 playerNodePlaying=true
+2026-12-17T12:36:30Z playback.timer.tick.end
+2026-12-17T12:36:30Z playback.timer.tick.begin tick=3
+2026-12-17T12:36:30Z playback.timer.gapless.begin
+2026-12-17T12:36:30Z playback.timer.gapless.end engineRunning=true meter=0.47247 playerNodePlaying=true
+2026-12-17T12:36:30Z playback.timer.tick.end
+2026-12-17T12:36:31Z playback.request autoPlay=true backend=local queueCount=15 startTime=0.000
+2026-12-17T12:36:31Z playback.startup.stage generation=15 stage=Local request accepted
+2026-12-17T12:36:31Z playback.startup.stage generation=16 stage=Previous playback backend stopped
+2026-12-17T12:36:31Z playback.startup.stage generation=16 stage=Preparing local audio engine
+2026-12-17T12:36:31Z playback.gapless.prepared duration=38.800 engineRunning=true graphSampleRate=44100 meter=0.00000 outputSampleRate=44100 playerNodePlaying=true preparationMs=62.5 sourceChannels=2 sourceFrames=1711080 sourceSampleRate=44100
+2026-12-17T12:36:31Z playback.trackStarted.callback.begin
+2026-12-17T12:36:31Z playback.trackStarted.callback.end
+2026-12-17T12:36:31Z playback.runtime.stage generation=16 stage=Publishing Lock Screen metadata
+2026-12-17T12:36:31Z nowPlaying.update.begin artworkSetting=true backend=gapless
+2026-12-17T12:36:31Z nowPlaying.update.publish
+2026-12-17T12:36:31Z playback.runtime.stage generation=16 stage=Lock Screen metadata published; scheduling playback timer
+2026-12-17T12:36:31Z playback.timer.created
+2026-12-17T12:36:31Z playback.runtime.stage generation=16 stage=Playback timer scheduled
+2026-12-17T12:36:31Z playback.startup.stage generation=16 stage=Local playback started successfully
+2026-12-17T12:36:31Z lyrics.local.rescan.begin
+2026-12-17T12:36:31Z nowPlaying.artwork.handlerPrepared bytes=95784
+2026-12-17T12:36:31Z lyrics.local.lookup audioExists=true audioURL=true overrideCandidate=true requestedSiblingSearch=false selectedFolderBookmark=true siblingCandidate=false siblingExists=false
+2026-12-17T12:36:31Z lyrics.local.lookup.result candidate=none parsed=false
+2026-12-17T12:36:31Z lyrics.local.lookup audioExists=true audioURL=true overrideCandidate=true requestedSiblingSearch=false selectedFolderBookmark=true siblingCandidate=false siblingExists=false
+2026-12-17T12:36:31Z lyrics.local.lookup.result candidate=none parsed=false
+2026-12-17T12:36:31Z playback.timer.tick.begin tick=1
+2026-12-17T12:36:31Z playback.timer.gapless.begin
+2026-12-17T12:36:31Z playback.timer.gapless.end engineRunning=true meter=0.01335 playerNodePlaying=true
+2026-12-17T12:36:31Z playback.runtime.stage generation=16 stage=First playback timer tick completed
+2026-12-17T12:36:31Z playback.timer.tick.end
+2026-12-17T12:36:32Z playback.timer.tick.begin tick=2
+2026-12-17T12:36:32Z playback.timer.gapless.begin
+2026-12-17T12:36:32Z playback.timer.gapless.end engineRunning=true meter=0.01516 playerNodePlaying=true
+2026-12-17T12:36:32Z playback.timer.tick.end
+2026-12-17T12:36:32Z playback.timer.tick.begin tick=3
+2026-12-17T12:36:32Z playback.timer.gapless.begin
+2026-12-17T12:36:32Z playback.timer.gapless.end engineRunning=true meter=0.01206 playerNodePlaying=true
+2026-12-17T12:36:32Z playback.timer.tick.end
+2026-12-17T12:36:33Z playback.request autoPlay=true backend=local queueCount=15 startTime=0.000
+2026-12-17T12:36:33Z playback.startup.stage generation=16 stage=Local request accepted
+2026-12-17T12:36:33Z playback.startup.stage generation=17 stage=Previous playback backend stopped
+2026-12-17T12:36:33Z playback.startup.stage generation=17 stage=Preparing local audio engine
+2026-12-17T12:36:33Z playback.gapless.prepared duration=364.227 engineRunning=true graphSampleRate=44100 meter=0.00000 outputSampleRate=44100 playerNodePlaying=true preparationMs=61.5 sourceChannels=2 sourceFrames=16062396 sourceSampleRate=44100
+2026-12-17T12:36:34Z playback.trackStarted.callback.begin
+2026-12-17T12:36:34Z playback.trackStarted.callback.end
+2026-12-17T12:36:34Z playback.runtime.stage generation=17 stage=Publishing Lock Screen metadata
+2026-12-17T12:36:34Z nowPlaying.update.begin artworkSetting=true backend=gapless
+2026-12-17T12:36:34Z nowPlaying.update.publish
+2026-12-17T12:36:34Z playback.runtime.stage generation=17 stage=Lock Screen metadata published; scheduling playback timer
+2026-12-17T12:36:34Z playback.timer.created
+2026-12-17T12:36:34Z playback.runtime.stage generation=17 stage=Playback timer scheduled
+2026-12-17T12:36:34Z playback.startup.stage generation=17 stage=Local playback started successfully
+2026-12-17T12:36:34Z lyrics.local.rescan.begin
+2026-12-17T12:36:34Z nowPlaying.artwork.handlerPrepared bytes=95784
+2026-12-17T12:36:34Z lyrics.local.lookup audioExists=true audioURL=true overrideCandidate=true requestedSiblingSearch=false selectedFolderBookmark=true siblingCandidate=false siblingExists=false
+2026-12-17T12:36:34Z lyrics.local.lookup audioExists=true audioURL=true overrideCandidate=true requestedSiblingSearch=false selectedFolderBookmark=true siblingCandidate=false siblingExists=false
+2026-12-17T12:36:34Z lyrics.local.lookup.result candidate=none parsed=false
+2026-12-17T12:36:34Z lyrics.local.lookup.result candidate=none parsed=false
+2026-12-17T12:36:34Z playback.timer.tick.begin tick=1
+2026-12-17T12:36:34Z playback.timer.gapless.begin
+2026-12-17T12:36:34Z playback.timer.gapless.end engineRunning=true meter=0.56101 playerNodePlaying=true
+2026-12-17T12:36:34Z playback.runtime.stage generation=17 stage=First playback timer tick completed
+2026-12-17T12:36:34Z playback.timer.tick.end
+2026-12-17T12:36:34Z playback.timer.tick.begin tick=2
+2026-12-17T12:36:34Z playback.timer.gapless.begin
+2026-12-17T12:36:34Z playback.timer.gapless.end engineRunning=true meter=0.46315 playerNodePlaying=true
+2026-12-17T12:36:34Z playback.timer.tick.end
+2026-12-17T12:36:34Z playback.timer.tick.begin tick=3
+2026-12-17T12:36:34Z playback.timer.gapless.begin
+2026-12-17T12:36:34Z playback.timer.gapless.end engineRunning=true meter=0.47247 playerNodePlaying=true
+2026-12-17T12:36:34Z playback.timer.tick.end
+2026-12-17T12:36:35Z playback.remoteCommand command=pause
+2026-12-17T12:36:35Z nowPlaying.update.begin artworkSetting=true backend=gapless
+2026-12-17T12:36:35Z nowPlaying.update.publish
+2026-12-17T12:36:35Z lyrics.lookup.completed found=true synced=true
+2026-12-17T12:36:37Z carplay.selection entity=track id=15A7A385-5A88-49F0-B3F7-6B0DC51B6960 source=local
+2026-12-17T12:36:37Z playback.request autoPlay=true backend=local queueCount=15 startTime=0.000
+2026-12-17T12:36:37Z playback.startup.stage generation=17 stage=Local request accepted
+2026-12-17T12:36:37Z playback.startup.stage generation=18 stage=Previous playback backend stopped
+2026-12-17T12:36:37Z playback.startup.stage generation=18 stage=Preparing local audio engine
+2026-12-17T12:36:37Z playback.gapless.prepared duration=508.907 engineRunning=true graphSampleRate=44100 meter=0.00000 outputSampleRate=44100 playerNodePlaying=true preparationMs=61.7 sourceChannels=2 sourceFrames=22442784 sourceSampleRate=44100
+2026-12-17T12:36:37Z playback.trackStarted.callback.begin
+2026-12-17T12:36:37Z playback.trackStarted.callback.end
+2026-12-17T12:36:37Z playback.runtime.stage generation=18 stage=Publishing Lock Screen metadata
+2026-12-17T12:36:37Z nowPlaying.update.begin artworkSetting=true backend=gapless
+2026-12-17T12:36:37Z nowPlaying.update.publish
+2026-12-17T12:36:37Z playback.runtime.stage generation=18 stage=Lock Screen metadata published; scheduling playback timer
+2026-12-17T12:36:37Z playback.timer.created
+2026-12-17T12:36:37Z playback.runtime.stage generation=18 stage=Playback timer scheduled
+2026-12-17T12:36:37Z playback.startup.stage generation=18 stage=Local playback started successfully
+2026-12-17T12:36:38Z lyrics.local.rescan.begin
+2026-12-17T12:36:38Z nowPlaying.artwork.handlerPrepared bytes=95784
+2026-12-17T12:36:38Z playback.timer.tick.begin tick=1
+2026-12-17T12:36:38Z playback.timer.gapless.begin
+2026-12-17T12:36:38Z playback.timer.gapless.end engineRunning=true meter=0.00076 playerNodePlaying=true
+2026-12-17T12:36:38Z playback.runtime.stage generation=18 stage=First playback timer tick completed
+2026-12-17T12:36:38Z playback.timer.tick.end
+2026-12-17T12:36:38Z lyrics.local.lookup audioExists=true audioURL=true overrideCandidate=true requestedSiblingSearch=false selectedFolderBookmark=true siblingCandidate=false siblingExists=false
+2026-12-17T12:36:38Z lyrics.local.lookup.result candidate=none parsed=false
+2026-12-17T12:36:38Z lyrics.local.lookup audioExists=true audioURL=true overrideCandidate=true requestedSiblingSearch=false selectedFolderBookmark=true siblingCandidate=false siblingExists=false
+2026-12-17T12:36:38Z lyrics.local.lookup.result candidate=none parsed=false
+2026-12-17T12:36:38Z playback.timer.tick.begin tick=2
+2026-12-17T12:36:38Z playback.timer.gapless.begin
+2026-12-17T12:36:38Z playback.timer.gapless.end engineRunning=true meter=0.00109 playerNodePlaying=true
+2026-12-17T12:36:38Z playback.timer.tick.end
+2026-12-17T12:36:38Z playback.timer.tick.begin tick=3
+2026-12-17T12:36:38Z playback.timer.gapless.begin
+2026-12-17T12:36:38Z playback.timer.gapless.end engineRunning=true meter=0.05430 playerNodePlaying=true
+2026-12-17T12:36:38Z playback.timer.tick.end
+2026-12-17T12:36:38Z lyrics.lookup.completed found=true synced=true
+2026-12-17T12:36:39Z playback.remoteCommand command=play
+2026-12-17T12:36:47Z carplay.lifecycle.disconnected
+2026-12-17T12:36:47Z playback.audio_route.changed currentBluetooth=false previousBluetooth=false reason=2
+2026-12-17T12:36:47Z battery.route.disconnected
+2026-12-17T12:36:48Z nowPlaying.update.begin artworkSetting=true backend=gapless
+2026-12-17T12:36:48Z nowPlaying.update.publish
+2026-12-17T12:36:48Z audio.session.interruption.began backend=gapless generation=18 wasPlaying=true
+2026-12-17T12:37:02Z carplay.lifecycle.connected error=none rootInstalled=true
+2026-12-17T12:37:02Z playback.remoteCommand command=play
+2026-12-17T12:37:03Z playback.timer.created
+2026-12-17T12:37:03Z nowPlaying.update.begin artworkSetting=true backend=gapless
+2026-12-17T12:37:03Z nowPlaying.update.publish
+2026-12-17T12:37:03Z lyrics.local.rescan.begin
+2026-12-17T12:37:03Z playback.audio_route.changed currentBluetooth=false previousBluetooth=false reason=3
+2026-12-17T12:37:03Z battery.route.disconnected
+2026-12-17T12:37:03Z lyrics.local.lookup audioExists=true audioURL=true overrideCandidate=true requestedSiblingSearch=false selectedFolderBookmark=true siblingCandidate=false siblingExists=false
+2026-12-17T12:37:03Z lyrics.local.lookup.result candidate=none parsed=false
+2026-12-17T12:37:03Z playback.timer.tick.begin tick=1
+2026-12-17T12:37:03Z playback.timer.gapless.begin
+2026-12-17T12:37:03Z playback.timer.gapless.end engineRunning=false meter=0.05608 playerNodePlaying=true
+2026-12-17T12:37:03Z playback.timer.nowPlayingProgress.begin
+2026-12-17T12:37:03Z playback.timer.nowPlayingProgress.end
+2026-12-17T12:37:03Z playback.timer.tick.end
+2026-12-17T12:37:03Z playback.timer.tick.begin tick=2
+2026-12-17T12:37:03Z playback.timer.gapless.begin
+2026-12-17T12:37:03Z playback.timer.gapless.end engineRunning=false meter=0.05608 playerNodePlaying=true
+2026-12-17T12:37:03Z playback.timer.tick.end
+2026-12-17T12:37:03Z playback.timer.tick.begin tick=3
+2026-12-17T12:37:03Z playback.timer.gapless.begin
+2026-12-17T12:37:03Z playback.timer.gapless.end engineRunning=false meter=0.05608 playerNodePlaying=true
+2026-12-17T12:37:03Z playback.timer.tick.end
+2026-12-17T12:37:12Z carplay.selection entity=artist id=albumArtist|blind melon source=local
+2026-12-17T12:37:13Z carplay.selection entity=album id=Blind Melon|Blind Melon source=local
+2026-12-17T12:37:14Z carplay.selection entity=track id=AE6B5DAB-0201-44E1-A3AA-C32E61B6CBA4 source=local
+2026-12-17T12:37:14Z playback.request autoPlay=true backend=local queueCount=12 startTime=0.000
+2026-12-17T12:37:14Z playback.startup.stage generation=18 stage=Local request accepted
+2026-12-17T12:37:14Z playback.startup.stage generation=19 stage=Previous playback backend stopped
+2026-12-17T12:37:14Z playback.startup.stage generation=19 stage=Preparing local audio engine
+2026-12-17T12:37:14Z playback.gapless.prepared duration=267.000 engineRunning=true graphSampleRate=44100 meter=0.00000 outputSampleRate=44100 playerNodePlaying=true preparationMs=201.9 sourceChannels=2 sourceFrames=11774700 sourceSampleRate=44100
+2026-12-17T12:37:14Z playback.trackStarted.callback.begin
+2026-12-17T12:37:14Z playback.trackStarted.callback.end
+2026-12-17T12:37:14Z playback.runtime.stage generation=19 stage=Publishing Lock Screen metadata
+2026-12-17T12:37:14Z nowPlaying.update.begin artworkSetting=true backend=gapless
+2026-12-17T12:37:14Z nowPlaying.update.publish
+2026-12-17T12:37:14Z playback.runtime.stage generation=19 stage=Lock Screen metadata published; scheduling playback timer
+2026-12-17T12:37:14Z playback.timer.created
+2026-12-17T12:37:14Z playback.runtime.stage generation=19 stage=Playback timer scheduled
+2026-12-17T12:37:14Z playback.startup.stage generation=19 stage=Local playback started successfully
+2026-12-17T12:37:15Z lyrics.local.rescan.begin
+2026-12-17T12:37:15Z nowPlaying.artwork.handlerPrepared bytes=95834
+2026-12-17T12:37:15Z lyrics.local.lookup audioExists=true audioURL=true overrideCandidate=true requestedSiblingSearch=false selectedFolderBookmark=true siblingCandidate=false siblingExists=false
+2026-12-17T12:37:15Z lyrics.local.lookup.result candidate=none parsed=false
+2026-12-17T12:37:15Z lyrics.local.lookup audioExists=true audioURL=true overrideCandidate=true requestedSiblingSearch=false selectedFolderBookmark=true siblingCandidate=false siblingExists=false
+2026-12-17T12:37:15Z lyrics.local.lookup.result candidate=none parsed=false
+2026-12-17T12:37:15Z playback.timer.tick.begin tick=1
+2026-12-17T12:37:15Z playback.timer.gapless.begin
+2026-12-17T12:37:15Z playback.timer.gapless.end engineRunning=true meter=0.00010 playerNodePlaying=true
+2026-12-17T12:37:15Z playback.runtime.stage generation=19 stage=First playback timer tick completed
+2026-12-17T12:37:15Z playback.timer.tick.end
+2026-12-17T12:37:15Z playback.timer.tick.begin tick=2
+2026-12-17T12:37:15Z playback.timer.gapless.begin
+2026-12-17T12:37:15Z playback.timer.gapless.end engineRunning=true meter=0.00010 playerNodePlaying=true
+2026-12-17T12:37:15Z playback.timer.tick.end
+2026-12-17T12:37:15Z playback.timer.tick.begin tick=3
+2026-12-17T12:37:15Z playback.timer.gapless.begin
+2026-12-17T12:37:15Z playback.timer.gapless.end engineRunning=true meter=0.44593 playerNodePlaying=true
+2026-12-17T12:37:15Z playback.timer.tick.end
+2026-12-17T12:37:15Z lyrics.lookup.completed found=true synced=true
+2026-12-17T12:37:19Z playback.remoteCommand command=pause
+2026-12-17T12:37:19Z nowPlaying.update.begin artworkSetting=true backend=gapless
+2026-12-17T12:37:19Z nowPlaying.update.publish
+2026-12-17T12:37:21Z playback.remoteCommand command=play
+2026-12-17T12:37:21Z playback.timer.created
+2026-12-17T12:37:21Z nowPlaying.update.begin artworkSetting=true backend=gapless
+2026-12-17T12:37:21Z nowPlaying.update.publish
+2026-12-17T12:37:21Z lyrics.local.rescan.begin
+2026-12-17T12:37:21Z lyrics.local.lookup audioExists=true audioURL=true overrideCandidate=true requestedSiblingSearch=false selectedFolderBookmark=true siblingCandidate=false siblingExists=false
+2026-12-17T12:37:21Z lyrics.local.lookup.result candidate=none parsed=false
+2026-12-17T12:37:21Z playback.timer.tick.begin tick=1
+2026-12-17T12:37:21Z playback.timer.gapless.begin
+2026-12-17T12:37:21Z playback.timer.gapless.end engineRunning=true meter=0.20461 playerNodePlaying=true
+2026-12-17T12:37:21Z playback.timer.tick.end
+2026-12-17T12:37:22Z playback.timer.tick.begin tick=2
+2026-12-17T12:37:22Z playback.timer.gapless.begin
+2026-12-17T12:37:22Z playback.timer.gapless.end engineRunning=true meter=0.68639 playerNodePlaying=true
+2026-12-17T12:37:22Z playback.timer.nowPlayingProgress.begin
+2026-12-17T12:37:22Z playback.timer.nowPlayingProgress.end
+2026-12-17T12:37:22Z playback.timer.tick.end
+2026-12-17T12:37:22Z playback.timer.tick.begin tick=3
+2026-12-17T12:37:22Z playback.timer.gapless.begin
+2026-12-17T12:37:22Z playback.timer.gapless.end engineRunning=true meter=0.75457 playerNodePlaying=true
+2026-12-17T12:37:22Z playback.timer.tick.end
+2026-12-17T12:37:23Z playback.request autoPlay=true backend=local queueCount=12 startTime=0.000
+2026-12-17T12:37:23Z playback.startup.stage generation=19 stage=Local request accepted
+2026-12-17T12:37:23Z playback.startup.stage generation=20 stage=Previous playback backend stopped
+2026-12-17T12:37:23Z playback.startup.stage generation=20 stage=Preparing local audio engine
+2026-12-17T12:37:23Z playback.gapless.prepared duration=332.827 engineRunning=true graphSampleRate=44100 meter=0.00000 outputSampleRate=44100 playerNodePlaying=true preparationMs=61.2 sourceChannels=2 sourceFrames=14677656 sourceSampleRate=44100
+2026-12-17T12:37:23Z playback.trackStarted.callback.begin
+2026-12-17T12:37:23Z playback.trackStarted.callback.end
+2026-12-17T12:37:23Z playback.runtime.stage generation=20 stage=Publishing Lock Screen metadata
+2026-12-17T12:37:23Z nowPlaying.update.begin artworkSetting=true backend=gapless
+2026-12-17T12:37:23Z nowPlaying.update.publish
+2026-12-17T12:37:23Z playback.runtime.stage generation=20 stage=Lock Screen metadata published; scheduling playback timer
+2026-12-17T12:37:23Z playback.timer.created
+2026-12-17T12:37:23Z playback.runtime.stage generation=20 stage=Playback timer scheduled
+2026-12-17T12:37:23Z playback.startup.stage generation=20 stage=Local playback started successfully
+2026-12-17T12:37:23Z lyrics.local.rescan.begin
+2026-12-17T12:37:23Z nowPlaying.artwork.handlerPrepared bytes=95834
+2026-12-17T12:37:23Z lyrics.local.lookup audioExists=true audioURL=true overrideCandidate=true requestedSiblingSearch=false selectedFolderBookmark=true siblingCandidate=false siblingExists=false
+2026-12-17T12:37:23Z lyrics.local.lookup.result candidate=none parsed=false
+2026-12-17T12:37:23Z lyrics.local.lookup audioExists=true audioURL=true overrideCandidate=true requestedSiblingSearch=false selectedFolderBookmark=true siblingCandidate=false siblingExists=false
+2026-12-17T12:37:23Z lyrics.local.lookup.result candidate=none parsed=false
+2026-12-17T12:37:23Z playback.timer.tick.begin tick=1
+2026-12-17T12:37:23Z playback.timer.gapless.begin
+2026-12-17T12:37:23Z playback.timer.gapless.end engineRunning=true meter=0.01807 playerNodePlaying=true
+2026-12-17T12:37:23Z playback.runtime.stage generation=20 stage=First playback timer tick completed
+2026-12-17T12:37:23Z playback.timer.tick.end
+2026-12-17T12:37:24Z playback.timer.tick.begin tick=2
+2026-12-17T12:37:24Z playback.timer.gapless.begin
+2026-12-17T12:37:24Z playback.timer.gapless.end engineRunning=true meter=0.29625 playerNodePlaying=true
+2026-12-17T12:37:24Z playback.timer.tick.end
+2026-12-17T12:37:24Z playback.timer.tick.begin tick=3
+2026-12-17T12:37:24Z playback.timer.gapless.begin
+2026-12-17T12:37:24Z playback.timer.gapless.end engineRunning=true meter=0.27599 playerNodePlaying=true
+2026-12-17T12:37:24Z playback.timer.tick.end
+2026-12-17T12:37:24Z lyrics.lookup.completed found=true synced=true
+2026-12-17T12:37:28Z carplay.lifecycle.disconnected
+2026-12-17T12:37:28Z playback.audio_route.changed currentBluetooth=false previousBluetooth=false reason=2
+2026-12-17T12:37:28Z battery.route.disconnected
+2026-12-17T12:37:29Z nowPlaying.update.begin artworkSetting=true backend=gapless
+2026-12-17T12:37:29Z nowPlaying.update.publish
+2026-12-17T12:37:29Z audio.session.interruption.began backend=gapless generation=20 wasPlaying=true
+2026-12-17T12:37:32Z scene.phase.task phase=inactive
+2026-12-17T12:37:32Z battery.monitor.visibility active=false allowed=false fullScreen=false sheet=false visible=true
+2026-12-17T12:37:32Z playback.request autoPlay=true backend=local queueCount=12 startTime=0.000
+2026-12-17T12:37:32Z playback.startup.stage generation=20 stage=Local request accepted
+2026-12-17T12:37:32Z playback.startup.stage generation=21 stage=Previous playback backend stopped
+2026-12-17T12:37:32Z playback.startup.stage generation=21 stage=Preparing local audio engine
+2026-12-17T12:37:32Z playback.gapless.prepared duration=267.000 engineRunning=true graphSampleRate=44100 meter=0.00000 outputSampleRate=44100 playerNodePlaying=true preparationMs=115.6 sourceChannels=2 sourceFrames=11774700 sourceSampleRate=44100
+2026-12-17T12:37:32Z playback.trackStarted.callback.begin
+2026-12-17T12:37:32Z playback.trackStarted.callback.end
+2026-12-17T12:37:32Z playback.runtime.stage generation=21 stage=Publishing Lock Screen metadata
+2026-12-17T12:37:32Z nowPlaying.update.begin artworkSetting=true backend=gapless
+2026-12-17T12:37:32Z nowPlaying.update.publish
+2026-12-17T12:37:32Z playback.runtime.stage generation=21 stage=Lock Screen metadata published; scheduling playback timer
+2026-12-17T12:37:32Z playback.timer.created
+2026-12-17T12:37:32Z playback.runtime.stage generation=21 stage=Playback timer scheduled
+2026-12-17T12:37:32Z playback.startup.stage generation=21 stage=Local playback started successfully
+2026-12-17T12:37:32Z lyrics.local.rescan.begin
+2026-12-17T12:37:32Z lyrics.local.lookup audioExists=true audioURL=true overrideCandidate=true requestedSiblingSearch=false selectedFolderBookmark=true siblingCandidate=false siblingExists=false
+2026-12-17T12:37:32Z lyrics.local.lookup.result candidate=none parsed=false
+2026-12-17T12:37:32Z lyrics.local.lookup audioExists=true audioURL=true overrideCandidate=true requestedSiblingSearch=false selectedFolderBookmark=true siblingCandidate=false siblingExists=false
+2026-12-17T12:37:32Z lyrics.local.lookup.result candidate=none parsed=false
+2026-12-17T12:37:32Z nowPlaying.artwork.handlerPrepared bytes=95834
+2026-12-17T12:37:32Z playback.timer.tick.begin tick=1
+2026-12-17T12:37:32Z playback.timer.gapless.begin
+2026-12-17T12:37:32Z playback.timer.gapless.end engineRunning=true meter=0.00006 playerNodePlaying=true
+2026-12-17T12:37:32Z playback.runtime.stage generation=21 stage=First playback timer tick completed
+2026-12-17T12:37:32Z playback.timer.tick.end
+2026-12-17T12:37:32Z playback.timer.tick.begin tick=2
+2026-12-17T12:37:32Z playback.timer.gapless.begin
+2026-12-17T12:37:32Z playback.timer.gapless.end engineRunning=true meter=0.00010 playerNodePlaying=true
+2026-12-17T12:37:32Z playback.timer.tick.end
+2026-12-17T12:37:33Z playback.timer.tick.begin tick=3
+2026-12-17T12:37:33Z playback.timer.gapless.begin
+2026-12-17T12:37:33Z playback.timer.gapless.end engineRunning=true meter=0.00010 playerNodePlaying=true
+2026-12-17T12:37:33Z playback.timer.tick.end
+2026-12-17T12:37:33Z scene.phase.task phase=background
+2026-12-17T12:37:38Z playback.remoteCommand command=pause
+2026-12-17T12:37:38Z nowPlaying.update.begin artworkSetting=true backend=gapless
+2026-12-17T12:37:38Z nowPlaying.update.publish
+2026-12-17T12:40:03Z scene.phase.task phase=inactive
+2026-12-17T12:40:04Z scene.phase.task phase=active
+2026-12-17T12:40:04Z scene.active.refresh.begin
+2026-12-17T12:40:04Z battery.monitor.visibility active=true allowed=true fullScreen=false sheet=false visible=true
+2026-12-17T12:40:04Z battery.monitor.started
+2026-12-17T12:40:04Z battery.route.disconnected
+2026-12-17T12:40:04Z download.resume.request active=false background=true backgroundRecordCount=0 remoteTrackCount=13530 savedCount=0
+2026-12-17T12:40:04Z download.resume.deferred backgroundRecordCount=0 reason=no_saved_ids_or_records savedCount=0
+2026-12-17T12:40:04Z scene.active.refresh.end
+2026-12-17T12:40:04Z scene.phase.task phase=inactive
+2026-12-17T12:40:04Z battery.monitor.visibility active=false allowed=false fullScreen=false sheet=false visible=true
+2026-12-17T12:40:05Z scene.phase.task phase=background
+2026-12-17T12:40:06Z scene.phase.task phase=inactive
+2026-12-17T12:40:06Z scene.phase.task phase=active
+2026-12-17T12:40:06Z scene.active.refresh.begin
+2026-12-17T12:40:06Z battery.monitor.visibility active=true allowed=true fullScreen=false sheet=false visible=true
+2026-12-17T12:40:06Z battery.monitor.started
+2026-12-17T12:40:06Z battery.route.disconnected
+2026-12-17T12:40:06Z download.resume.request active=false background=true backgroundRecordCount=0 remoteTrackCount=13530 savedCount=0
+2026-12-17T12:40:06Z download.resume.deferred backgroundRecordCount=0 reason=no_saved_ids_or_records savedCount=0
+2026-12-17T12:40:06Z scene.active.refresh.end
+2026-12-17T12:40:08Z scene.phase.task phase=inactive
+2026-12-17T12:40:08Z battery.monitor.visibility active=false allowed=false fullScreen=false sheet=false visible=true
+2026-12-17T12:40:09Z scene.phase.task phase=background
+2026-12-17T13:14:30Z playback.audio_route.bluetooth_added reason=1 resumed=false wasPlaying=false
+2026-12-17T13:27:38Z carplay.catalog.ready
+2026-12-17T13:27:38Z playback.audio_route.bluetooth_removed paused=false reason=0 wasPlaying=false
+2026-12-17T13:27:38Z carplay.lifecycle.connected error=none rootInstalled=true
+2026-12-17T13:27:38Z playback.remoteCommand command=play
+2026-12-17T13:27:40Z playback.timer.created
+2026-12-17T13:27:40Z nowPlaying.update.begin artworkSetting=true backend=gapless
+2026-12-17T13:27:40Z nowPlaying.update.publish
+2026-12-17T13:27:40Z lyrics.local.rescan.begin
+2026-12-17T13:27:40Z playback.audio_route.changed currentBluetooth=false previousBluetooth=false reason=3
+2026-12-17T13:27:40Z lyrics.local.lookup audioExists=true audioURL=true overrideCandidate=true requestedSiblingSearch=false selectedFolderBookmark=true siblingCandidate=false siblingExists=false
+2026-12-17T13:27:40Z lyrics.local.lookup.result candidate=none parsed=false
+2026-12-17T13:27:40Z playback.timer.tick.begin tick=1
+2026-12-17T13:27:40Z playback.timer.gapless.begin
+2026-12-17T13:27:40Z playback.timer.gapless.end engineRunning=false meter=0.00000 playerNodePlaying=true
+2026-12-17T13:27:40Z playback.timer.nowPlayingProgress.begin
+2026-12-17T13:27:40Z playback.timer.nowPlayingProgress.end
+2026-12-17T13:27:40Z playback.timer.tick.end
+2026-12-17T13:27:40Z playback.timer.tick.begin tick=2
+2026-12-17T13:27:40Z playback.timer.gapless.begin
+2026-12-17T13:27:40Z playback.timer.gapless.end engineRunning=false meter=0.00000 playerNodePlaying=true
+2026-12-17T13:27:40Z playback.timer.tick.end
+2026-12-17T13:27:40Z playback.timer.tick.begin tick=3
+2026-12-17T13:27:40Z playback.timer.gapless.begin
+2026-12-17T13:27:40Z playback.timer.gapless.end engineRunning=false meter=0.00000 playerNodePlaying=true
+2026-12-17T13:27:40Z playback.timer.tick.end
+2026-12-17T13:27:53Z carplay.selection entity=artist id=albumArtist|blind melon source=local
+2026-12-17T13:27:54Z carplay.selection entity=album id=Blind Melon|Blind Melon source=local
+2026-12-17T13:27:55Z carplay.selection entity=track id=3ECD56BE-D5B9-4910-AB87-8FB101907C4C source=local
+2026-12-17T13:27:55Z playback.request autoPlay=true backend=local queueCount=12 startTime=0.000
+2026-12-17T13:27:55Z playback.startup.stage generation=21 stage=Local request accepted
+2026-12-17T13:27:55Z playback.startup.stage generation=22 stage=Previous playback backend stopped
+2026-12-17T13:27:55Z playback.startup.stage generation=22 stage=Preparing local audio engine
+2026-12-17T13:27:55Z playback.gapless.prepared duration=332.827 engineRunning=true graphSampleRate=44100 meter=0.00000 outputSampleRate=44100 playerNodePlaying=true preparationMs=186.1 sourceChannels=2 sourceFrames=14677656 sourceSampleRate=44100
+2026-12-17T13:27:55Z playback.trackStarted.callback.begin
+2026-12-17T13:27:55Z playback.trackStarted.callback.end
+2026-12-17T13:27:55Z playback.runtime.stage generation=22 stage=Publishing Lock Screen metadata
+2026-12-17T13:27:55Z nowPlaying.update.begin artworkSetting=true backend=gapless
+2026-12-17T13:27:55Z nowPlaying.update.publish
+2026-12-17T13:27:55Z playback.runtime.stage generation=22 stage=Lock Screen metadata published; scheduling playback timer
+2026-12-17T13:27:55Z playback.timer.created
+2026-12-17T13:27:55Z playback.runtime.stage generation=22 stage=Playback timer scheduled
+2026-12-17T13:27:55Z playback.startup.stage generation=22 stage=Local playback started successfully
+2026-12-17T13:27:56Z lyrics.local.rescan.begin
+2026-12-17T13:27:56Z nowPlaying.artwork.handlerPrepared bytes=95834
+2026-12-17T13:27:56Z lyrics.local.lookup audioExists=true audioURL=true overrideCandidate=true requestedSiblingSearch=false selectedFolderBookmark=true siblingCandidate=false siblingExists=false
+2026-12-17T13:27:56Z lyrics.local.lookup.result candidate=none parsed=false
+2026-12-17T13:27:56Z lyrics.local.lookup audioExists=true audioURL=true overrideCandidate=true requestedSiblingSearch=false selectedFolderBookmark=true siblingCandidate=false siblingExists=false
+2026-12-17T13:27:56Z lyrics.local.lookup.result candidate=none parsed=false
+2026-12-17T13:27:56Z playback.timer.tick.begin tick=1
+2026-12-17T13:27:56Z playback.timer.gapless.begin
+2026-12-17T13:27:56Z playback.timer.gapless.end engineRunning=true meter=0.00010 playerNodePlaying=true
+2026-12-17T13:27:56Z playback.runtime.stage generation=22 stage=First playback timer tick completed
+2026-12-17T13:27:56Z playback.timer.tick.end
+2026-12-17T13:27:56Z playback.timer.tick.begin tick=2
+2026-12-17T13:27:56Z playback.timer.gapless.begin
+2026-12-17T13:27:56Z playback.timer.gapless.end engineRunning=true meter=0.29625 playerNodePlaying=true
+2026-12-17T13:27:56Z playback.timer.tick.end
+2026-12-17T13:27:56Z playback.timer.tick.begin tick=3
+2026-12-17T13:27:56Z playback.timer.gapless.begin
+2026-12-17T13:27:56Z playback.timer.gapless.end engineRunning=true meter=0.27599 playerNodePlaying=true
+2026-12-17T13:27:56Z playback.timer.tick.end
+2026-12-17T13:28:32Z nowPlaying.update.begin artworkSetting=true backend=gapless
+2026-12-17T13:28:32Z nowPlaying.update.publish
+2026-12-17T13:28:32Z audio.session.interruption.began backend=gapless generation=22 wasPlaying=true
+2026-12-17T13:28:32Z playback.audio_route.changed currentBluetooth=false previousBluetooth=false reason=8
+2026-12-17T13:28:39Z playback.audio_route.changed currentBluetooth=false previousBluetooth=false reason=0
+2026-12-17T13:28:39Z audio.session.interruption.ended eligible=true generation=22 shouldResume=true
+2026-12-17T13:28:40Z playback.timer.created
+2026-12-17T13:28:40Z nowPlaying.update.begin artworkSetting=true backend=gapless
+2026-12-17T13:28:40Z nowPlaying.update.publish
+2026-12-17T13:28:40Z lyrics.local.rescan.begin
+2026-12-17T13:28:40Z lyrics.local.lookup audioExists=true audioURL=true overrideCandidate=true requestedSiblingSearch=false selectedFolderBookmark=true siblingCandidate=false siblingExists=false
+2026-12-17T13:28:40Z lyrics.local.lookup.result candidate=none parsed=false
+2026-12-17T13:28:40Z playback.timer.tick.begin tick=1
+2026-12-17T13:28:40Z playback.timer.gapless.begin
+2026-12-17T13:28:40Z playback.timer.gapless.end engineRunning=false meter=0.17079 playerNodePlaying=true
+2026-12-17T13:28:40Z playback.timer.tick.end
+2026-12-17T13:28:40Z playback.timer.tick.begin tick=2
+2026-12-17T13:28:40Z playback.timer.gapless.begin
+2026-12-17T13:28:40Z playback.timer.gapless.end engineRunning=false meter=0.17079 playerNodePlaying=true
+2026-12-17T13:28:40Z playback.timer.tick.end
+2026-12-17T13:28:40Z playback.timer.tick.begin tick=3
+2026-12-17T13:28:40Z playback.timer.gapless.begin
+2026-12-17T13:28:40Z playback.timer.gapless.end engineRunning=false meter=0.17079 playerNodePlaying=true
+2026-12-17T13:28:40Z playback.timer.nowPlayingProgress.begin
+2026-12-17T13:28:40Z playback.timer.nowPlayingProgress.end
+2026-12-17T13:28:40Z playback.timer.tick.end
+2026-12-17T13:28:47Z scene.phase.task phase=inactive
+2026-12-17T13:28:47Z scene.phase.task phase=active
+2026-12-17T13:28:47Z scene.active.refresh.begin
+2026-12-17T13:28:47Z battery.monitor.visibility active=true allowed=true fullScreen=false sheet=false visible=true
+2026-12-17T13:28:47Z battery.monitor.started
+2026-12-17T13:28:47Z battery.route.disconnected
+2026-12-17T13:28:47Z download.resume.request active=false background=true backgroundRecordCount=0 remoteTrackCount=13530 savedCount=0
+2026-12-17T13:28:47Z download.resume.deferred backgroundRecordCount=0 reason=no_saved_ids_or_records savedCount=0
+2026-12-17T13:28:47Z scene.active.refresh.end
+2026-12-17T13:29:08Z playback.remoteCommand command=play
+2026-12-17T13:29:08Z playback.resume.recovering_stopped_graph engineRunning=false nodePlaying=true
+2026-12-17T13:29:08Z playback.timer.created
+2026-12-17T13:29:08Z nowPlaying.update.begin artworkSetting=true backend=gapless
+2026-12-17T13:29:08Z nowPlaying.update.publish
+2026-12-17T13:29:08Z lyrics.local.rescan.begin
+2026-12-17T13:29:08Z lyrics.local.lookup audioExists=true audioURL=true overrideCandidate=true requestedSiblingSearch=false selectedFolderBookmark=true siblingCandidate=false siblingExists=false
+2026-12-17T13:29:08Z lyrics.local.lookup.result candidate=none parsed=false
+2026-12-17T13:29:09Z playback.timer.tick.begin tick=1
+2026-12-17T13:29:09Z playback.timer.gapless.begin
+2026-12-17T13:29:09Z playback.timer.gapless.end engineRunning=true meter=0.00000 playerNodePlaying=true
+2026-12-17T13:29:09Z playback.timer.tick.end
+2026-12-17T13:29:09Z playback.timer.tick.begin tick=2
+2026-12-17T13:29:09Z playback.timer.gapless.begin
+2026-12-17T13:29:09Z playback.timer.gapless.end engineRunning=true meter=0.00000 playerNodePlaying=true
+2026-12-17T13:29:09Z playback.timer.tick.end
+2026-12-17T13:29:09Z playback.timer.tick.begin tick=3
+2026-12-17T13:29:09Z playback.timer.gapless.begin
+2026-12-17T13:29:09Z playback.timer.gapless.end engineRunning=true meter=0.00000 playerNodePlaying=true
+2026-12-17T13:29:09Z playback.timer.tick.end
+2026-12-17T13:29:11Z playback.remoteCommand command=pause
+2026-12-17T13:29:11Z nowPlaying.update.begin artworkSetting=true backend=gapless
+2026-12-17T13:29:11Z nowPlaying.update.publish
+2026-12-17T13:29:12Z playback.remoteCommand command=play
+2026-12-17T13:29:12Z playback.timer.created
+2026-12-17T13:29:12Z nowPlaying.update.begin artworkSetting=true backend=gapless
+2026-12-17T13:29:12Z nowPlaying.update.publish
+2026-12-17T13:29:13Z lyrics.local.rescan.begin
+2026-12-17T13:29:13Z lyrics.local.lookup audioExists=true audioURL=true overrideCandidate=true requestedSiblingSearch=false selectedFolderBookmark=true siblingCandidate=false siblingExists=false
+2026-12-17T13:29:13Z lyrics.local.lookup.result candidate=none parsed=false
+2026-12-17T13:29:13Z playback.timer.tick.begin tick=1
+2026-12-17T13:29:13Z playback.timer.gapless.begin
+2026-12-17T13:29:13Z playback.timer.gapless.end engineRunning=true meter=0.11791 playerNodePlaying=true
+2026-12-17T13:29:13Z playback.timer.tick.end
+2026-12-17T13:29:13Z playback.timer.tick.begin tick=2
+2026-12-17T13:29:13Z playback.timer.gapless.begin
+2026-12-17T13:29:13Z playback.timer.gapless.end engineRunning=true meter=0.23894 playerNodePlaying=true
+2026-12-17T13:29:13Z playback.timer.tick.end
+2026-12-17T13:29:13Z playback.timer.tick.begin tick=3
+2026-12-17T13:29:13Z playback.timer.gapless.begin
+2026-12-17T13:29:13Z playback.timer.gapless.end engineRunning=true meter=0.39451 playerNodePlaying=true
+2026-12-17T13:29:13Z playback.timer.tick.end
+2026-12-17T13:29:32Z nowPlaying.update.begin artworkSetting=true backend=gapless
+2026-12-17T13:29:32Z nowPlaying.update.publish
+2026-12-17T13:29:33Z scene.phase.task phase=inactive
+2026-12-17T13:29:33Z battery.monitor.visibility active=false allowed=false fullScreen=false sheet=false visible=true
+2026-12-17T13:29:34Z scene.phase.task phase=background
+2026-12-17T13:29:43Z audio.session.interruption.began wasPlaying=false
+2026-12-17T13:29:44Z playback.audio_route.changed currentBluetooth=false previousBluetooth=false reason=8
+2026-12-17T13:31:52Z playback.audio_route.changed currentBluetooth=false previousBluetooth=false reason=0
+2026-12-17T13:31:52Z audio.session.interruption.ended eligible=false reason=no-saved-playback shouldResume=true
+2026-12-17T13:31:53Z scene.phase.task phase=inactive
+2026-12-17T13:31:53Z scene.phase.task phase=active
+2026-12-17T13:31:53Z scene.active.refresh.begin
+2026-12-17T13:31:53Z battery.monitor.visibility active=true allowed=true fullScreen=false sheet=false visible=true
+2026-12-17T13:31:53Z battery.monitor.started
+2026-12-17T13:31:53Z battery.route.disconnected
+2026-12-17T13:31:53Z download.resume.request active=false background=true backgroundRecordCount=0 remoteTrackCount=13530 savedCount=0
+2026-12-17T13:31:53Z download.resume.deferred backgroundRecordCount=0 reason=no_saved_ids_or_records savedCount=0
+2026-12-17T13:31:53Z scene.active.refresh.end
+2026-12-17T13:31:55Z playback.timer.created
+2026-12-17T13:31:55Z nowPlaying.update.begin artworkSetting=true backend=gapless
+2026-12-17T13:31:55Z nowPlaying.update.publish
+2026-12-17T13:31:55Z lyrics.local.rescan.begin
+2026-12-17T13:31:55Z lyrics.local.lookup audioExists=true audioURL=true overrideCandidate=true requestedSiblingSearch=false selectedFolderBookmark=true siblingCandidate=false siblingExists=false
+2026-12-17T13:31:55Z lyrics.local.lookup.result candidate=none parsed=false
+2026-12-17T13:31:55Z playback.timer.tick.begin tick=1
+2026-12-17T13:31:55Z playback.timer.gapless.begin
+2026-12-17T13:31:55Z playback.timer.gapless.end engineRunning=false meter=0.00000 playerNodePlaying=true
+2026-12-17T13:31:55Z playback.timer.tick.end
+2026-12-17T13:31:55Z playback.timer.tick.begin tick=2
+2026-12-17T13:31:55Z playback.timer.gapless.begin
+2026-12-17T13:31:55Z playback.timer.gapless.end engineRunning=false meter=0.00000 playerNodePlaying=true
+2026-12-17T13:31:55Z playback.timer.tick.end
+2026-12-17T13:31:55Z playback.timer.tick.begin tick=3
+2026-12-17T13:31:55Z playback.timer.gapless.begin
+2026-12-17T13:31:55Z playback.timer.gapless.end engineRunning=false meter=0.00000 playerNodePlaying=true
+2026-12-17T13:31:55Z playback.timer.nowPlayingProgress.begin
+2026-12-17T13:31:55Z playback.timer.nowPlayingProgress.end
+2026-12-17T13:31:55Z playback.timer.tick.end
+2026-12-17T13:32:01Z nowPlaying.update.begin artworkSetting=true backend=gapless
+2026-12-17T13:32:01Z nowPlaying.update.publish
+2026-12-17T13:32:02Z playback.timer.created
+2026-12-17T13:32:02Z nowPlaying.update.begin artworkSetting=true backend=gapless
+2026-12-17T13:32:02Z nowPlaying.update.publish
+2026-12-17T13:32:02Z lyrics.local.rescan.begin
+2026-12-17T13:32:02Z lyrics.local.lookup audioExists=true audioURL=true overrideCandidate=true requestedSiblingSearch=false selectedFolderBookmark=true siblingCandidate=false siblingExists=false
+2026-12-17T13:32:02Z lyrics.local.lookup.result candidate=none parsed=false
+2026-12-17T13:32:02Z playback.timer.tick.begin tick=1
+2026-12-17T13:32:02Z playback.timer.gapless.begin
+2026-12-17T13:32:02Z playback.timer.gapless.end engineRunning=true meter=0.08525 playerNodePlaying=true
+2026-12-17T13:32:02Z playback.timer.tick.end
+2026-12-17T13:32:03Z playback.timer.tick.begin tick=2
+2026-12-17T13:32:03Z playback.timer.gapless.begin
+2026-12-17T13:32:03Z playback.timer.gapless.end engineRunning=true meter=0.29049 playerNodePlaying=true
+2026-12-17T13:32:03Z playback.timer.tick.end
+2026-12-17T13:32:03Z playback.timer.tick.begin tick=3
+2026-12-17T13:32:03Z playback.timer.gapless.begin
+2026-12-17T13:32:03Z playback.timer.gapless.end engineRunning=true meter=0.31790 playerNodePlaying=true
+2026-12-17T13:32:03Z playback.timer.nowPlayingProgress.begin
+2026-12-17T13:32:03Z playback.timer.nowPlayingProgress.end
+2026-12-17T13:32:03Z playback.timer.tick.end
+2026-12-17T13:32:16Z nowPlaying.update.begin artworkSetting=true backend=gapless
+2026-12-17T13:32:16Z nowPlaying.update.publish
+2026-12-17T13:32:17Z scene.phase.task phase=inactive
+2026-12-17T13:32:17Z battery.monitor.visibility active=false allowed=false fullScreen=false sheet=false visible=true
+2026-12-17T13:32:19Z scene.phase.task phase=background
+2026-12-17T13:32:19Z audio.session.interruption.began wasPlaying=false
+2026-12-17T13:32:20Z playback.audio_route.changed currentBluetooth=false previousBluetooth=false reason=8
+2026-12-17T13:34:08Z playback.audio_route.changed currentBluetooth=false previousBluetooth=false reason=0
+2026-12-17T13:34:08Z audio.session.interruption.ended eligible=false reason=no-saved-playback shouldResume=true
+2026-12-17T13:34:13Z playback.audio_route.changed currentBluetooth=false previousBluetooth=false reason=8
+2026-12-17T13:34:33Z carplay.lifecycle.disconnected
+2026-12-17T13:34:33Z playback.audio_route.changed currentBluetooth=false previousBluetooth=false reason=0
+2026-12-17T13:35:02Z scene.phase.task phase=inactive
+2026-12-17T13:35:02Z playback.audio_route.changed currentBluetooth=false previousBluetooth=false reason=0
+2026-12-17T13:35:03Z scene.phase.task phase=active
+2026-12-17T13:35:03Z scene.active.refresh.begin
+2026-12-17T13:35:03Z battery.monitor.visibility active=true allowed=true fullScreen=false sheet=false visible=true
+2026-12-17T13:35:03Z battery.monitor.started
+2026-12-17T13:35:03Z battery.route.disconnected
+2026-12-17T13:35:03Z download.resume.request active=false background=true backgroundRecordCount=0 remoteTrackCount=13530 savedCount=0
+2026-12-17T13:35:03Z download.resume.deferred backgroundRecordCount=0 reason=no_saved_ids_or_records savedCount=0
+2026-12-17T13:35:03Z scene.active.refresh.end
+2026-12-17T13:35:03Z playback.timer.created
+2026-12-17T13:35:03Z nowPlaying.update.begin artworkSetting=true backend=gapless
+2026-12-17T13:35:03Z nowPlaying.update.publish
+2026-12-17T13:35:04Z lyrics.local.rescan.begin
+2026-12-17T13:35:04Z playback.timer.tick.begin tick=1
+2026-12-17T13:35:04Z playback.timer.gapless.begin
+2026-12-17T13:35:04Z playback.timer.gapless.end engineRunning=true meter=0.68828 playerNodePlaying=true
+2026-12-17T13:35:04Z playback.timer.tick.end
+2026-12-17T13:35:04Z lyrics.local.lookup audioExists=true audioURL=true overrideCandidate=true requestedSiblingSearch=false selectedFolderBookmark=true siblingCandidate=false siblingExists=false
+2026-12-17T13:35:04Z lyrics.local.lookup.result candidate=none parsed=false
+2026-12-17T13:35:04Z playback.timer.tick.begin tick=2
+2026-12-17T13:35:04Z playback.timer.gapless.begin
+2026-12-17T13:35:04Z playback.timer.gapless.end engineRunning=true meter=0.68828 playerNodePlaying=true
+2026-12-17T13:35:04Z playback.timer.tick.end
+2026-12-17T13:35:04Z playback.timer.tick.begin tick=3
+2026-12-17T13:35:04Z playback.timer.gapless.begin
+2026-12-17T13:35:04Z playback.timer.gapless.end engineRunning=true meter=0.68828 playerNodePlaying=true
+2026-12-17T13:35:04Z playback.timer.nowPlayingProgress.begin
+2026-12-17T13:35:04Z playback.timer.nowPlayingProgress.end
+2026-12-17T13:35:04Z playback.timer.tick.end
+2026-12-17T13:35:05Z nowPlaying.update.begin artworkSetting=true backend=gapless
+2026-12-17T13:35:05Z nowPlaying.update.publish
+2026-12-17T13:35:05Z playback.audio_route.changed currentBluetooth=false previousBluetooth=false reason=1
+2026-12-17T13:35:05Z battery.route.disconnected
+2026-12-17T13:35:10Z audio.session.interruption.began wasPlaying=false
+2026-12-17T13:35:10Z playback.audio_route.changed currentBluetooth=false previousBluetooth=false reason=8
+2026-12-17T13:35:10Z battery.route.disconnected
+2026-12-17T13:35:15Z playback.timer.created
+2026-12-17T13:35:15Z nowPlaying.update.begin artworkSetting=true backend=gapless
+2026-12-17T13:35:15Z nowPlaying.update.publish
+2026-12-17T13:35:15Z lyrics.local.rescan.begin
+2026-12-17T13:35:15Z lyrics.local.lookup audioExists=true audioURL=true overrideCandidate=true requestedSiblingSearch=false selectedFolderBookmark=true siblingCandidate=false siblingExists=false
+2026-12-17T13:35:15Z lyrics.local.lookup.result candidate=none parsed=false
+2026-12-17T13:35:15Z playback.timer.tick.begin tick=1
+2026-12-17T13:35:15Z playback.timer.gapless.begin
+2026-12-17T13:35:15Z playback.timer.gapless.end engineRunning=true meter=0.61396 playerNodePlaying=true
+2026-12-17T13:35:15Z playback.timer.nowPlayingProgress.begin
+2026-12-17T13:35:15Z playback.timer.nowPlayingProgress.end
+2026-12-17T13:35:15Z playback.timer.tick.end
+2026-12-17T13:35:15Z playback.timer.tick.begin tick=2
+2026-12-17T13:35:15Z playback.timer.gapless.begin
+2026-12-17T13:35:15Z playback.timer.gapless.end engineRunning=true meter=0.66150 playerNodePlaying=true
+2026-12-17T13:35:15Z playback.timer.tick.end
+2026-12-17T13:35:15Z playback.timer.tick.begin tick=3
+2026-12-17T13:35:15Z playback.timer.gapless.begin
+2026-12-17T13:35:15Z playback.timer.gapless.end engineRunning=true meter=0.61256 playerNodePlaying=true
+2026-12-17T13:35:15Z playback.timer.tick.end
+2026-12-17T13:35:18Z nowPlaying.update.begin artworkSetting=true backend=gapless
+2026-12-17T13:35:18Z nowPlaying.update.publish
+2026-12-17T13:35:18Z audio.session.interruption.began backend=gapless generation=22 wasPlaying=true
+2026-12-17T13:35:21Z playback.audio_route.changed currentBluetooth=false previousBluetooth=false reason=8
+2026-12-17T13:35:21Z battery.route.disconnected
+2026-12-17T13:35:21Z audio.session.interruption.ended eligible=true generation=22 shouldResume=true
+2026-12-17T13:35:22Z playback.timer.created
+2026-12-17T13:35:22Z nowPlaying.update.begin artworkSetting=true backend=gapless
+2026-12-17T13:35:22Z nowPlaying.update.publish
+2026-12-17T13:35:22Z lyrics.local.rescan.begin
+2026-12-17T13:35:22Z lyrics.local.lookup audioExists=true audioURL=true overrideCandidate=true requestedSiblingSearch=false selectedFolderBookmark=true siblingCandidate=false siblingExists=false
+2026-12-17T13:35:22Z lyrics.local.lookup.result candidate=none parsed=false
+2026-12-17T13:35:22Z playback.timer.tick.begin tick=1
+2026-12-17T13:35:22Z playback.timer.gapless.begin
+2026-12-17T13:35:22Z playback.timer.gapless.end engineRunning=false meter=0.69627 playerNodePlaying=true
+2026-12-17T13:35:22Z playback.timer.tick.end
+2026-12-17T13:35:22Z playback.timer.tick.begin tick=2
+2026-12-17T13:35:22Z playback.timer.gapless.begin
+2026-12-17T13:35:22Z playback.timer.gapless.end engineRunning=false meter=0.69627 playerNodePlaying=true
+2026-12-17T13:35:22Z playback.timer.tick.end
+2026-12-17T13:35:22Z playback.timer.tick.begin tick=3
+2026-12-17T13:35:22Z playback.timer.gapless.begin
+2026-12-17T13:35:22Z playback.timer.gapless.end engineRunning=false meter=0.69627 playerNodePlaying=true
+2026-12-17T13:35:22Z playback.timer.tick.end
+2026-12-17T13:35:31Z nowPlaying.update.begin artworkSetting=true backend=gapless
+2026-12-17T13:35:31Z nowPlaying.update.publish
+2026-12-17T13:35:32Z playback.timer.created
+2026-12-17T13:35:32Z nowPlaying.update.begin artworkSetting=true backend=gapless
+2026-12-17T13:35:32Z nowPlaying.update.publish
+2026-12-17T13:35:32Z lyrics.local.rescan.begin
+2026-12-17T13:35:32Z lyrics.local.lookup audioExists=true audioURL=true overrideCandidate=true requestedSiblingSearch=false selectedFolderBookmark=true siblingCandidate=false siblingExists=false
+2026-12-17T13:35:32Z lyrics.local.lookup.result candidate=none parsed=false
+2026-12-17T13:35:32Z playback.timer.tick.begin tick=1
+2026-12-17T13:35:32Z playback.timer.gapless.begin
+2026-12-17T13:35:32Z playback.timer.gapless.end engineRunning=true meter=0.87910 playerNodePlaying=true
+2026-12-17T13:35:32Z playback.timer.nowPlayingProgress.begin
+2026-12-17T13:35:32Z playback.timer.nowPlayingProgress.end
+2026-12-17T13:35:32Z playback.timer.tick.end
+2026-12-17T13:35:33Z playback.timer.tick.begin tick=2
+2026-12-17T13:35:33Z playback.timer.gapless.begin
+2026-12-17T13:35:33Z playback.timer.gapless.end engineRunning=true meter=0.71098 playerNodePlaying=true
+2026-12-17T13:35:33Z playback.timer.tick.end
+2026-12-17T13:35:33Z playback.timer.tick.begin tick=3
+2026-12-17T13:35:33Z playback.timer.gapless.begin
+2026-12-17T13:35:33Z playback.timer.gapless.end engineRunning=true meter=0.62325 playerNodePlaying=true
+2026-12-17T13:35:33Z playback.timer.tick.end
+2026-12-17T13:35:33Z nowPlaying.update.begin artworkSetting=true backend=gapless
+2026-12-17T13:35:33Z nowPlaying.update.publish
+2026-12-17T13:35:34Z scene.phase.task phase=inactive
+2026-12-17T13:35:34Z battery.monitor.visibility active=false allowed=false fullScreen=false sheet=false visible=true
+2026-12-17T13:35:36Z scene.phase.task phase=background
+2026-12-17T13:35:37Z audio.session.interruption.began wasPlaying=false
+2026-12-17T13:35:37Z playback.audio_route.changed currentBluetooth=false previousBluetooth=false reason=8
+2026-12-17T15:52:43Z scene.phase.task phase=inactive
+2026-12-17T15:52:44Z playback.audio_route.bluetooth_removed paused=false reason=0 wasPlaying=false
+2026-12-17T15:52:44Z scene.phase.task phase=active
+2026-12-17T15:52:44Z scene.active.refresh.begin
+2026-12-17T15:52:44Z battery.monitor.visibility active=true allowed=true fullScreen=false sheet=false visible=true
+2026-12-17T15:52:44Z battery.monitor.started
+2026-12-17T15:52:44Z battery.route.disconnected
+2026-12-17T15:52:44Z download.resume.request active=false background=true backgroundRecordCount=0 remoteTrackCount=13530 savedCount=0
+2026-12-17T15:52:44Z download.resume.deferred backgroundRecordCount=0 reason=no_saved_ids_or_records savedCount=0
+2026-12-17T15:52:44Z scene.active.refresh.end
+2026-12-17T15:52:44Z navigation.swipe.back
+2026-12-17T15:52:45Z battery.monitor.visibility active=true allowed=false fullScreen=false sheet=false visible=false
+2026-12-17T15:52:47Z scene.phase.task phase=inactive
+2026-12-17T15:52:48Z scene.phase.task phase=active
+2026-12-17T15:52:48Z scene.active.refresh.begin
+2026-12-17T15:52:48Z scene.phase.task phase=background
+2026-12-17T15:52:49Z download.resume.request active=false background=true backgroundRecordCount=0 remoteTrackCount=13530 savedCount=0
+2026-12-17T15:52:49Z download.resume.deferred backgroundRecordCount=0 reason=no_saved_ids_or_records savedCount=0
+2026-12-17T15:52:49Z scene.active.refresh.end
+2026-12-17T17:30:45Z scene.phase.task phase=inactive
+2026-12-17T17:30:45Z scene.phase.task phase=active
+2026-12-17T17:30:45Z scene.active.refresh.begin
+2026-12-17T17:30:45Z download.resume.request active=false background=true backgroundRecordCount=0 remoteTrackCount=13530 savedCount=0
+2026-12-17T17:30:45Z download.resume.deferred backgroundRecordCount=0 reason=no_saved_ids_or_records savedCount=0
+2026-12-17T17:30:45Z scene.active.refresh.end
+2026-12-17T17:30:46Z scene.phase.task phase=inactive
+2026-12-17T17:30:47Z scene.phase.task phase=background
+2026-12-17T17:41:01Z scene.phase.task phase=inactive
+2026-12-17T17:41:02Z scene.phase.task phase=active
+2026-12-17T17:41:02Z scene.active.refresh.begin
+2026-12-17T17:41:02Z download.resume.request active=false background=true backgroundRecordCount=0 remoteTrackCount=13530 savedCount=0
+2026-12-17T17:41:02Z download.resume.deferred backgroundRecordCount=0 reason=no_saved_ids_or_records savedCount=0
+2026-12-17T17:41:02Z scene.active.refresh.end
+2026-12-17T17:41:03Z navigation.swipe.back
+2026-12-17T17:41:04Z navigation.swipe.back
+2026-12-17T17:41:23Z playback.request autoPlay=true backend=local queueCount=82 startTime=381.000
+2026-12-17T17:41:23Z playback.startup.stage generation=22 stage=Local request accepted
+2026-12-17T17:41:23Z playback.startup.stage generation=23 stage=Previous playback backend stopped
+2026-12-17T17:41:23Z playback.startup.stage generation=23 stage=Preparing local audio engine
+2026-12-17T17:41:24Z playback.gapless.prepared duration=1469.498 engineRunning=false graphSampleRate=22050 meter=0.00000 outputSampleRate=44100 playerNodePlaying=true preparationMs=1096.1 sourceChannels=1 sourceFrames=32402432 sourceSampleRate=22050
+2026-12-17T17:41:24Z playback.trackStarted.callback.begin
+2026-12-17T17:41:24Z playback.trackStarted.callback.end
+2026-12-17T17:41:24Z playback.runtime.stage generation=23 stage=Publishing Lock Screen metadata
+2026-12-17T17:41:24Z nowPlaying.update.begin artworkSetting=true backend=gapless
+2026-12-17T17:41:24Z nowPlaying.update.publish
+2026-12-17T17:41:24Z playback.runtime.stage generation=23 stage=Lock Screen metadata published; scheduling playback timer
+2026-12-17T17:41:24Z playback.timer.created
+2026-12-17T17:41:24Z playback.runtime.stage generation=23 stage=Playback timer scheduled
+2026-12-17T17:41:24Z playback.startup.stage generation=23 stage=Local playback started successfully
+2026-12-17T17:41:25Z lyrics.local.rescan.begin
+2026-12-17T17:41:25Z battery.monitor.visibility active=true allowed=true fullScreen=false sheet=false visible=true
+2026-12-17T17:41:25Z battery.monitor.started
+2026-12-17T17:41:25Z battery.route.disconnected
+2026-12-17T17:41:25Z artwork.local.thumbnail bytes=515408 durationMs=548 pixels=756 result=ready
+2026-12-17T17:41:25Z artwork.local.thumbnail bytes=515408 durationMs=548 pixels=756 result=ready
+2026-12-17T17:41:25Z artwork.local.thumbnail bytes=515408 durationMs=548 pixels=756 result=ready
+2026-12-17T17:41:25Z artwork.local.thumbnail bytes=515408 durationMs=270 pixels=126 result=ready
+2026-12-17T17:41:25Z playback.audio_route.changed currentBluetooth=false previousBluetooth=false reason=3
+2026-12-17T17:41:25Z battery.route.disconnected
+2026-12-17T17:41:25Z lyrics.local.lookup audioExists=true audioURL=true overrideCandidate=true requestedSiblingSearch=true selectedFolderBookmark=true siblingCandidate=false siblingExists=false
+2026-12-17T17:41:25Z lyrics.local.lookup.result candidate=none parsed=false
+2026-12-17T17:41:25Z lyrics.local.lookup audioExists=true audioURL=true overrideCandidate=true requestedSiblingSearch=true selectedFolderBookmark=true siblingCandidate=false siblingExists=false
+2026-12-17T17:41:25Z lyrics.local.lookup.result candidate=none parsed=false
+2026-12-17T17:41:25Z nowPlaying.artwork.handlerPrepared bytes=2030356
+2026-12-17T17:41:25Z playback.timer.tick.begin tick=1
+2026-12-17T17:41:25Z playback.timer.gapless.begin
+2026-12-17T17:41:25Z playback.timer.gapless.end engineRunning=false meter=0.00000 playerNodePlaying=true
+2026-12-17T17:41:25Z playback.runtime.stage generation=23 stage=First playback timer tick completed
+2026-12-17T17:41:25Z playback.timer.nowPlayingProgress.begin
+2026-12-17T17:41:25Z playback.timer.nowPlayingProgress.end
+2026-12-17T17:41:25Z playback.timer.tick.end
+2026-12-17T17:41:26Z playback.timer.tick.begin tick=2
+2026-12-17T17:41:26Z playback.timer.gapless.begin
+2026-12-17T17:41:26Z playback.timer.gapless.end engineRunning=false meter=0.00000 playerNodePlaying=true
+2026-12-17T17:41:26Z playback.timer.tick.end
+2026-12-17T17:41:26Z playback.timer.tick.begin tick=3
+2026-12-17T17:41:26Z playback.timer.gapless.begin
+2026-12-17T17:41:26Z playback.timer.gapless.end engineRunning=false meter=0.00000 playerNodePlaying=true
+2026-12-17T17:41:26Z playback.timer.tick.end
+2026-12-17T17:41:31Z nowPlaying.update.begin artworkSetting=true backend=gapless
+2026-12-17T17:41:31Z nowPlaying.update.publish
+2026-12-17T17:41:33Z playback.seek.begin backend=gapless duration=1469.498 position=373.197
+2026-12-17T17:41:33Z playback.request autoPlay=false backend=local queueCount=82 startTime=373.197
+2026-12-17T17:41:33Z playback.startup.stage generation=23 stage=Local request accepted
+2026-12-17T17:41:33Z playback.startup.stage generation=24 stage=Previous playback backend stopped
+2026-12-17T17:41:33Z playback.startup.stage generation=24 stage=Preparing local audio engine
+2026-12-17T17:41:33Z playback.gapless.prepared duration=1469.498 engineRunning=true graphSampleRate=22050 meter=0.00000 outputSampleRate=44100 playerNodePlaying=true preparationMs=224.0 sourceChannels=1 sourceFrames=32402432 sourceSampleRate=22050
+2026-12-17T17:41:33Z playback.runtime.stage generation=24 stage=Publishing Lock Screen metadata
+2026-12-17T17:41:33Z nowPlaying.update.begin artworkSetting=true backend=gapless
+2026-12-17T17:41:33Z nowPlaying.update.publish
+2026-12-17T17:41:33Z playback.runtime.stage generation=24 stage=Lock Screen metadata published; scheduling playback timer
+2026-12-17T17:41:33Z playback.timer.created
+2026-12-17T17:41:33Z playback.runtime.stage generation=24 stage=Playback timer scheduled
+2026-12-17T17:41:33Z playback.startup.stage generation=24 stage=Local playback started successfully
+2026-12-17T17:41:33Z playback.seek.completed backend=gapless position=373.197 success=true
+2026-12-17T17:41:34Z playback.timer.tick.begin tick=1
+2026-12-17T17:41:34Z playback.timer.gapless.begin
+2026-12-17T17:41:34Z playback.timer.gapless.end engineRunning=true meter=0.00000 playerNodePlaying=false
+2026-12-17T17:41:34Z playback.runtime.stage generation=24 stage=First playback timer tick completed
+2026-12-17T17:41:34Z playback.timer.nowPlayingProgress.begin
+2026-12-17T17:41:34Z playback.timer.nowPlayingProgress.end
+2026-12-17T17:41:34Z playback.timer.tick.end
+2026-12-17T17:41:34Z playback.timer.tick.begin tick=2
+2026-12-17T17:41:34Z playback.timer.gapless.begin
+2026-12-17T17:41:34Z playback.timer.gapless.end engineRunning=true meter=0.00000 playerNodePlaying=false
+2026-12-17T17:41:34Z playback.timer.tick.end
+2026-12-17T17:41:34Z playback.timer.created
+2026-12-17T17:41:34Z nowPlaying.update.begin artworkSetting=true backend=gapless
+2026-12-17T17:41:34Z nowPlaying.update.publish
+2026-12-17T17:41:35Z lyrics.local.rescan.begin
+2026-12-17T17:41:35Z lyrics.local.lookup audioExists=true audioURL=true overrideCandidate=true requestedSiblingSearch=true selectedFolderBookmark=true siblingCandidate=false siblingExists=false
+2026-12-17T17:41:35Z lyrics.local.lookup.result candidate=none parsed=false
+2026-12-17T17:41:35Z playback.timer.tick.begin tick=1
+2026-12-17T17:41:35Z playback.timer.gapless.begin
+2026-12-17T17:41:35Z playback.timer.gapless.end engineRunning=true meter=0.11307 playerNodePlaying=true
+2026-12-17T17:41:35Z playback.timer.tick.end
+2026-12-17T17:41:35Z playback.timer.tick.begin tick=2
+2026-12-17T17:41:35Z playback.timer.gapless.begin
+2026-12-17T17:41:35Z playback.timer.gapless.end engineRunning=true meter=0.17583 playerNodePlaying=true
+2026-12-17T17:41:35Z playback.timer.tick.end
+2026-12-17T17:41:35Z playback.timer.tick.begin tick=3
+2026-12-17T17:41:35Z playback.timer.gapless.begin
+2026-12-17T17:41:35Z playback.timer.gapless.end engineRunning=true meter=0.00093 playerNodePlaying=true
+2026-12-17T17:41:35Z playback.timer.tick.end
+2026-12-17T17:42:01Z scene.phase.task phase=inactive
+2026-12-17T17:42:01Z battery.monitor.visibility active=false allowed=false fullScreen=false sheet=false visible=true
+2026-12-17T17:42:01Z scene.phase.task phase=active
+2026-12-17T17:42:01Z scene.active.refresh.begin
+2026-12-17T17:42:01Z battery.monitor.visibility active=true allowed=true fullScreen=false sheet=false visible=true
+2026-12-17T17:42:01Z battery.monitor.started
+2026-12-17T17:42:01Z battery.route.disconnected
+2026-12-17T17:42:01Z scene.phase.task phase=background
+2026-12-17T17:42:01Z battery.monitor.visibility active=false allowed=false fullScreen=false sheet=false visible=true
+2026-12-17T17:42:01Z download.resume.request active=false background=true backgroundRecordCount=0 remoteTrackCount=13530 savedCount=0
+2026-12-17T17:42:01Z download.resume.deferred backgroundRecordCount=0 reason=no_saved_ids_or_records savedCount=0
+2026-12-17T17:42:01Z scene.active.refresh.end
+2026-12-17T17:42:19Z playback.audio_route.changed currentBluetooth=false previousBluetooth=false reason=2
+2026-12-17T17:42:19Z nowPlaying.update.begin artworkSetting=true backend=gapless
+2026-12-17T17:42:19Z nowPlaying.update.publish
+2026-12-17T17:42:19Z audio.session.interruption.began backend=gapless generation=24 wasPlaying=true
+2026-12-17T17:46:03Z playback.remoteCommand command=play
+2026-12-17T17:46:05Z playback.timer.created
+2026-12-17T17:46:05Z nowPlaying.update.begin artworkSetting=true backend=gapless
+2026-12-17T17:46:05Z nowPlaying.update.publish
+2026-12-17T17:46:05Z lyrics.local.rescan.begin
+2026-12-17T17:46:05Z playback.audio_route.changed currentBluetooth=false previousBluetooth=false reason=3
+2026-12-17T17:46:05Z lyrics.local.lookup audioExists=true audioURL=true overrideCandidate=true requestedSiblingSearch=true selectedFolderBookmark=true siblingCandidate=false siblingExists=false
+2026-12-17T17:46:05Z lyrics.local.lookup.result candidate=none parsed=false
+2026-12-17T17:46:05Z playback.timer.tick.begin tick=1
+2026-12-17T17:46:05Z playback.timer.gapless.begin
+2026-12-17T17:46:05Z playback.timer.gapless.end engineRunning=false meter=0.11895 playerNodePlaying=true
+2026-12-17T17:46:05Z playback.timer.tick.end
+2026-12-17T17:46:05Z playback.timer.tick.begin tick=2
+2026-12-17T17:46:05Z playback.timer.gapless.begin
+2026-12-17T17:46:05Z playback.timer.gapless.end engineRunning=false meter=0.11895 playerNodePlaying=true
+2026-12-17T17:46:05Z playback.timer.tick.end
+2026-12-17T17:46:05Z playback.timer.tick.begin tick=3
+2026-12-17T17:46:05Z playback.timer.gapless.begin
+2026-12-17T17:46:05Z playback.timer.gapless.end engineRunning=false meter=0.11895 playerNodePlaying=true
+2026-12-17T17:46:05Z playback.timer.tick.end
+2026-12-17T17:46:10Z scene.phase.task phase=inactive
+2026-12-17T17:46:10Z scene.phase.task phase=active
+2026-12-17T17:46:10Z scene.active.refresh.begin
+2026-12-17T17:46:10Z battery.monitor.visibility active=true allowed=true fullScreen=false sheet=false visible=true
+2026-12-17T17:46:10Z battery.monitor.started
+2026-12-17T17:46:10Z battery.route.disconnected
+2026-12-17T17:46:10Z download.resume.request active=false background=true backgroundRecordCount=0 remoteTrackCount=13530 savedCount=0
+2026-12-17T17:46:10Z download.resume.deferred backgroundRecordCount=0 reason=no_saved_ids_or_records savedCount=0
+2026-12-17T17:46:10Z scene.active.refresh.end
+2026-12-17T17:46:12Z nowPlaying.update.begin artworkSetting=true backend=gapless
+2026-12-17T17:46:12Z nowPlaying.update.publish
+2026-12-17T17:46:14Z playback.seek.begin backend=gapless duration=1469.498 position=411.036
+2026-12-17T17:46:14Z playback.request autoPlay=false backend=local queueCount=82 startTime=411.036
+2026-12-17T17:46:14Z playback.startup.stage generation=24 stage=Local request accepted
+2026-12-17T17:46:14Z playback.startup.stage generation=25 stage=Previous playback backend stopped
+2026-12-17T17:46:14Z playback.startup.stage generation=25 stage=Preparing local audio engine
+2026-12-17T17:46:14Z playback.gapless.prepared duration=1469.498 engineRunning=true graphSampleRate=22050 meter=0.00000 outputSampleRate=44100 playerNodePlaying=true preparationMs=224.3 sourceChannels=1 sourceFrames=32402432 sourceSampleRate=22050
+2026-12-17T17:46:14Z playback.runtime.stage generation=25 stage=Publishing Lock Screen metadata
+2026-12-17T17:46:14Z nowPlaying.update.begin artworkSetting=true backend=gapless
+2026-12-17T17:46:14Z nowPlaying.update.publish
+2026-12-17T17:46:14Z playback.runtime.stage generation=25 stage=Lock Screen metadata published; scheduling playback timer
+2026-12-17T17:46:14Z playback.timer.created
+2026-12-17T17:46:14Z playback.runtime.stage generation=25 stage=Playback timer scheduled
+2026-12-17T17:46:14Z playback.startup.stage generation=25 stage=Local playback started successfully
+2026-12-17T17:46:14Z playback.seek.completed backend=gapless position=411.036 success=true
+2026-12-17T17:46:14Z playback.seek.begin backend=gapless duration=1469.498 position=396.036
+2026-12-17T17:46:14Z playback.request autoPlay=false backend=local queueCount=82 startTime=396.036
+2026-12-17T17:46:14Z playback.startup.stage generation=25 stage=Local request accepted
+2026-12-17T17:46:14Z playback.startup.stage generation=26 stage=Previous playback backend stopped
+2026-12-17T17:46:14Z playback.startup.stage generation=26 stage=Preparing local audio engine
+2026-12-17T17:46:14Z playback.gapless.prepared duration=1469.498 engineRunning=true graphSampleRate=22050 meter=0.00000 outputSampleRate=44100 playerNodePlaying=true preparationMs=44.6 sourceChannels=1 sourceFrames=32402432 sourceSampleRate=22050
+2026-12-17T17:46:14Z playback.runtime.stage generation=26 stage=Publishing Lock Screen metadata
+2026-12-17T17:46:14Z nowPlaying.update.begin artworkSetting=true backend=gapless
+2026-12-17T17:46:14Z nowPlaying.update.publish
+2026-12-17T17:46:14Z playback.runtime.stage generation=26 stage=Lock Screen metadata published; scheduling playback timer
+2026-12-17T17:46:14Z playback.timer.created
+2026-12-17T17:46:14Z playback.runtime.stage generation=26 stage=Playback timer scheduled
+2026-12-17T17:46:14Z playback.startup.stage generation=26 stage=Local playback started successfully
+2026-12-17T17:46:14Z playback.seek.completed backend=gapless position=396.036 success=true
+2026-12-17T17:46:15Z playback.timer.tick.begin tick=1
+2026-12-17T17:46:15Z playback.timer.gapless.begin
+2026-12-17T17:46:15Z playback.timer.gapless.end engineRunning=true meter=0.00000 playerNodePlaying=false
+2026-12-17T17:46:15Z playback.runtime.stage generation=26 stage=First playback timer tick completed
+2026-12-17T17:46:15Z playback.timer.nowPlayingProgress.begin
+2026-12-17T17:46:15Z playback.timer.nowPlayingProgress.end
+2026-12-17T17:46:15Z playback.timer.tick.end
+2026-12-17T17:46:15Z playback.timer.tick.begin tick=2
+2026-12-17T17:46:15Z playback.timer.gapless.begin
+2026-12-17T17:46:15Z playback.timer.gapless.end engineRunning=true meter=0.00000 playerNodePlaying=false
+2026-12-17T17:46:15Z playback.timer.tick.end
+2026-12-17T17:46:15Z playback.timer.tick.begin tick=3
+2026-12-17T17:46:15Z playback.timer.gapless.begin
+2026-12-17T17:46:15Z playback.timer.gapless.end engineRunning=true meter=0.00000 playerNodePlaying=false
+2026-12-17T17:46:15Z playback.timer.tick.end
+2026-12-17T17:46:16Z scene.phase.task phase=inactive
+2026-12-17T17:46:16Z battery.monitor.visibility active=false allowed=false fullScreen=false sheet=false visible=true
+2026-12-17T17:46:17Z scene.phase.task phase=background
+2026-12-17T17:46:35Z scene.phase.task phase=inactive
+2026-12-17T17:46:35Z scene.phase.task phase=active
+2026-12-17T17:46:35Z scene.active.refresh.begin
+2026-12-17T17:46:35Z battery.monitor.visibility active=true allowed=true fullScreen=false sheet=false visible=true
+2026-12-17T17:46:35Z battery.monitor.started
+2026-12-17T17:46:35Z battery.route.disconnected
+2026-12-17T17:46:35Z download.resume.request active=false background=true backgroundRecordCount=0 remoteTrackCount=13530 savedCount=0
+2026-12-17T17:46:35Z download.resume.deferred backgroundRecordCount=0 reason=no_saved_ids_or_records savedCount=0
+2026-12-17T17:46:35Z scene.active.refresh.end
+2026-12-17T17:46:36Z playback.timer.created
+2026-12-17T17:46:36Z nowPlaying.update.begin artworkSetting=true backend=gapless
+2026-12-17T17:46:36Z nowPlaying.update.publish
+2026-12-17T17:46:36Z lyrics.local.rescan.begin
+2026-12-17T17:46:36Z lyrics.local.lookup audioExists=true audioURL=true overrideCandidate=true requestedSiblingSearch=true selectedFolderBookmark=true siblingCandidate=false siblingExists=false
+2026-12-17T17:46:36Z lyrics.local.lookup.result candidate=none parsed=false
+2026-12-17T17:46:36Z playback.timer.tick.begin tick=1
+2026-12-17T17:46:36Z playback.timer.gapless.begin
+2026-12-17T17:46:36Z playback.timer.gapless.end engineRunning=true meter=0.34751 playerNodePlaying=true
+2026-12-17T17:46:36Z playback.timer.tick.end
+2026-12-17T17:46:37Z playback.timer.tick.begin tick=2
+2026-12-17T17:46:37Z playback.timer.gapless.begin
+2026-12-17T17:46:37Z playback.timer.gapless.end engineRunning=true meter=0.34751 playerNodePlaying=true
+2026-12-17T17:46:37Z playback.timer.tick.end
+2026-12-17T17:46:37Z playback.timer.tick.begin tick=3
+2026-12-17T17:46:37Z playback.timer.gapless.begin
+2026-12-17T17:46:37Z playback.timer.gapless.end engineRunning=true meter=0.16721 playerNodePlaying=true
+2026-12-17T17:46:37Z playback.timer.tick.end
+2026-12-17T17:46:42Z battery.monitor.visibility active=true allowed=false fullScreen=false sheet=true visible=true
+2026-12-17T17:46:48Z battery.monitor.visibility active=true allowed=true fullScreen=false sheet=false visible=true
+2026-12-17T17:46:48Z battery.monitor.started
+2026-12-17T17:46:48Z battery.route.disconnected
+2026-12-17T17:46:59Z scene.phase.task phase=inactive
+2026-12-17T17:46:59Z battery.monitor.visibility active=false allowed=false fullScreen=false sheet=false visible=true
+2026-12-17T17:47:00Z scene.phase.task phase=background
+2026-12-17T17:47:01Z scene.phase.task phase=inactive
+2026-12-17T17:47:02Z scene.phase.task phase=active
+2026-12-17T17:47:02Z scene.active.refresh.begin
+2026-12-17T17:47:02Z battery.monitor.visibility active=true allowed=true fullScreen=false sheet=false visible=true
+2026-12-17T17:47:02Z battery.monitor.started
+2026-12-17T17:47:02Z battery.route.disconnected
+2026-12-17T17:47:02Z download.resume.request active=false background=true backgroundRecordCount=0 remoteTrackCount=13530 savedCount=0
+2026-12-17T17:47:02Z download.resume.deferred backgroundRecordCount=0 reason=no_saved_ids_or_records savedCount=0
+2026-12-17T17:47:02Z scene.active.refresh.end
+2026-12-17T17:47:02Z nowPlaying.update.begin artworkSetting=true backend=gapless
+2026-12-17T17:47:02Z nowPlaying.update.publish
+2026-12-17T17:47:03Z scene.phase.task phase=inactive
+2026-12-17T17:47:03Z battery.monitor.visibility active=false allowed=false fullScreen=false sheet=false visible=true
+2026-12-17T17:47:03Z scene.phase.task phase=background
+2026-12-17T17:47:04Z audio.session.interruption.began wasPlaying=false
+2026-12-17T17:47:04Z playback.audio_route.changed currentBluetooth=false previousBluetooth=false reason=8
+2026-12-17T17:47:07Z playback.audio_route.changed currentBluetooth=false previousBluetooth=false reason=8
+2026-12-17T17:47:08Z audio.session.interruption.ended eligible=false generation=26 shouldResume=true
+2026-12-17T17:47:08Z playback.audio_route.changed currentBluetooth=false previousBluetooth=false reason=8
+2026-12-17T17:49:28Z scene.phase.task phase=inactive
+2026-12-17T17:49:28Z playback.audio_route.changed currentBluetooth=false previousBluetooth=false reason=0
+2026-12-17T17:49:28Z scene.phase.task phase=active
+2026-12-17T17:49:28Z scene.active.refresh.begin
+2026-12-17T17:49:28Z battery.monitor.visibility active=true allowed=true fullScreen=false sheet=false visible=true
+2026-12-17T17:49:28Z battery.monitor.started
+2026-12-17T17:49:28Z battery.route.disconnected
+2026-12-17T17:49:28Z download.resume.request active=false background=true backgroundRecordCount=0 remoteTrackCount=13530 savedCount=0
+2026-12-17T17:49:28Z download.resume.deferred backgroundRecordCount=0 reason=no_saved_ids_or_records savedCount=0
+2026-12-17T17:49:28Z scene.active.refresh.end
+2026-12-17T17:49:30Z playback.timer.created
+2026-12-17T17:49:30Z nowPlaying.update.begin artworkSetting=true backend=gapless
+2026-12-17T17:49:30Z nowPlaying.update.publish
+2026-12-17T17:49:30Z lyrics.local.rescan.begin
+2026-12-17T17:49:30Z lyrics.local.lookup audioExists=true audioURL=true overrideCandidate=true requestedSiblingSearch=true selectedFolderBookmark=true siblingCandidate=false siblingExists=false
+2026-12-17T17:49:30Z lyrics.local.lookup.result candidate=none parsed=false
+2026-12-17T17:49:30Z playback.timer.tick.begin tick=1
+2026-12-17T17:49:30Z playback.timer.gapless.begin
+2026-12-17T17:49:30Z playback.timer.gapless.end engineRunning=false meter=0.00000 playerNodePlaying=true
+2026-12-17T17:49:30Z playback.timer.nowPlayingProgress.begin
+2026-12-17T17:49:30Z playback.timer.nowPlayingProgress.end
+2026-12-17T17:49:30Z playback.timer.tick.end
+2026-12-17T17:49:30Z playback.timer.tick.begin tick=2
+2026-12-17T17:49:30Z playback.timer.gapless.begin
+2026-12-17T17:49:30Z playback.timer.gapless.end engineRunning=false meter=0.00000 playerNodePlaying=true
+2026-12-17T17:49:30Z playback.timer.tick.end
+2026-12-17T17:49:30Z playback.timer.tick.begin tick=3
+2026-12-17T17:49:30Z playback.timer.gapless.begin
+2026-12-17T17:49:30Z playback.timer.gapless.end engineRunning=false meter=0.00000 playerNodePlaying=true
+2026-12-17T17:49:30Z playback.timer.tick.end
+2026-12-17T17:49:33Z nowPlaying.update.begin artworkSetting=true backend=gapless
+2026-12-17T17:49:33Z nowPlaying.update.publish
+2026-12-17T17:49:34Z playback.timer.created
+2026-12-17T17:49:34Z nowPlaying.update.begin artworkSetting=true backend=gapless
+2026-12-17T17:49:34Z nowPlaying.update.publish
+2026-12-17T17:49:34Z lyrics.local.rescan.begin
+2026-12-17T17:49:34Z lyrics.local.lookup audioExists=true audioURL=true overrideCandidate=true requestedSiblingSearch=true selectedFolderBookmark=true siblingCandidate=false siblingExists=false
+2026-12-17T17:49:34Z lyrics.local.lookup.result candidate=none parsed=false
+2026-12-17T17:49:34Z playback.timer.tick.begin tick=1
+2026-12-17T17:49:34Z playback.timer.gapless.begin
+2026-12-17T17:49:34Z playback.timer.gapless.end engineRunning=true meter=0.30845 playerNodePlaying=true
+2026-12-17T17:49:34Z playback.timer.tick.end
+2026-12-17T17:49:35Z playback.timer.tick.begin tick=2
+2026-12-17T17:49:35Z playback.timer.gapless.begin
+2026-12-17T17:49:35Z playback.timer.gapless.end engineRunning=true meter=0.34022 playerNodePlaying=true
+2026-12-17T17:49:35Z playback.timer.tick.end
+2026-12-17T17:49:35Z playback.timer.tick.begin tick=3
+2026-12-17T17:49:35Z playback.timer.gapless.begin
+2026-12-17T17:49:35Z playback.timer.gapless.end engineRunning=true meter=0.00724 playerNodePlaying=true
+2026-12-17T17:49:35Z playback.timer.tick.end
+2026-12-17T17:49:36Z playback.audio_route.changed currentBluetooth=false previousBluetooth=false reason=2
+2026-12-17T17:49:36Z battery.route.disconnected
+2026-12-17T17:49:37Z nowPlaying.update.begin artworkSetting=true backend=gapless
+2026-12-17T17:49:37Z nowPlaying.update.publish
+2026-12-17T17:49:37Z audio.session.interruption.began backend=gapless generation=26 wasPlaying=true
+2026-12-17T17:49:42Z playback.timer.created
+2026-12-17T17:49:42Z nowPlaying.update.begin artworkSetting=true backend=gapless
+2026-12-17T17:49:42Z nowPlaying.update.publish
+2026-12-17T17:49:42Z lyrics.local.rescan.begin
+2026-12-17T17:49:42Z lyrics.local.lookup audioExists=true audioURL=true overrideCandidate=true requestedSiblingSearch=true selectedFolderBookmark=true siblingCandidate=false siblingExists=false
+2026-12-17T17:49:42Z lyrics.local.lookup.result candidate=none parsed=false
+2026-12-17T17:49:42Z playback.timer.tick.begin tick=1
+2026-12-17T17:49:42Z playback.timer.gapless.begin
+2026-12-17T17:49:42Z playback.timer.gapless.end engineRunning=true meter=0.16468 playerNodePlaying=true
+2026-12-17T17:49:42Z playback.timer.nowPlayingProgress.begin
+2026-12-17T17:49:42Z playback.timer.nowPlayingProgress.end
+2026-12-17T17:49:42Z playback.timer.tick.end
+2026-12-17T17:49:42Z playback.timer.tick.begin tick=2
+2026-12-17T17:49:42Z playback.timer.gapless.begin
+2026-12-17T17:49:42Z playback.timer.gapless.end engineRunning=true meter=0.14574 playerNodePlaying=true
+2026-12-17T17:49:42Z playback.timer.tick.end
+2026-12-17T17:49:42Z playback.timer.tick.begin tick=3
+2026-12-17T17:49:42Z playback.timer.gapless.begin
+2026-12-17T17:49:42Z playback.timer.gapless.end engineRunning=true meter=0.08871 playerNodePlaying=true
+2026-12-17T17:49:42Z playback.timer.tick.end
+2026-12-17T17:49:43Z nowPlaying.update.begin artworkSetting=true backend=gapless
+2026-12-17T17:49:43Z nowPlaying.update.publish
+2026-12-17T17:49:46Z scene.phase.task phase=inactive
+2026-12-17T17:49:46Z battery.monitor.visibility active=false allowed=false fullScreen=false sheet=false visible=true
+2026-12-17T17:49:47Z scene.phase.task phase=background
+2026-12-17T17:49:50Z playback.audio_route.changed currentBluetooth=false previousBluetooth=false reason=1
+2026-12-17T17:49:52Z audio.session.interruption.began wasPlaying=false
+2026-12-17T17:49:53Z playback.audio_route.changed currentBluetooth=false previousBluetooth=false reason=8
+2026-12-17T17:50:48Z scene.phase.task phase=inactive
+2026-12-17T17:50:48Z playback.audio_route.changed currentBluetooth=false previousBluetooth=false reason=0
+2026-12-17T17:50:48Z scene.phase.task phase=active
+2026-12-17T17:50:48Z scene.active.refresh.begin
+2026-12-17T17:50:48Z battery.monitor.visibility active=true allowed=true fullScreen=false sheet=false visible=true
+2026-12-17T17:50:48Z battery.monitor.started
+2026-12-17T17:50:48Z battery.route.disconnected
+2026-12-17T17:50:48Z download.resume.request active=false background=true backgroundRecordCount=0 remoteTrackCount=13530 savedCount=0
+2026-12-17T17:50:48Z download.resume.deferred backgroundRecordCount=0 reason=no_saved_ids_or_records savedCount=0
+2026-12-17T17:50:48Z scene.active.refresh.end
+2026-12-17T17:50:50Z playback.timer.created
+2026-12-17T17:50:50Z nowPlaying.update.begin artworkSetting=true backend=gapless
+2026-12-17T17:50:50Z nowPlaying.update.publish
+2026-12-17T17:50:50Z lyrics.local.rescan.begin
+2026-12-17T17:50:50Z lyrics.local.lookup audioExists=true audioURL=true overrideCandidate=true requestedSiblingSearch=true selectedFolderBookmark=true siblingCandidate=false siblingExists=false
+2026-12-17T17:50:50Z lyrics.local.lookup.result candidate=none parsed=false
+2026-12-17T17:50:50Z playback.timer.tick.begin tick=1
+2026-12-17T17:50:50Z playback.timer.gapless.begin
+2026-12-17T17:50:50Z playback.timer.gapless.end engineRunning=false meter=0.00000 playerNodePlaying=true
+2026-12-17T17:50:50Z playback.timer.nowPlayingProgress.begin
+2026-12-17T17:50:50Z playback.timer.nowPlayingProgress.end
+2026-12-17T17:50:50Z playback.timer.tick.end
+2026-12-17T17:50:50Z playback.timer.tick.begin tick=2
+2026-12-17T17:50:50Z playback.timer.gapless.begin
+2026-12-17T17:50:50Z playback.timer.gapless.end engineRunning=false meter=0.00000 playerNodePlaying=true
+2026-12-17T17:50:50Z playback.timer.tick.end
+2026-12-17T17:50:51Z playback.timer.tick.begin tick=3
+2026-12-17T17:50:51Z playback.timer.gapless.begin
+2026-12-17T17:50:51Z playback.timer.gapless.end engineRunning=false meter=0.00000 playerNodePlaying=true
+2026-12-17T17:50:51Z playback.timer.tick.end
+2026-12-17T17:50:52Z nowPlaying.update.begin artworkSetting=true backend=gapless
+2026-12-17T17:50:52Z nowPlaying.update.publish
+2026-12-17T17:50:52Z scene.phase.task phase=inactive
+2026-12-17T17:50:52Z battery.monitor.visibility active=false allowed=false fullScreen=false sheet=false visible=true
+2026-12-17T17:50:54Z scene.phase.task phase=background
+2026-12-17T17:52:13Z scene.phase.task phase=inactive
+2026-12-17T17:52:13Z playback.audio_route.changed currentBluetooth=false previousBluetooth=false reason=0
+2026-12-17T17:52:13Z scene.phase.task phase=active
+2026-12-17T17:52:13Z scene.active.refresh.begin
+2026-12-17T17:52:13Z battery.monitor.visibility active=true allowed=true fullScreen=false sheet=false visible=true
+2026-12-17T17:52:13Z battery.monitor.started
+2026-12-17T17:52:13Z battery.route.disconnected
+2026-12-17T17:52:13Z download.resume.request active=false background=true backgroundRecordCount=0 remoteTrackCount=13530 savedCount=0
+2026-12-17T17:52:13Z download.resume.deferred backgroundRecordCount=0 reason=no_saved_ids_or_records savedCount=0
+2026-12-17T17:52:13Z scene.active.refresh.end
+2026-12-17T17:52:15Z playback.timer.created
+2026-12-17T17:52:15Z nowPlaying.update.begin artworkSetting=true backend=gapless
+2026-12-17T17:52:15Z nowPlaying.update.publish
+2026-12-17T17:52:16Z lyrics.local.rescan.begin
+2026-12-17T17:52:16Z lyrics.local.lookup audioExists=true audioURL=true overrideCandidate=true requestedSiblingSearch=true selectedFolderBookmark=true siblingCandidate=false siblingExists=false
+2026-12-17T17:52:16Z lyrics.local.lookup.result candidate=none parsed=false
+2026-12-17T17:52:16Z playback.timer.tick.begin tick=1
+2026-12-17T17:52:16Z playback.timer.gapless.begin
+2026-12-17T17:52:16Z playback.timer.gapless.end engineRunning=false meter=0.00000 playerNodePlaying=true
+2026-12-17T17:52:16Z playback.timer.nowPlayingProgress.begin
+2026-12-17T17:52:16Z playback.timer.nowPlayingProgress.end
+2026-12-17T17:52:16Z playback.timer.tick.end
+2026-12-17T17:52:16Z playback.timer.tick.begin tick=2
+2026-12-17T17:52:16Z playback.timer.gapless.begin
+2026-12-17T17:52:16Z playback.timer.gapless.end engineRunning=false meter=0.00000 playerNodePlaying=true
+2026-12-17T17:52:16Z playback.timer.tick.end
+2026-12-17T17:52:16Z playback.timer.tick.begin tick=3
+2026-12-17T17:52:16Z playback.timer.gapless.begin
+2026-12-17T17:52:16Z playback.timer.gapless.end engineRunning=false meter=0.00000 playerNodePlaying=true
+2026-12-17T17:52:16Z playback.timer.tick.end
+2026-12-17T17:52:17Z nowPlaying.update.begin artworkSetting=true backend=gapless
+2026-12-17T17:52:17Z nowPlaying.update.publish
+2026-12-17T17:52:18Z playback.timer.created
+2026-12-17T17:52:18Z nowPlaying.update.begin artworkSetting=true backend=gapless
+2026-12-17T17:52:18Z nowPlaying.update.publish
+2026-12-17T17:52:18Z lyrics.local.rescan.begin
+2026-12-17T17:52:18Z lyrics.local.lookup audioExists=true audioURL=true overrideCandidate=true requestedSiblingSearch=true selectedFolderBookmark=true siblingCandidate=false siblingExists=false
+2026-12-17T17:52:18Z lyrics.local.lookup.result candidate=none parsed=false
+2026-12-17T17:52:19Z playback.timer.tick.begin tick=1
+2026-12-17T17:52:19Z playback.timer.gapless.begin
+2026-12-17T17:52:19Z playback.timer.gapless.end engineRunning=true meter=0.08848 playerNodePlaying=true
+2026-12-17T17:52:19Z playback.timer.tick.end
+2026-12-17T17:52:19Z playback.timer.tick.begin tick=2
+2026-12-17T17:52:19Z playback.timer.gapless.begin
+2026-12-17T17:52:19Z playback.timer.gapless.end engineRunning=true meter=0.08848 playerNodePlaying=true
+2026-12-17T17:52:19Z playback.timer.nowPlayingProgress.begin
+2026-12-17T17:52:19Z playback.timer.nowPlayingProgress.end
+2026-12-17T17:52:19Z playback.timer.tick.end
+2026-12-17T17:52:19Z playback.timer.tick.begin tick=3
+2026-12-17T17:52:19Z playback.timer.gapless.begin
+2026-12-17T17:52:19Z playback.timer.gapless.end engineRunning=true meter=0.00117 playerNodePlaying=true
+2026-12-17T17:52:19Z playback.timer.tick.end
+2026-12-17T17:52:20Z playback.audio_route.changed currentBluetooth=false previousBluetooth=false reason=2
+2026-12-17T17:52:20Z battery.route.disconnected
+2026-12-17T17:52:21Z nowPlaying.update.begin artworkSetting=true backend=gapless
+2026-12-17T17:52:21Z nowPlaying.update.publish
+2026-12-17T17:52:21Z audio.session.interruption.began backend=gapless generation=26 wasPlaying=true
+2026-12-17T17:52:23Z playback.timer.created
+2026-12-17T17:52:23Z nowPlaying.update.begin artworkSetting=true backend=gapless
+2026-12-17T17:52:23Z nowPlaying.update.publish
+2026-12-17T17:52:24Z lyrics.local.rescan.begin
+2026-12-17T17:52:24Z lyrics.local.lookup audioExists=true audioURL=true overrideCandidate=true requestedSiblingSearch=true selectedFolderBookmark=true siblingCandidate=false siblingExists=false
+2026-12-17T17:52:24Z lyrics.local.lookup.result candidate=none parsed=false
+2026-12-17T17:52:24Z playback.timer.tick.begin tick=1
+2026-12-17T17:52:24Z playback.timer.gapless.begin
+2026-12-17T17:52:24Z playback.timer.gapless.end engineRunning=true meter=0.41191 playerNodePlaying=true
+2026-12-17T17:52:24Z playback.timer.nowPlayingProgress.begin
+2026-12-17T17:52:24Z playback.timer.nowPlayingProgress.end
+2026-12-17T17:52:24Z playback.timer.tick.end
+2026-12-17T17:52:24Z playback.timer.tick.begin tick=2
+2026-12-17T17:52:24Z playback.timer.gapless.begin
+2026-12-17T17:52:24Z playback.timer.gapless.end engineRunning=true meter=0.30621 playerNodePlaying=true
+2026-12-17T17:52:24Z playback.timer.tick.end
+2026-12-17T17:52:24Z playback.timer.tick.begin tick=3
+2026-12-17T17:52:24Z playback.timer.gapless.begin
+2026-12-17T17:52:24Z playback.timer.gapless.end engineRunning=true meter=0.39742 playerNodePlaying=true
+2026-12-17T17:52:24Z playback.timer.tick.end
+2026-12-17T17:52:27Z nowPlaying.update.begin artworkSetting=true backend=gapless
+2026-12-17T17:52:27Z nowPlaying.update.publish
+2026-12-17T17:52:27Z scene.phase.task phase=inactive
+2026-12-17T17:52:27Z battery.monitor.visibility active=false allowed=false fullScreen=false sheet=false visible=true
+2026-12-17T17:52:29Z scene.phase.task phase=background
+2026-12-17T17:52:30Z audio.session.interruption.began wasPlaying=false
+2026-12-17T17:52:31Z playback.audio_route.changed currentBluetooth=false previousBluetooth=false reason=3
+2026-12-17T17:52:31Z playback.audio_route.changed currentBluetooth=false previousBluetooth=false reason=8
+2026-12-17T17:55:03Z scene.phase.task phase=inactive
+2026-12-17T17:55:03Z playback.audio_route.changed currentBluetooth=false previousBluetooth=false reason=0
+2026-12-17T17:55:04Z scene.phase.task phase=active
+2026-12-17T17:55:04Z scene.active.refresh.begin
+2026-12-17T17:55:04Z battery.monitor.visibility active=true allowed=true fullScreen=false sheet=false visible=true
+2026-12-17T17:55:04Z battery.monitor.started
+2026-12-17T17:55:04Z battery.route.disconnected
+2026-12-17T17:55:04Z download.resume.request active=false background=true backgroundRecordCount=0 remoteTrackCount=13530 savedCount=0
+2026-12-17T17:55:04Z download.resume.deferred backgroundRecordCount=0 reason=no_saved_ids_or_records savedCount=0
+2026-12-17T17:55:04Z scene.active.refresh.end
+2026-12-17T17:55:05Z battery.monitor.visibility active=true allowed=false fullScreen=false sheet=false visible=false
+2026-12-17T17:55:05Z navigation.settings.open from=3
+2026-12-17T17:55:08Z settings.category.opened category=reported-errors
