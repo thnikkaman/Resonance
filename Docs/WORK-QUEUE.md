@@ -1,5 +1,31 @@
 # Resonance work queue
 
+## MeiKyo 2.0 roadmap
+
+These ten features are planned for Android (Project Watch) and iOS (Project Resonance). They are separate from the current 1.x release work. The phases are a proposed implementation order.
+
+| Phase | Feature | What users should be able to do | Android effort | Difficulty |
+| --- | --- | --- | --- | --- |
+| 1. Playback | ReplayGain | Choose track or album gain for consistent volume. | 1–2 days | Low |
+| 1. Playback | Crossfade | Blend consecutive songs while retaining gapless playback when disabled. | 3–5 days | High |
+| 1. Playback | Parametric EQ and AutoEQ | Adjust filter frequency, gain and bandwidth, and load headphone profiles. | 4–7 days | High |
+| 2. Library | Smart playlists | Save rules based on tags, ratings, dates and play history. Keep results current. | 2–4 days | Moderate |
+| 2. Library | Personalized mixes | Rediscover music using favorites and listening history. | 2–4 days | Moderate |
+| 2. Library | Automatic offline downloads | Keep selected favorites and playlists available offline as membership changes. | 2–4 days | Moderate |
+| 3. Streaming | Multiple servers | Browse several sources together and retain the correct source for each track. | 3–5 days | High |
+| 3. Streaming | Jellyfin | Connect, browse and stream a Jellyfin music library. | 3–5 days | Moderate |
+| 3. Streaming | Plex | Authenticate with Plex, choose a server and play its music. | 4–7 days | High |
+| 3. Streaming | SMB and WebDAV | Browse and play music from network folders over either protocol. | 4–7 days | High |
+
+The preliminary Android estimate is 6–10 weeks of focused development and testing, assuming shared infrastructure. Estimate iOS separately after checking platform support and existing functionality. The main uncertainties are crossfade, Plex authentication and track identity across servers.
+
+### Implementation and verification
+
+- Start with a playback baseline for ReplayGain. Test tagged and untagged tracks and confirm that disabling processing preserves existing playback. Keep new audio processing optional.
+- Reuse the catalog and listening history for playlists, statistics and mixes. Update affected entries incrementally. Avoid redundant scans and keep expensive work off the UI thread.
+- Preserve layouts, swipe navigation, artwork transitions and responsiveness. Validate each feature independently before integration, then retest local and streaming playback, queue continuity, interruption recovery and existing car and watch integrations.
+- Use the existing [verified project state](PROJECT-STATE.md) for release context. Check the active iOS checkout before starting. Preserve current CarPlay entitlement and distribution constraints.
+
 ## MeiKyo 1.2.1 (373) — 2026-12-14
 
 Apple confirmed upload and began processing build 373. Check processing in App Store Connect before selecting the build for review. No review submission or public release was performed.

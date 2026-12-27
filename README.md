@@ -1,5 +1,9 @@
 # MeiKyo 鳴響 — Project Resonance
 
+## MeiKyo 2.0 roadmap
+
+The [shared Android and iOS plan](Docs/WORK-QUEUE.md#meikyo-20-roadmap) covers optional audio processing, smart playlists, personalized mixes, automatic offline downloads and additional music sources. The work queue lists all ten planned features and validation steps. Effort estimates apply to Android only. Current release work continues below.
+
 ## MeiKyo 1.2.1 (373) — 2026-12-14
 
 Apple confirmed upload and began processing build 373. Check processing in App Store Connect before selecting the build for review. No review submission or public release was performed.
