@@ -1,8 +1,12 @@
 # Resonance work queue
 
+## Build 410 installed on iPhone — 2026-12-30
+
+The user resumed installation after the editor changes. Rebuilt Debug 1.2.3 (410) from 1eeacde with test diagnostics and CarPlay Audio verified. Updated 409 in place. The phone reported 410 and the library database and three catalog caches retained their sizes and modification times. App launch and on-device playback and visual checks remain with the user. TestFlight remains at 409.
+
 ## Metadata editor colors — 1.2.3 (410)
 
-The artist, album and track editors use Project Watch's #006699 dialog color with white controls, captions and explanatory text. Only editable values, prompts and the insertion cursor follow the existing iOS text accent. Field backgrounds adapt for contrast. This follows the split in Project Watch's MainActivity.editorField, editorLabel and MeikyoUi.styleDialog while retaining native iOS sections and navigation. Swift parsing and the iPhone 17 simulator build passed. Visual verification of the top and scrolled artist form is pending. Phone installation remains paused. Rebuild the device binary before installing.
+The artist, album and track editors use Project Watch's #006699 dialog color with white controls, captions and explanatory text. Only editable values, prompts and the insertion cursor follow the existing iOS text accent. Field backgrounds adapt for contrast. This follows the split in Project Watch's MainActivity.editorField, editorLabel and MeikyoUi.styleDialog while retaining native iOS sections and navigation. Swift parsing and the iPhone 17 simulator build passed. Visual verification of the top and scrolled artist form is pending. The subsequent device rebuild and installation are recorded above.
 
 
 ## ReplayGain — 1.2.3 (410), simulator only
