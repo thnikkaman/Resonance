@@ -808,12 +808,10 @@ private struct RemoteLibraryOptionsSheet: View {
                 if draftGrouping != .recentlyAdded && draftGrouping != .recentlyPlayed {
                     Section("Sort Order") {
                         if draftGrouping == .albums || draftGrouping == .songs || draftGrouping == .favorites {
-                            Picker("Sort by", selection: $draftSort) {
-                                Text("Library Order").tag(nil as LibrarySort?)
-                                ForEach(LibrarySort.allCases) { sort in
-                                    Text(LocalizedStringKey(sort.rawValue)).tag(Optional(sort))
-                                }
-                            }
+                            MeiKyoPicker(
+                                "Sort by", selection: $draftSort,
+                                options: [("Library Order", nil)] + LibrarySort.allCases.map { ($0.rawValue, Optional($0)) }
+                            )
                         }
                         Picker("Sort direction", selection: $draftSortDirection) {
                             ForEach(SortDirection.allCases) { direction in
@@ -848,16 +846,14 @@ private struct RemoteLibraryOptionsSheet: View {
                         .font(.caption)
                         .foregroundStyle(.secondary)
 
-                    Picker("Artwork size", selection: $draftThumbnailSize) {
-                        ForEach(LibraryThumbnailSize.allCases) { size in
-                            Text(LocalizedStringKey(size.rawValue)).tag(size)
-                        }
-                    }
-                    Picker("Text size", selection: $draftTextSize) {
-                        ForEach(LibraryTextSize.allCases) { size in
-                            Text(LocalizedStringKey(size.rawValue)).tag(size)
-                        }
-                    }
+                    MeiKyoPicker(
+                        "Artwork size", selection: $draftThumbnailSize,
+                        options: LibraryThumbnailSize.allCases.map { ($0.rawValue, $0) }
+                    )
+                    MeiKyoPicker(
+                        "Text size", selection: $draftTextSize,
+                        options: LibraryTextSize.allCases.map { ($0.rawValue, $0) }
+                    )
                 }
                 .listRowBackground(MeiKyoMenuStyle.row)
             }
@@ -1651,12 +1647,10 @@ struct RemoteArtistDetailView: View {
             }
 
             VStack(spacing: 2) {
-                Picker("Album sort", selection: $settings.artistAlbumSort) {
-                    ForEach(ArtistAlbumSort.allCases) { sort in
-                        Text(LocalizedStringKey(sort.rawValue)).tag(sort)
-                    }
-                }
-                .pickerStyle(.menu)
+                MeiKyoPicker(
+                    "Album sort", selection: $settings.artistAlbumSort,
+                    options: ArtistAlbumSort.allCases.map { ($0.rawValue, $0) }, compact: true
+                )
                 .frame(maxWidth: .infinity, alignment: .leading)
 
                 ArtistAlbumLayoutToggle()
@@ -1846,11 +1840,11 @@ struct RemoteArtistDetailView: View {
 
             ToolbarItem(placement: .topBarTrailing) {
                 HStack(spacing: 4) {
-                    Menu {
-                        Button("Download Artist") {
+                    MeiKyoActionMenu(actions: [
+                        .init("Download Artist", "arrow.down.circle") {
                             downloads.requestDownload(allTracks, into: library)
                         }
-                    } label: {
+                    ]) {
                         ResonanceToolbarIconLabel(systemImage: "arrow.down.circle")
                     }
                     .accessibilityLabel("Download artist")
@@ -1931,11 +1925,11 @@ private struct RemoteDownloadHeroMenu: View {
     let tracks: [RemoteTrackItem]
 
     var body: some View {
-        Menu {
-            Button("Download \(scope)") {
+        MeiKyoActionMenu(actions: [
+            .init("Download \(scope)", "arrow.down.circle") {
                 downloads.requestDownload(tracks, into: library)
             }
-        } label: {
+        ]) {
             ResonanceHeroMenuLabel(
                 title: "Download",
                 systemImage: "arrow.down.circle.fill",
@@ -2126,6 +2120,7 @@ struct RemoteAlbumDetailView: View {
     @EnvironmentObject private var layeredNavigationState: ResonanceLayerNavigation
     @State private var playlistItems: [RemoteTrackItem] = []
     @State private var showingPlaylistPicker = false
+    @State private var showingPlaylists = false
     @State private var showingAlbumOptions = false
     @State private var showingArtworkSearch = false
     @State private var artworkData: Data?
@@ -2303,13 +2298,9 @@ struct RemoteAlbumDetailView: View {
                         showingAlbumOptions = true
                     }
 
-                    Menu {
-                        NavigationLink {
-                            RemotePlaylistCollectionView()
-                        } label: {
-                            Label("Playlists", systemImage: "music.note.list")
-                        }
-                    } label: {
+                    MeiKyoActionMenu(actions: [
+                        .init("Playlists", "music.note.list") { showingPlaylists = true }
+                    ]) {
                         ResonanceToolbarIconLabel(systemImage: "music.note.list")
                     }
                     .buttonStyle(.plain)
@@ -2369,6 +2360,9 @@ struct RemoteAlbumDetailView: View {
                 }
                 .accessibilityLabel("Artist, move up")
             }
+        }
+        .navigationDestination(isPresented: $showingPlaylists) {
+            RemotePlaylistCollectionView()
         }
         .confirmationDialog(
             "Album Options",
@@ -2635,17 +2629,13 @@ private struct RemotePlaylistDetailView: View {
                 .toolbar {
                     ToolbarItem(placement: .topBarTrailing) { EditButton() }
                     ToolbarItem(placement: .topBarTrailing) {
-                        Menu {
-                            Button {
+                        MeiKyoActionMenu(actions: [
+                            .init("Rename Playlist", "pencil") {
                                 renameText = playlist.name
                                 showingRename = true
-                            } label: {
-                                Label("Rename Playlist", systemImage: "pencil")
-                            }
-                            Button(role: .destructive) { showingDelete = true } label: {
-                                Label("Delete Playlist", systemImage: "trash")
-                            }
-                        } label: {
+                            },
+                            .init("Delete Playlist", "trash") { showingDelete = true }
+                        ]) {
                             Image(systemName: "ellipsis.circle")
                         }
                     }

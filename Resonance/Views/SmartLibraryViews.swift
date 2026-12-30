@@ -279,19 +279,13 @@ struct PlaylistDetailView: View {
                         EditButton()
                     }
                     ToolbarItem(placement: .topBarTrailing) {
-                        Menu {
-                            Button {
+                        MeiKyoActionMenu(actions: [
+                            .init("Rename Playlist", "pencil") {
                                 renameText = playlist.name
                                 showingRename = true
-                            } label: {
-                                Label("Rename Playlist", systemImage: "pencil")
-                            }
-                            Button(role: .destructive) {
-                                showingDeleteConfirmation = true
-                            } label: {
-                                Label("Delete Playlist", systemImage: "trash")
-                            }
-                        } label: {
+                            },
+                            .init("Delete Playlist", "trash") { showingDeleteConfirmation = true }
+                        ]) {
                             Label("Playlist Actions", systemImage: "ellipsis.circle")
                         }
                     }
@@ -1213,5 +1207,58 @@ struct ArtistMetadataEditorSheet: View {
             }
         }
         .preferredColorScheme(.dark)
+    }
+}
+
+// Dismiss before presenting a rename prompt, confirmation or navigation destination.
+struct MeiKyoActionMenu<Trigger: View>: View {
+    struct Action {
+        let title: LocalizedStringKey
+        let icon: String
+        let perform: () -> Void
+
+        init(_ title: LocalizedStringKey, _ icon: String, perform: @escaping () -> Void) {
+            self.title = title
+            self.icon = icon
+            self.perform = perform
+        }
+    }
+
+    let actions: [Action]
+    @ViewBuilder let trigger: () -> Trigger
+    @State private var presented = false
+    @State private var pending: (() -> Void)?
+
+    var body: some View {
+        Button { presented = true } label: { trigger() }
+            .popover(isPresented: $presented) {
+                VStack(spacing: 4) {
+                    ForEach(actions.indices, id: \.self) { index in
+                        let action = actions[index]
+                        Button {
+                            pending = action.perform
+                            presented = false
+                        } label: {
+                            Label(action.title, systemImage: action.icon)
+                                .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+                                .contentShape(Rectangle())
+                        }
+                        .buttonStyle(.plain)
+                    }
+                }
+                .font(.body)
+                .labelStyle(.titleAndIcon)
+                .padding(16)
+                .frame(width: 260)
+                .foregroundStyle(.white)
+                .tint(.white)
+                .presentationBackground(MeiKyoMenuStyle.surface)
+                .presentationCompactAdaptation(.popover)
+                .onDisappear {
+                    let action = pending
+                    pending = nil
+                    action?()
+                }
+            }
     }
 }

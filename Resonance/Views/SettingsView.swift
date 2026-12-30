@@ -103,7 +103,7 @@ struct SettingsView: View {
                         .foregroundStyle(.secondary)
                 }
 
-                CenteredSettingsPicker(
+                MeiKyoPicker(
                     "Hero buttons",
                     selection: $settings.heroButtonStyle,
                     options: ResonanceHeroButtonStyle.allCases.map { ($0.title, $0) }
@@ -183,11 +183,10 @@ struct SettingsView: View {
             ) {
                 EqualizerSettingsSection(equalizer: equalizer, accentColor: settings.accentColor)
 
-                Picker("ReplayGain", selection: $settings.replayGainMode) {
-                    Text("Off").tag(ReplayGainMode.off)
-                    Text("Track").tag(ReplayGainMode.track)
-                    Text("Album").tag(ReplayGainMode.album)
-                }
+                MeiKyoPicker(
+                    "ReplayGain", selection: $settings.replayGainMode,
+                    options: [("Off", .off), ("Track", .track), ("Album", .album)]
+                )
                 Text("Track balances individual songs. Album preserves differences within an album and falls back to Track. Untagged music stays unchanged.")
                     .font(.caption)
                     .foregroundStyle(.secondary)
@@ -289,7 +288,7 @@ struct SettingsView: View {
                 key: "streaming",
                 isExpanded: $settings.settingsStreamingExpanded
             ) {
-                CenteredSettingsPicker(
+                MeiKyoPicker(
                     "Backend",
                     selection: $settings.streamBackend,
                     options: RemoteLibraryBackend.allCases.map { ($0.rawValue, $0) }
@@ -1256,84 +1255,88 @@ private final class DebouncedSettingCommitter: ObservableObject {
     }
 }
 
-private struct CenteredSettingsPicker<Value: Hashable>: View {
+struct MeiKyoPicker<Value: Hashable>: View {
     let title: String
     @Binding var selection: Value
     let options: [(String, Value)]
+    let compact: Bool
     @State private var isPresented = false
 
-    init(
-        _ title: String,
-        selection: Binding<Value>,
-        options: [(String, Value)]
-    ) {
+    init(_ title: String, selection: Binding<Value>, options: [(String, Value)], compact: Bool = false) {
         self.title = title
         self._selection = selection
         self.options = options
-    }
-
-    private var selectedTitle: String {
-        options.first(where: { $0.1 == selection })?.0 ?? "Choose"
+        self.compact = compact
     }
 
     var body: some View {
+        let current = options.first { $0.1 == selection }?.0 ?? "Choose"
         Button {
             isPresented = true
         } label: {
             HStack(spacing: 8) {
-                Text(LocalizedStringKey(title))
-                Spacer(minLength: 12)
-                Text(LocalizedStringKey(selectedTitle))
-                    .foregroundStyle(.secondary)
+                if !compact {
+                    Text(LocalizedStringKey(title))
+                    Spacer(minLength: 12)
+                }
+                Text(LocalizedStringKey(current))
+                    .foregroundStyle(compact ? .primary : .secondary)
                 Image(systemName: "chevron.up.chevron.down")
                     .font(.caption.weight(.semibold))
                     .foregroundStyle(.secondary)
             }
+            .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
-        .popover(isPresented: $isPresented) {
-            VStack(spacing: 10) {
-                Text(LocalizedStringKey(title))
-                    .font(.headline)
-                    .foregroundStyle(Color.white)
+        .accessibilityLabel(Text(LocalizedStringKey(title)))
+        .accessibilityValue(Text(LocalizedStringKey(current)))
+        .meiKyoChoices(title, presented: $isPresented, selection: $selection, options: options)
+    }
+}
 
-                ForEach(options.indices, id: \.self) { index in
-                    let option = options[index]
-                    Button {
-                        selection = option.1
-                        isPresented = false
-                    } label: {
-                        HStack {
-                            Spacer(minLength: 0)
-                            Text(LocalizedStringKey(option.0))
-                                .font(.body.weight(.medium))
-                                .multilineTextAlignment(.center)
-                            Spacer(minLength: 0)
-                            if option.1 == selection {
-                                Image(systemName: "checkmark")
-                                    .font(.caption.weight(.bold))
-                            } else {
-                                Color.clear
-                                    .frame(width: 13, height: 1)
+extension View {
+    func meiKyoChoices<Value: Hashable>(
+        _ title: String, presented: Binding<Bool>, selection: Binding<Value>, options: [(String, Value)]
+    ) -> some View {
+        popover(isPresented: presented) {
+            VStack(spacing: 8) {
+                Text(LocalizedStringKey(title)).font(.headline)
+                ScrollView {
+                    LazyVStack(spacing: 4) {
+                        ForEach(options.indices, id: \.self) { index in
+                            let option = options[index]
+                            let selected = selection.wrappedValue == option.1
+                            Button {
+                                selection.wrappedValue = option.1
+                                presented.wrappedValue = false
+                            } label: {
+                                Text(LocalizedStringKey(option.0))
+                                    .font(.body.weight(.medium))
+                                    .multilineTextAlignment(.center)
+                                    .padding(.horizontal, 28)
+                                    .frame(maxWidth: .infinity, minHeight: 44)
+                                    .overlay(alignment: .trailing) {
+                                        if selected {
+                                            Image(systemName: "checkmark").padding(.trailing, 6)
+                                                .accessibilityHidden(true)
+                                        }
+                                    }
+                                    .background(Color.white.opacity(selected ? 0.16 : 0),
+                                                in: RoundedRectangle(cornerRadius: 10))
+                                    .contentShape(Rectangle())
                             }
-                            Spacer(minLength: 0)
-                        }
-                        .foregroundStyle(Color.white)
-                        .frame(maxWidth: .infinity, minHeight: 42)
-                        .background {
-                            RoundedRectangle(cornerRadius: 10, style: .continuous)
-                                .fill(
-                                    option.1 == selection
-                                        ? Color.white.opacity(0.16)
-                                        : Color.clear
-                                )
+                            .buttonStyle(.plain)
+                            .accessibilityAddTraits(selected ? .isSelected : [])
                         }
                     }
-                    .buttonStyle(.plain)
                 }
+                .scrollBounceBehavior(.basedOnSize)
+                .frame(height: CGFloat(min(options.count, 6)) * 48)
             }
             .padding(16)
-            .frame(minWidth: 260)
+            .frame(width: 280)
+            .foregroundStyle(.white)
+            .tint(.white)
             .presentationBackground(MeiKyoMenuStyle.surface)
             .presentationCompactAdaptation(.popover)
         }

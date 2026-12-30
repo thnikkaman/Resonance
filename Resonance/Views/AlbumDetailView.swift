@@ -393,13 +393,10 @@ struct DiscSelectionPicker: View {
     @Binding var selection: Int?
 
     var body: some View {
-        Picker("Disc", selection: $selection) {
-            Text("All Discs").tag(Optional<Int>.none)
-            ForEach(discs, id: \.self) { disc in
-                Text("Disc \(disc)").tag(Optional(disc))
-            }
-        }
-        .pickerStyle(.menu)
+        MeiKyoPicker(
+            "Disc", selection: $selection,
+            options: [("All Discs", nil)] + discs.map { ("Disc \($0)", Optional($0)) }, compact: true
+        )
         .frame(maxWidth: .infinity, alignment: .leading)
         .tint(settings.accentColor)
         .accessibilityLabel("Album disc")

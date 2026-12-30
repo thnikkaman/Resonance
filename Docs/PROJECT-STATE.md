@@ -1,5 +1,11 @@
 # Resonance verified project state
 
+## Dropdown audit — 1.2.3 (410) • 2026-12-30
+
+ReplayGain now uses the shared teal and white popover. The source audit found 14 themed selector sites, a sleep timer and five themed action menus. Seven native pickers are inline or segmented. System context menus and confirmation dialogs retain their native appearance.
+
+Swift parsing, simulator and signed device builds passed. The branch guard blocked the regression script. Verified the new installation receipt on the iPhone and unchanged database and cache sizes and timestamps. Visual and interaction checks remain pending for ReplayGain, long genre lists, playlist and download actions, disc selection and the sleep timer.
+
 ## Menu colors — 1.2.3 (410) • 2026-12-30
 
 Local and streaming Library Options, playlist lists and pickers, playback queue and bookmarks, visualizer safety and presets, background crop and the Settings selection popover now share the metadata editor’s teal and white palette. Editable metadata retains its custom text color. Native system menus remain unchanged.

@@ -243,11 +243,10 @@ struct LibraryOptionsSheet: View {
                 if draftGrouping != .recentlyAdded && draftGrouping != .recentlyPlayed {
                     Section("Sort Order") {
                         if draftGrouping == .albums || draftGrouping == .songs || draftGrouping == .favorites {
-                            Picker("Sort by", selection: $draftSort) {
-                                ForEach(LibrarySort.allCases) { sort in
-                                    Text(LocalizedStringKey(sort.rawValue)).tag(sort)
-                                }
-                            }
+                            MeiKyoPicker(
+                                "Sort by", selection: $draftSort,
+                                options: LibrarySort.allCases.map { ($0.rawValue, $0) }
+                            )
                         }
                         Picker("Sort direction", selection: $draftSortDirection) {
                             ForEach(SortDirection.allCases) { direction in
@@ -276,16 +275,14 @@ struct LibraryOptionsSheet: View {
                 .listRowBackground(MeiKyoMenuStyle.row)
 
                 Section("View Options") {
-                    Picker("Artwork size", selection: $draftThumbnailSize) {
-                        ForEach(LibraryThumbnailSize.allCases) { size in
-                            Text(LocalizedStringKey(size.rawValue)).tag(size)
-                        }
-                    }
-                    Picker("Text size", selection: $draftTextSize) {
-                        ForEach(LibraryTextSize.allCases) { size in
-                            Text(LocalizedStringKey(size.rawValue)).tag(size)
-                        }
-                    }
+                    MeiKyoPicker(
+                        "Artwork size", selection: $draftThumbnailSize,
+                        options: LibraryThumbnailSize.allCases.map { ($0.rawValue, $0) }
+                    )
+                    MeiKyoPicker(
+                        "Text size", selection: $draftTextSize,
+                        options: LibraryTextSize.allCases.map { ($0.rawValue, $0) }
+                    )
                 }
                 .listRowBackground(MeiKyoMenuStyle.row)
             }
@@ -331,18 +328,14 @@ struct LibraryBrowseFilters: View {
     let genres: [LibraryGenre]
 
     var body: some View {
-        Picker("Content", selection: $content) {
-            ForEach(LibraryContent.allCases) { content in
-                Text(LocalizedStringKey(content.rawValue)).tag(content)
-            }
-        }
-        Picker("Genre", selection: $genreID) {
-            Text("All Genres").tag(nil as String?)
-            ForEach(genres) { genre in
-                Text(genre.name).tag(Optional(genre.id))
-            }
-            Text("Untagged").tag(Optional(""))
-        }
+        MeiKyoPicker(
+            "Content", selection: $content,
+            options: LibraryContent.allCases.map { ($0.rawValue, $0) }
+        )
+        MeiKyoPicker(
+            "Genre", selection: $genreID,
+            options: [("All Genres", nil)] + genres.map { ($0.name, Optional($0.id)) } + [("Untagged", "")]
+        )
     }
 }
 
@@ -1350,12 +1343,10 @@ struct ArtistDetailView: View {
             }
 
             VStack(spacing: 2) {
-                Picker("Album sort", selection: $settings.artistAlbumSort) {
-                    ForEach(ArtistAlbumSort.allCases) { sort in
-                        Text(LocalizedStringKey(sort.rawValue)).tag(sort)
-                    }
-                }
-                .pickerStyle(.menu)
+                MeiKyoPicker(
+                    "Album sort", selection: $settings.artistAlbumSort,
+                    options: ArtistAlbumSort.allCases.map { ($0.rawValue, $0) }, compact: true
+                )
                 .frame(maxWidth: .infinity, alignment: .leading)
 
                 ArtistAlbumLayoutToggle()

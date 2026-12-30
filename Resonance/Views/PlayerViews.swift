@@ -544,6 +544,7 @@ private struct NowPlayingLyricsImportModifier: ViewModifier {
 }
 
 private struct NowPlayingLowerControls: View {
+  @State private var showingSleepTimer = false
   @EnvironmentObject private var player: PlayerController
   @EnvironmentObject private var settings: AppSettings
   let openLibrary: () -> Void
@@ -581,22 +582,17 @@ private struct NowPlayingLowerControls: View {
         .disabled(player.currentTrack == nil)
         .frame(maxWidth: .infinity)
 
-        Menu {
-          ForEach(SleepTimerOption.allCases) { option in
-            Button {
-              player.setSleepTimer(option)
-            } label: {
-              if option == player.sleepTimerOption {
-                Label(option.rawValue, systemImage: "checkmark")
-              } else {
-                Text(option.rawValue)
-              }
-            }
-          }
+        Button {
+          showingSleepTimer = true
         } label: {
           Image(systemName: player.sleepTimerOption == .off ? "moon.zzz" : "moon.zzz.fill")
             .foregroundStyle(player.sleepTimerOption == .off ? secondaryColor : settings.accentColor)
         }
+        .meiKyoChoices(
+          "Sleep Timer", presented: $showingSleepTimer,
+          selection: Binding(get: { player.sleepTimerOption }, set: { player.setSleepTimer($0) }),
+          options: SleepTimerOption.allCases.map { ($0.rawValue, $0) }
+        )
         .accessibilityLabel("Sleep timer: \(player.sleepTimerLabel)")
         .frame(maxWidth: .infinity)
 
