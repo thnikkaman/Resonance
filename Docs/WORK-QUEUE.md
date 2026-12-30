@@ -1,5 +1,10 @@
 # Resonance work queue
 
+## Metadata editor colors — 1.2.3 (410)
+
+The artist, album and track editors now use teal headings, labels, controls and cover selection with system primary and secondary text. This overrides the library text accent within the editor sheets. Metadata writes, artwork actions and navigation remain unchanged. Swift parsing and the iPhone 17 simulator build passed. The legacy regression gate still stops at its branch check. Visual verification of the top and scrolled artist form is pending. The user paused phone installation. Rebuild the device app before any future install because the previous device binary predates these changes.
+
+
 ## ReplayGain — 1.2.3 (410), simulator only
 
 Settings → Playback → ReplayGain defaults to Off. Track reads per-song gain. Album uses album gain with track fallback. Missing gain leaves audio unchanged. Boosts require peak metadata, are limited to headroom and capped at 12 dB. AVPlayer and compatibility playback additionally cap at full player volume. Cast receiver audio is outside this processing path.

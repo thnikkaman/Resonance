@@ -495,6 +495,19 @@ extension View {
 }
 
 
+// The library applies its chosen text accent to the entire navigation tree.
+// Give editor sheets their own foreground hierarchy, including toolbar items.
+private struct MetadataEditorStyle: ViewModifier {
+    @Environment(\.colorScheme) private var scheme
+
+    func body(content: Content) -> some View {
+        let teal = scheme == .dark ? Color.teal : Color(hex: "006D77") ?? .teal
+        content
+            .foregroundStyle(Color.primary, Color.secondary)
+            .tint(teal)
+    }
+}
+
 private struct MetadataTextField: View {
     let label: String
     let prompt: String
@@ -503,10 +516,11 @@ private struct MetadataTextField: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 4) {
-            Text(label)
+            Text(LocalizedStringKey(label))
                 .font(.caption.weight(.semibold))
-                .foregroundStyle(.secondary)
+                .foregroundStyle(.tint)
             TextField(prompt, text: $text)
+                .foregroundStyle(Color.primary)
                 .textFieldStyle(.roundedBorder)
                 .keyboardType(keyboardType)
         }
@@ -553,14 +567,16 @@ struct TrackMetadataEditorSheet: View {
     var body: some View {
         NavigationStack {
             Form {
-                Section("Track") {
+                Section {
                     MetadataTextField(label: "Title", prompt: "Enter track title", text: $title)
                     MetadataTextField(label: "Artist", prompt: "Enter performing artist", text: $artist)
                     MetadataTextField(label: "Album Artist", prompt: "Enter album artist", text: $albumArtist)
                     MetadataTextField(label: "Album", prompt: "Enter album title", text: $album)
+                } header: {
+                    Text("Track").foregroundStyle(.tint)
                 }
 
-                Section("Position and Date") {
+                Section {
                     MetadataTextField(
                         label: "Track Number",
                         prompt: "Enter track number",
@@ -579,9 +595,11 @@ struct TrackMetadataEditorSheet: View {
                         text: $releaseYear,
                         keyboardType: .numberPad
                     )
+                } header: {
+                    Text("Position and Date").foregroundStyle(.tint)
                 }
 
-                Section("Artwork") {
+                Section {
                     HStack {
                         Spacer()
                         ArtworkView(
@@ -595,12 +613,14 @@ struct TrackMetadataEditorSheet: View {
 
                     PhotosPicker(selection: $selectedPhoto, matching: .images) {
                         Label("Choose Artwork from Photos", systemImage: "photo.badge.plus")
+                            .foregroundStyle(.tint)
                     }
 
                     Button {
                         showingArtworkSearch = true
                     } label: {
                         Label("Search Online Artwork", systemImage: "globe")
+                            .foregroundStyle(.tint)
                     }
 
                     Button(role: .destructive) {
@@ -613,6 +633,8 @@ struct TrackMetadataEditorSheet: View {
                     Text("For local FLAC and MP3 files, Save writes the edited tags and artwork directly into the audio file. Other formats are not directly writable yet.")
                         .font(.caption)
                         .foregroundStyle(.secondary)
+                } header: {
+                    Text("Artwork").foregroundStyle(.tint)
                 }
 
                 if library.hasMetadataOverride(track) {
@@ -695,6 +717,7 @@ struct TrackMetadataEditorSheet: View {
                 Text(saveError ?? "The metadata could not be saved.")
             }
         }
+        .modifier(MetadataEditorStyle())
     }
 }
 
@@ -736,7 +759,7 @@ struct AlbumMetadataEditorSheet: View {
     var body: some View {
         NavigationStack {
             Form {
-                Section("Album") {
+                Section {
                     MetadataTextField(label: "Album Title", prompt: "Enter album title", text: $albumTitle)
                     MetadataTextField(label: "Artist", prompt: "Enter performing artist", text: $artist)
                     MetadataTextField(label: "Album Artist", prompt: "Enter album artist", text: $albumArtist)
@@ -752,9 +775,11 @@ struct AlbumMetadataEditorSheet: View {
                         text: $releaseYear,
                         keyboardType: .numberPad
                     )
+                } header: {
+                    Text("Album").foregroundStyle(.tint)
                 }
 
-                Section("Artwork for Every Track") {
+                Section {
                     HStack {
                         Spacer()
                         ArtworkView(
@@ -768,12 +793,14 @@ struct AlbumMetadataEditorSheet: View {
 
                     PhotosPicker(selection: $selectedPhoto, matching: .images) {
                         Label("Choose Artwork from Photos", systemImage: "photo.badge.plus")
+                            .foregroundStyle(.tint)
                     }
 
                     Button {
                         showingArtworkSearch = true
                     } label: {
                         Label("Search Online Artwork", systemImage: "globe")
+                            .foregroundStyle(.tint)
                     }
 
                     Button(role: .destructive) {
@@ -782,6 +809,8 @@ struct AlbumMetadataEditorSheet: View {
                     } label: {
                         Label("Remove Artwork in MeiKyo", systemImage: "photo.badge.minus")
                     }
+                } header: {
+                    Text("Artwork for Every Track").foregroundStyle(.tint)
                 }
 
                 Section(
@@ -801,7 +830,7 @@ struct AlbumMetadataEditorSheet: View {
                         }
                     },
                     header: {
-                        Text("Track Titles and Numbers — Read Only")
+                        Text("Track Titles and Numbers — Read Only").foregroundStyle(.tint)
                     },
                     footer: {
                         Text("Track title and track number are shown for reference and are not changed by an album-wide edit.")
@@ -878,6 +907,7 @@ struct AlbumMetadataEditorSheet: View {
                 Text(saveError ?? "The album metadata could not be saved.")
             }
         }
+        .modifier(MetadataEditorStyle())
     }
 }
 
@@ -956,7 +986,7 @@ struct ArtistMetadataEditorSheet: View {
                         )
                     },
                     header: {
-                        Text("Artist and Album Artist")
+                        Text("Artist and Album Artist").foregroundStyle(.tint)
                     },
                     footer: {
                         Text("These names are written to every file represented by this artist entry.")
@@ -983,7 +1013,7 @@ struct ArtistMetadataEditorSheet: View {
                                                 .overlay {
                                                     RoundedRectangle(cornerRadius: 9)
                                                         .stroke(
-                                                            isSelectedAlbumArtwork(album) ? Color.accentColor : Color.clear,
+                                                            isSelectedAlbumArtwork(album) ? AnyShapeStyle(.tint) : AnyShapeStyle(.clear),
                                                             lineWidth: 3
                                                         )
                                                 }
@@ -991,7 +1021,7 @@ struct ArtistMetadataEditorSheet: View {
                                                     if isSelectedAlbumArtwork(album) {
                                                         Image(systemName: "checkmark.circle.fill")
                                                             .symbolRenderingMode(.palette)
-                                                            .foregroundStyle(.white, Color.accentColor)
+                                                            .foregroundStyle(.white, .tint)
                                                             .padding(5)
                                                     }
                                                 }
@@ -1012,7 +1042,7 @@ struct ArtistMetadataEditorSheet: View {
                             .scrollIndicators(.hidden)
                         },
                         header: {
-                            Text("Choose from Album Covers")
+                            Text("Choose from Album Covers").foregroundStyle(.tint)
                         },
                         footer: {
                             Text("Select any cover already available in this artist's collection. It will be used only for the artist display and will not change the album itself.")
@@ -1020,7 +1050,7 @@ struct ArtistMetadataEditorSheet: View {
                     )
                 }
 
-                Section("Artist Artwork") {
+                Section {
                     HStack {
                         Spacer()
                         ArtworkView(
@@ -1035,12 +1065,14 @@ struct ArtistMetadataEditorSheet: View {
 
                     PhotosPicker(selection: $selectedPhoto, matching: .images) {
                         Label("Choose Artist Artwork from Photos", systemImage: "person.crop.square.badge.plus")
+                            .foregroundStyle(.tint)
                     }
 
                     Button {
                         showingArtworkSearch = true
                     } label: {
                         Label("Search Online Artwork", systemImage: "globe")
+                            .foregroundStyle(.tint)
                     }
 
                     Button(role: .destructive) {
@@ -1058,8 +1090,11 @@ struct ArtistMetadataEditorSheet: View {
                             artworkData = inheritedArtworkData
                         } label: {
                             Label("Use Album Artwork Again", systemImage: "arrow.uturn.backward.circle")
+                                .foregroundStyle(.tint)
                         }
                     }
+                } header: {
+                    Text("Artist Artwork").foregroundStyle(.tint)
                 }
 
                 Section {
@@ -1129,5 +1164,6 @@ struct ArtistMetadataEditorSheet: View {
                 Text(saveError ?? "The artist metadata could not be saved.")
             }
         }
+        .modifier(MetadataEditorStyle())
     }
 }
