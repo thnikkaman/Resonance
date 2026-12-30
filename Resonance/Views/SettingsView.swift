@@ -183,6 +183,15 @@ struct SettingsView: View {
             ) {
                 EqualizerSettingsSection(equalizer: equalizer, accentColor: settings.accentColor)
 
+                Picker("ReplayGain", selection: $settings.replayGainMode) {
+                    Text("Off").tag(ReplayGainMode.off)
+                    Text("Track").tag(ReplayGainMode.track)
+                    Text("Album").tag(ReplayGainMode.album)
+                }
+                Text("Track balances individual songs. Album preserves differences within an album and falls back to Track. Untagged music stays unchanged.")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+
                 Toggle("Resume playback after audio change", isOn: $settings.resumePlaybackAfterAudioChange)
                 Text("Resume music that was playing before a call or voice conversation.")
                     .font(.caption)

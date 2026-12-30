@@ -14,6 +14,45 @@ struct RemoteArtworkSource: Hashable, Sendable {
     }
 }
 
+enum ReplayGainMode: String {
+    case off, track, album
+}
+
+struct ReplayGainTags: Codable, Hashable, Sendable {
+    var trackGain: Double?
+    var albumGain: Double?
+    var trackPeak: Double?
+    var albumPeak: Double?
+
+    func decibels(for mode: ReplayGainMode) -> Float {
+        guard mode != .off else { return 0 }
+        let album = mode == .album && albumGain?.isFinite == true
+        guard let gain = album ? albumGain : trackGain, gain.isFinite else { return 0 }
+        // Never boost without known headroom. Album mode prefers a common peak.
+        let peak = album ? albumPeak ?? trackPeak : trackPeak
+        let limit = peak.flatMap { $0.isFinite && $0 > 0 ? -20 * log10($0) : nil } ?? 0
+        return Float(max(-60, min(12, gain, limit)))
+    }
+}
+
+// A malformed optional gain value must never invalidate an album response.
+extension ReplayGainTags {
+    init(from decoder: Decoder) throws {
+        self.init()
+        guard let fields = try? decoder.container(keyedBy: CodingKeys.self) else { return }
+        func number(_ key: CodingKeys) -> Double? {
+            if let value = try? fields.decode(Double.self, forKey: key), value.isFinite { return value }
+            if let text = try? fields.decode(String.self, forKey: key),
+               let value = Double(text), value.isFinite { return value }
+            return nil
+        }
+        trackGain = number(.trackGain)
+        albumGain = number(.albumGain)
+        trackPeak = number(.trackPeak)
+        albumPeak = number(.albumPeak)
+    }
+}
+
 struct Track: Identifiable, Hashable, Codable, Sendable {
     let id: UUID
     var title: String
@@ -31,6 +70,9 @@ struct Track: Identifiable, Hashable, Codable, Sendable {
     var dateAdded: Date
     var sourceByteSize: Int64
     // Signed URLs and inline remote art belong only to the live playback queue.
+    // Cached local libraries resolve tags lazily, so an upgrade requires no rescan.
+    var replayGain: ReplayGainTags? = nil
+    var replayGainSourceID: String? = nil
     var remoteArtworkSource: RemoteArtworkSource? = nil
 
     private enum CodingKeys: String, CodingKey {
@@ -43,7 +85,8 @@ struct Track: Identifiable, Hashable, Codable, Sendable {
         album: String, trackNumber: Int = 0, discNumber: Int = 1,
         releaseYear: Int = 0, genre: String? = nil, duration: Double = 0, fileURL: URL? = nil,
         artworkData: Data? = nil, artworkIsEmbedded: Bool = false,
-        dateAdded: Date = Date(), sourceByteSize: Int64 = 0
+        dateAdded: Date = Date(), sourceByteSize: Int64 = 0,
+        replayGain: ReplayGainTags? = nil, replayGainSourceID: String? = nil
     ) {
         self.id = id
         self.title = title
@@ -60,6 +103,8 @@ struct Track: Identifiable, Hashable, Codable, Sendable {
         self.artworkIsEmbedded = artworkIsEmbedded
         self.dateAdded = dateAdded
         self.sourceByteSize = sourceByteSize
+        self.replayGain = replayGain
+        self.replayGainSourceID = replayGainSourceID
     }
     var isRemote: Bool {
         guard let scheme = fileURL?.scheme?.lowercased() else { return false }

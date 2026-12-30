@@ -105,6 +105,7 @@ final class PlayerController: NSObject, ObservableObject {
   private var isCastingPlayback = false
   @Published private(set) var currentTrack: Track? {
     didSet {
+      refreshReplayGain()
       if oldValue?.id != currentTrack?.id || oldValue?.remoteArtworkSource != currentTrack?.remoteArtworkSource {
         resolveCurrentCover()
       }
@@ -128,15 +129,102 @@ final class PlayerController: NSObject, ObservableObject {
   @Published private(set) var currentQueueIndex = 0
   @Published var shuffleEnabled = false
   @Published var repeatMode: RepeatMode = .off
+  var fetchRemoteGain: (@MainActor (Track) async -> ReplayGainTags?)?
+  var replayGainMode: ReplayGainMode = .off {
+    didSet {
+      guard oldValue != replayGainMode else { return }
+      refreshReplayGain()
+      prepareFollowingGain()
+    }
+  }
+  private var gainLookup: Task<Void, Never>?
+  private typealias GainResult = (id: UUID, url: URL?, tags: ReplayGainTags)
+  private var resolvedGain: GainResult?
+  private var followingGain: GainResult?
+  private var followingGainTask: Task<Void, Never>?
+
+  // Match the engine's single preloaded item. Never walk the queue or open a stream here.
+  private func prepareFollowingGain() {
+    followingGainTask?.cancel()
+    followingGainTask = nil
+    guard replayGainMode != .off, let id = preloadedTrackID,
+          let next = preloadQueueIndex(after: currentQueueIndex), queue.indices.contains(next),
+          queue[next].id == id, id != currentTrack?.id, queue[next].replayGain == nil,
+          let url = playbackURL(for: queue[next]), url.isFileURL else {
+      followingGain = nil
+      return
+    }
+    if followingGain?.id == id && followingGain?.url == url { return }
+    followingGain = nil
+    followingGainTask = Task { [weak self] in
+      let tags = await MetadataReader().replayGain(at: url)
+      guard !Task.isCancelled, self?.preloadedTrackID == id else { return }
+      self?.followingGain = (id, url, tags)
+    }
+  }
+  private var replayDecibels: Float = 0
+
+  private func refreshReplayGain() {
+    gainLookup?.cancel()
+    gainLookup = nil
+    guard let track = currentTrack, replayGainMode != .off, activeBackend != .none else {
+      if replayDecibels != 0 { applyReplayGain(0) }
+      if currentTrack == nil { resolvedGain = nil }
+      return
+    }
+    if let tags = track.replayGain {
+      applyReplayGain(tags.decibels(for: replayGainMode))
+      return
+    }
+    let url = playbackURL(for: track)
+    if let ready = followingGain, ready.id == track.id, ready.url == url {
+      resolvedGain = ready
+      followingGain = nil
+    }
+    if let cached = resolvedGain, cached.id == track.id, cached.url == url {
+      applyReplayGain(cached.tags.decibels(for: replayGainMode))
+      return
+    }
+    applyReplayGain(0)
+    let fetch = fetchRemoteGain
+    gainLookup = Task { [weak self] in
+      let tags: ReplayGainTags?
+      if let url, url.isFileURL {
+        tags = await MetadataReader().replayGain(at: url)
+      } else {
+        tags = await fetch?(track)
+      }
+      guard !Task.isCancelled, let self, self.currentTrack?.id == track.id,
+            self.replayGainMode != .off, let tags else { return }
+      self.resolvedGain = (track.id, url, tags)
+      self.applyReplayGain(tags.decibels(for: self.replayGainMode))
+    }
+  }
+
+  private func applyReplayGain(_ db: Float) {
+    replayDecibels = db
+    if activeBackend == .gapless { gaplessEngine.setReplayGain(db) }
+    updatePlaybackVolume()
+    ResonanceDiagnostics.shared.recordDeferred("playback.replayGain", details: [
+      "mode": replayGainMode.rawValue, "db": String(db), "backend": String(describing: activeBackend)
+    ])
+  }
+
+  private func updatePlaybackVolume() {
+    let clamped = Float(min(max(volume, 0), 1))
+    let adjusted = replayDecibels == 0 ? clamped : min(1, clamped * pow(10, replayDecibels / 20))
+    switch activeBackend {
+    case .gapless: gaplessEngine.volume = clamped
+    case .legacy: audioPlayer?.volume = adjusted
+    // AVPlayer may bypass audio mix taps on network streams.
+    case .remote: activeRemotePlayer?.volume = adjusted
+    case .none: break
+    }
+  }
+
   @Published var volume = 1.0 {
     didSet {
-      let clamped = Float(min(max(volume, 0), 1))
-      switch activeBackend {
-      case .gapless: gaplessEngine.volume = clamped
-      case .legacy: audioPlayer?.volume = clamped
-      case .remote: activeRemotePlayer?.volume = clamped
-      case .none: break
-      }
+      updatePlaybackVolume()
       if isCastingPlayback { castService.setVolume(volume) }
     }
   }
@@ -210,7 +298,9 @@ final class PlayerController: NSObject, ObservableObject {
   private var nowPlayingArtworkTrackID: UUID?
   private var cachedNowPlayingArtworkTrackID: UUID?
   private var cachedNowPlayingArtwork: PreparedNowPlayingArtwork?
-  private var preloadedTrackID: UUID?
+  private var preloadedTrackID: UUID? {
+    didSet { if oldValue != preloadedTrackID && replayGainMode != .off { prepareFollowingGain() } }
+  }
   private var remoteSeekInFlight = false
   private var remoteSeekRequestID = 0
   private var pendingRemoteSeekPosition: Double?
@@ -1448,6 +1538,7 @@ final class PlayerController: NSObject, ObservableObject {
 
       gaplessEngine.volume = Float(min(max(volume, 0), 1))
       activeBackend = .gapless
+      if replayGainMode == .off { gaplessEngine.setReplayGain(0) }
       currentQueueIndex = targetIndex
       currentTrack = track
       duration = prepared.current.duration
@@ -1649,6 +1740,7 @@ final class PlayerController: NSObject, ObservableObject {
       )
       gaplessEngine.volume = Float(min(max(volume, 0), 1))
       activeBackend = .gapless
+      if replayGainMode == .off { gaplessEngine.setReplayGain(0) }
       currentQueueIndex = resolvedIndex
       currentTrack = track
       duration = prepared.current.duration

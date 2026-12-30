@@ -68,6 +68,11 @@ final class GaplessAudioEngine: @unchecked Sendable {
     set { playerNode.volume = min(max(newValue, 0), 1) }
   }
 
+  // The same stage precedes both the stereo and multichannel routes.
+  func setReplayGain(_ decibels: Float) {
+    equalizer.globalGain = decibels
+  }
+
   var rate: Float {
     get { timePitch.rate }
     set { timePitch.rate = min(max(newValue, 0.75), 2.0) }

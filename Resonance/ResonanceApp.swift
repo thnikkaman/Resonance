@@ -24,6 +24,11 @@ struct ResonanceApp: App {
         _settings = StateObject(wrappedValue: settings)
         let remoteLibrary = RemoteLibraryStore()
         _remoteLibrary = StateObject(wrappedValue: remoteLibrary)
+        player.fetchRemoteGain = { [weak remoteLibrary, weak settings] track in
+            guard let settings else { return nil }
+            return await remoteLibrary?.replayGain(for: track, using: settings)
+        }
+        player.replayGainMode = settings.replayGainMode
         ResonanceAppIntentRuntime.shared.configure(
             library: library, player: player, remoteLibrary: remoteLibrary
         )
@@ -51,6 +56,7 @@ struct ResonanceApp: App {
                 .environmentObject(headphoneBattery)
                 .tint(settings.accentColor)
                 .preferredColorScheme(settings.colorScheme)
+                .onChange(of: settings.replayGainMode) { _, mode in player.replayGainMode = mode }
                 .onReceive(library.$taggedAudiobookAlbumKeys) { player.updateTaggedAudiobookAlbums($0) }
                 .onReceive(remoteLibrary.$taggedAudiobookAlbumKeys) { player.updateRemoteTaggedAudiobookAlbums($0) }
                 .onReceive(player.$audiobookSelection) {

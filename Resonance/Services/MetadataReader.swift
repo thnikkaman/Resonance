@@ -6,6 +6,65 @@ import ImageIO
 struct MetadataReader {
     static let supportedExtensions: Set<String> = ["flac", "mp3", "m4a", "m4b", "aac", "wav", "aif", "aiff", "caf", "alac"]
 
+    func replayGain(at url: URL) async -> ReplayGainTags {
+        guard url.isFileURL else { return ReplayGainTags() }
+        let mp3 = url.pathExtension.lowercased() == "mp3" ? Self.id3ReplayGain(url) : nil
+        let tags = mp3 == nil ? FLACMetadata.read(url: url, commentsOnly: true) : nil
+        let metadata = tags == nil && mp3 == nil ? await loadAllMetadata(from: AVURLAsset(url: url)) : []
+        func number(_ key: String) async -> Double? {
+            let text: String?
+            if let mp3 { text = mp3[key] }
+            else if let tags { text = tags.first(key) }
+            else { text = await firstString(keys: [key], metadata: metadata, dictionary: [:]) }
+            guard var value = text?.trimmingCharacters(in: .whitespacesAndNewlines) else { return nil }
+            if value.lowercased().hasSuffix("db") { value.removeLast(2) }
+            guard let n = Double(value.trimmingCharacters(in: .whitespaces)), n.isFinite else { return nil }
+            return n
+        }
+        return await ReplayGainTags(trackGain: number("REPLAYGAIN_TRACK_GAIN"),
+                                    albumGain: number("REPLAYGAIN_ALBUM_GAIN"),
+                                    trackPeak: number("REPLAYGAIN_TRACK_PEAK"),
+                                    albumPeak: number("REPLAYGAIN_ALBUM_PEAK"))
+    }
+
+    // AVMetadataItem commonly exposes TXXX without its user-defined description.
+    // Walk only frame headers and small text frames. Seek over APIC artwork.
+    private static func id3ReplayGain(_ url: URL) -> [String: String] {
+        guard let file = try? FileHandle(forReadingFrom: url) else { return [:] }
+        defer { try? file.close() }
+        guard let header = try? file.read(upToCount: 10), header.count == 10,
+              header.prefix(3) == Data("ID3".utf8), [3, 4].contains(header[3]) else { return [:] }
+        let v4 = header[3] == 4
+        func size(_ data: Data, safe: Bool) -> Int {
+            data.reduce(0) { ($0 << (safe ? 7 : 8)) | Int(safe ? $1 & 127 : $1) }
+        }
+        let end = 10 + size(header.suffix(4), safe: true)
+        var pos = 10
+        if header[5] & 0x40 != 0 {
+            guard let ext = try? file.read(upToCount: 4), ext.count == 4 else { return [:] }
+            pos += size(ext, safe: v4) + (v4 ? 0 : 4)
+        }
+        var result = [String: String]()
+        while pos + 10 <= end && !Task.isCancelled {
+            guard (try? file.seek(toOffset: UInt64(pos))) != nil,
+                  let frame = try? file.read(upToCount: 10), frame.count == 10, frame[0] != 0 else { break }
+            let length = size(frame[4..<8], safe: v4)
+            pos += 10 + length
+            guard length > 1, pos <= end else { break }
+            guard frame.prefix(4) == Data("TXXX".utf8), length <= 4096,
+                  let data = try? file.read(upToCount: length), data.count == length else { continue }
+            let encodings: [String.Encoding] = [.isoLatin1, .utf16, .utf16BigEndian, .utf8]
+            guard data[0] < 4, let text = String(data: data.dropFirst(), encoding: encodings[Int(data[0])]) else { continue }
+            let fields = text.split(separator: "\0")
+            guard fields.count >= 2 else { continue }
+            let key = fields[0].uppercased()
+            if key.hasPrefix("REPLAYGAIN_") {
+                result[key] = String(fields[1]).replacingOccurrences(of: "\u{feff}", with: "")
+            }
+        }
+        return result
+    }
+
     func track(from url: URL) async -> Track? {
         guard Self.supportedExtensions.contains(url.pathExtension.lowercased()) else { return nil }
 
@@ -259,7 +318,7 @@ private struct FLACMetadata {
 
     func first(_ key: String) -> String? { comments[key.uppercased()]?.first }
 
-    static func read(url: URL) -> FLACMetadata? {
+    static func read(url: URL, commentsOnly: Bool = false) -> FLACMetadata? {
         guard let handle = try? FileHandle(forReadingFrom: url) else { return nil }
         defer { try? handle.close() }
         guard let signature = try? handle.read(upToCount: 4), signature == Data("fLaC".utf8) else { return nil }
@@ -270,9 +329,17 @@ private struct FLACMetadata {
             isLast = (header[0] & 0x80) != 0
             let type = header[0] & 0x7F
             let length = Int(header[1]) << 16 | Int(header[2]) << 8 | Int(header[3])
+            if commentsOnly && type != 4 {
+                guard let offset = try? handle.offset(),
+                      (try? handle.seek(toOffset: offset + UInt64(length))) != nil else { break }
+                continue
+            }
             guard length >= 0, length <= 64 * 1024 * 1024,
                   let block = try? handle.read(upToCount: length), block.count == length else { break }
-            if type == 4 { parseVorbis(block, into: &result) }
+            if type == 4 {
+                parseVorbis(block, into: &result, commentsOnly: commentsOnly)
+                if commentsOnly { break }
+            }
             // FLAC front-cover artwork is conventionally picture type 3.
             // Type 6 is also seen in existing libraries, so accept both.
             else if (type == 3 || type == 6), result.pictureData == nil {
@@ -282,7 +349,7 @@ private struct FLACMetadata {
         return result
     }
 
-    private static func parseVorbis(_ data: Data, into result: inout FLACMetadata) {
+    private static func parseVorbis(_ data: Data, into result: inout FLACMetadata, commentsOnly: Bool) {
         var offset = 0
         guard let vendorLength = readLE32(data, &offset), offset + vendorLength <= data.count else { return }
         offset += vendorLength
@@ -296,7 +363,7 @@ private struct FLACMetadata {
             let value = String(text[text.index(after: equals)...])
             result.comments[key, default: []].append(value)
         }
-        if result.pictureData == nil,
+        if !commentsOnly, result.pictureData == nil,
            let encoded = result.first("METADATA_BLOCK_PICTURE"),
            let block = Data(base64Encoded: encoded) {
             result.pictureData = parsePicture(block)

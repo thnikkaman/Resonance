@@ -13720,6 +13720,76 @@
           }
         }
       }
+    },
+    "Off": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Off"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Desactivado"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Désactivé"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "オフ"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "关闭"
+          }
+        }
+      }
+    },
+    "Track balances individual songs. Album preserves differences within an album and falls back to Track. Untagged music stays unchanged.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Track balances individual songs. Album preserves differences within an album and falls back to Track. Untagged music stays unchanged."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pista equilibra las canciones. Álbum conserva las diferencias del álbum y usa Pista si falta el ajuste del álbum. La música sin etiquetas no cambia."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Piste équilibre les morceaux. Album préserve leurs écarts et utilise Piste à défaut. La musique sans balises reste inchangée."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "曲ごとに音量を揃えます。アルバムでは曲間の音量差を保ち、アルバム情報がない場合は曲の設定を使います。タグがなければ変更しません。"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "曲目模式平衡各首歌的音量。专辑模式保留曲目间的音量差异，缺少专辑信息时使用曲目模式。没有标签的音乐保持原音量。"
+          }
+        }
+      }
     }
   },
   "version": "1.0"

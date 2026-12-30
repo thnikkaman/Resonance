@@ -1,5 +1,14 @@
 # Resonance work queue
 
+## ReplayGain — 1.2.3 (410), simulator only
+
+Settings → Playback → ReplayGain defaults to Off. Track reads per-song gain. Album uses album gain with track fallback. Missing gain leaves audio unchanged. Boosts require peak metadata, are limited to headroom and capped at 12 dB. AVPlayer and compatibility playback additionally cap at full player volume. Cast receiver audio is outside this processing path.
+
+PlayerController applies gain separately from the volume slider. MetadataReader reads local FLAC comments and MP3 ID3v2.3/v2.4 TXXX fields without reading picture frames. The gapless engine uses the EQ global gain before multichannel routing. Only the current file and an already preloaded local successor need tag lookups. RemoteLibraryStore carries server metadata in its cache and can request the selected song for older catalogs. Disabled mode does no extra song fetch or file tag lookup.
+
+The iPhone 17 simulator on iOS 27.2 measured all 18 level checks within 0.001 dB of expected values, including stereo and six-channel FLAC, MP3, peak limiting, untagged bypass and switching off. Gapless playback advanced from a track-only −9 dB file to −3 dB album gain and reset on an untagged item. Three real streams played, including a six-channel source. Each returned empty ReplayGain metadata. A temporary −6 dB test value changed AVPlayer volume from 0.08 to 0.040095. No actual tagged stream or physical-device output was measured. Test harness removed, clean simulator build installed and launched, saved preference verified off. The old regression gate remains blocked by its branch check. Build 409 remains the latest TestFlight upload.
+
+
 ## TestFlight 1.2.3 (409) — 2026-12-30
 
 Xcode uploaded source d96bae53 as an internal-only test build at 11:00 AM Arizona time. After processing, export compliance was saved using the previously confirmed “None of the algorithms mentioned above” answer. Verified 1.2.3 (409) marked **Testing** in the existing SaiyanTesters internal group, with two testers. Installation on the phone is unverified. Build 408 was Waiting for Review before this upload and was left alone.

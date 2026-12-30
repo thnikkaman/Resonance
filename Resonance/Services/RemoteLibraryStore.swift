@@ -59,6 +59,7 @@ struct RemoteTrackItem: Identifiable, Hashable, Codable, Sendable {
     let starred: Bool?
     let dateAdded: Date?
     let lastPlayed: Date?
+    var replayGain: ReplayGainTags? = nil
 
     var isFavorite: Bool { starred == true }
     var albumKey: String { "\(resonanceNormalizedRemoteKey(albumArtist))|\(resonanceNormalizedRemoteKey(album))" }
@@ -79,7 +80,8 @@ struct RemoteTrackItem: Identifiable, Hashable, Codable, Sendable {
             artworkData: artworkData,
             artworkIsEmbedded: artworkData != nil,
             dateAdded: dateAdded ?? .distantPast,
-            sourceByteSize: fileSizeBytes
+            sourceByteSize: fileSizeBytes,
+            replayGain: replayGain, replayGainSourceID: sourceID
         )
     }
 
@@ -126,7 +128,8 @@ struct RemoteTrackItem: Identifiable, Hashable, Codable, Sendable {
             coverArtID: coverArtID,
             starred: value,
             dateAdded: dateAdded,
-            lastPlayed: lastPlayed
+            lastPlayed: lastPlayed,
+            replayGain: replayGain
         )
     }
 
@@ -153,7 +156,8 @@ struct RemoteTrackItem: Identifiable, Hashable, Codable, Sendable {
             coverArtID: coverArtID,
             starred: starred,
             dateAdded: dateAdded,
-            lastPlayed: date
+            lastPlayed: date,
+            replayGain: replayGain
         )
     }
 
@@ -180,7 +184,8 @@ struct RemoteTrackItem: Identifiable, Hashable, Codable, Sendable {
             coverArtID: coverArtID,
             starred: starred,
             dateAdded: dateAdded,
-            lastPlayed: lastPlayed
+            lastPlayed: lastPlayed,
+            replayGain: replayGain
         )
     }
 }
@@ -259,6 +264,7 @@ private struct CachedRemoteTrack: Codable, Sendable {
     let starred: Bool?
     let dateAdded: Date?
     let lastPlayed: Date?
+    var replayGain: ReplayGainTags? = nil
 
     init?(_ track: RemoteTrackItem) {
         guard let sourceID = track.sourceID?.nonEmpty else { return nil }
@@ -281,6 +287,7 @@ private struct CachedRemoteTrack: Codable, Sendable {
         self.starred = track.starred
         self.dateAdded = track.dateAdded
         self.lastPlayed = track.lastPlayed
+        self.replayGain = track.replayGain
     }
 }
 
@@ -1554,7 +1561,8 @@ final class RemoteLibraryStore: ObservableObject {
             coverArtID: cached.coverArtID,
             starred: cached.starred,
             dateAdded: cached.dateAdded,
-            lastPlayed: cached.lastPlayed
+            lastPlayed: cached.lastPlayed,
+            replayGain: cached.replayGain
         )
     }
 
@@ -1568,6 +1576,15 @@ final class RemoteLibraryStore: ObservableObject {
         if let encoded = try? JSONEncoder().encode(displaySnapshot) {
             try? encoded.write(to: Self.cachedDisplaySnapshotURL, options: .atomic)
         }
+    }
+
+    // Older catalogs lack ReplayGain. Request only the selected song, never a library scan.
+    func replayGain(for track: Track, using settings: AppSettings) async -> ReplayGainTags? {
+        guard settings.streamBackend == .subsonic, let id = track.replayGainSourceID,
+              let client = try? makeSubsonicClient(using: settings),
+              track.id == Self.stableUUID(for: "subsonic|\(client.apiBaseURL.absoluteString)|\(id)")
+        else { return nil }
+        return try? await client.replayGain(for: id)
     }
 
     private func makeSubsonicClient(using settings: AppSettings) throws -> SubsonicClient {
@@ -1701,7 +1718,8 @@ final class RemoteLibraryStore: ObservableObject {
             coverArtID: track.coverArtID,
             starred: track.starred,
             dateAdded: track.dateAdded,
-            lastPlayed: track.lastPlayed
+            lastPlayed: track.lastPlayed,
+            replayGain: track.replayGain
         )
     }
 
@@ -1788,6 +1806,11 @@ private struct SubsonicClient: Sendable {
     let apiBaseURL: URL
     let username: String
     let password: String
+
+    func replayGain(for id: String) async throws -> ReplayGainTags? {
+        let result: ReplayGainEnvelope = try await fetch("getSong.view", queryItems: [URLQueryItem(name: "id", value: id)])
+        return result.response.song?.replayGain
+    }
 
     func ping() async throws -> SubsonicServerInfo {
         let envelope: SubsonicPingEnvelope = try await fetch("ping.view", queryItems: [])
@@ -1966,7 +1989,8 @@ private struct SubsonicClient: Sendable {
             coverArtID: coverIdentifier,
             starred: song.starred != nil,
             dateAdded: parseSubsonicDate(song.created),
-            lastPlayed: parseSubsonicDate(song.played)
+            lastPlayed: parseSubsonicDate(song.played),
+            replayGain: song.replayGain
         )
     }
 
@@ -2002,7 +2026,8 @@ private struct SubsonicClient: Sendable {
             coverArtID: cached.coverArtID,
             starred: cached.starred,
             dateAdded: cached.dateAdded,
-            lastPlayed: cached.lastPlayed
+            lastPlayed: cached.lastPlayed,
+            replayGain: cached.replayGain
         )
     }
 
@@ -2159,7 +2184,16 @@ private struct SubsonicItemGenre: Decodable, Sendable {
     let name: String
 }
 
+private struct ReplayGainEnvelope: Decodable, Sendable {
+    struct Response: Decodable, Sendable {
+        let song: SubsonicSong?
+    }
+    let response: Response
+    enum CodingKeys: String, CodingKey { case response = "subsonic-response" }
+}
+
 private struct SubsonicSong: Decodable, Sendable {
+    let replayGain: ReplayGainTags?
     let id: String
     let title: String
     let album: String?
