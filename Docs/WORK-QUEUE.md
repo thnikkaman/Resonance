@@ -1,5 +1,13 @@
 # Resonance work queue
 
+## TestFlight 1.2.3 (409) — 2026-12-30
+
+Xcode uploaded source d96bae53 as an internal-only test build at 11:00 AM Arizona time. After processing, export compliance was saved using the previously confirmed “None of the algorithms mentioned above” answer. Verified 1.2.3 (409) marked **Testing** in the existing SaiyanTesters internal group, with two testers. Installation on the phone is unverified. Build 408 was Waiting for Review before this upload and was left alone.
+
+For internal tests, use Xcode with automatic signing, the agreed marketing version, the next unused build number, RESONANCE_TEST_BUILD, testFlightInternalTestingOnly enabled and manageAppVersionAndBuildNumber disabled. The existing group uses automatic distribution for Xcode builds. Verify the build in the group's Builds tab after compliance. Do not change groups, credentials, public testing or App Review. Keep internal-only builds separate from any future release archive.
+
+The archive passed signature checks. Confirmed CarPlay Audio, five UI and permission localizations, test logging, and a matching MeiKyo executable and dSYM UUID. Archive and logs retained on the project server. Google Cast and five JieLi binaries shipped without matching vendor dSYMs. Check for vendor symbols when updating SDKs.
+
 ## Implementation checkpoint — 2026-12-30
 
 - Read all 215 translatable Project Watch mobile entries per language. Reused shared terms and added iOS labels. Both catalogs compiled and decoded into 392 UI entries and three permission strings per language. English is the development language. Some long instructions, service statuses, dynamic counts and errors still fall back to English. Review wording and truncation on-device.
