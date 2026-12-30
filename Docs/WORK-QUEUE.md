@@ -1,10 +1,12 @@
 # Resonance work queue
 
+For simple interface changes, continue direct in-place iPhone updates and verify each installation. Keep 1.2.3 (410) until the user requests a number change.
+
 ## Menu colors — 1.2.3 (410) • 2026-12-30
 
 Local and streaming Library Options, playlist lists and pickers, playback queue and bookmarks, visualizer safety and presets, background crop and the Settings selection popover now share the metadata editor’s teal and white palette. Editable metadata retains its custom text color. Native system menus remain unchanged.
 
-Swift parsing and the iPhone 17 simulator build passed. The branch guard blocked the regression script. Pending visual checks include Apply and Cancel on both libraries, active selections, playlist and queue editing, and preset selection. The previously installed phone build predates this styling pass.
+Swift parsing and the iPhone 17 simulator build passed. The branch guard blocked the regression script. Pending visual checks include Apply and Cancel on both libraries, active selections, playlist and queue editing, and preset selection. Installed the menu changes directly over 1.2.3 (410) on the iPhone. The installed bundle location matched the new receipt and the database and three cache files retained their reported sizes and timestamps.
 
 ## Build 410 installed on iPhone — 2026-12-30
 
