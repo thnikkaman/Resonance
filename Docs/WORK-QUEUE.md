@@ -1,5 +1,13 @@
 # Resonance work queue
 
+## Mac handoff — 2026-12-30
+
+The last documented submission was MeiKyo 1.2.3 (408) on December 18, with CarPlay, audio interruption recovery and earbud battery fixes. Review status needs a fresh check. Repository defaults remain 1.2.1 (373). Do not infer the live version from source defaults or increment either number without instruction.
+
+The current 1.x pass covers diagnostic controls, language resources, VoiceOver, password visibility and a layout and performance review. Keep existing iOS Settings navigation. Android 412–414 translations still need reconciliation with Project Watch. No new release requested. The ten 2.0 items below remain planned.
+
+Update this GitHub handoff at each implementation, validation and release milestone. Record the verified source, tests, remaining checks and any unpublished Mac changes. Preserve both platforms’ roadmap updates.
+
 ## MeiKyo 2.0 roadmap
 
 These ten features are planned for Android (Project Watch) and iOS (Project Resonance). They are separate from the current 1.x release work. The phases are a proposed implementation order.
