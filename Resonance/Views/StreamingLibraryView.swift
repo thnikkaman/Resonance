@@ -793,6 +793,7 @@ private struct RemoteLibraryOptionsSheet: View {
                     }
                     .disabled(remote.isLoading || settings.streamHost.isEmpty)
                 }
+                .listRowBackground(MeiKyoMenuStyle.row)
                 Section("Browse Streaming Library By") {
                     Picker("Remote grouping", selection: $draftGrouping) {
                         ForEach(RemoteBrowseGrouping.allCases) { grouping in
@@ -802,6 +803,7 @@ private struct RemoteLibraryOptionsSheet: View {
                     .pickerStyle(.inline)
                     .labelsHidden()
                 }
+                .listRowBackground(MeiKyoMenuStyle.row)
 
                 if draftGrouping != .recentlyAdded && draftGrouping != .recentlyPlayed {
                     Section("Sort Order") {
@@ -820,7 +822,9 @@ private struct RemoteLibraryOptionsSheet: View {
                             }
                         }
                         .pickerStyle(.segmented)
+                        .tint(.teal)
                     }
+                    .listRowBackground(MeiKyoMenuStyle.row)
                 }
 
                 Section("View Style") {
@@ -832,12 +836,14 @@ private struct RemoteLibraryOptionsSheet: View {
                     .pickerStyle(.inline)
                     .labelsHidden()
                 }
+                .listRowBackground(MeiKyoMenuStyle.row)
 
                 Section("View Options") {
                     Toggle(
                         "Group compilation-only artists",
                         isOn: $settings.groupCompilationArtists
                     )
+                    .tint(.teal)
                     Text("In Artists and Album Artists views, tracks from compilation albums appear under a single Various Artists entry.")
                         .font(.caption)
                         .foregroundStyle(.secondary)
@@ -853,7 +859,9 @@ private struct RemoteLibraryOptionsSheet: View {
                         }
                     }
                 }
+                .listRowBackground(MeiKyoMenuStyle.row)
             }
+            .modifier(MeiKyoMenuStyle())
             .navigationTitle("Streaming Library Options")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
@@ -905,6 +913,7 @@ private struct RemoteLibraryOptionsSheet: View {
                 )
             }
         }
+        .preferredColorScheme(.dark)
     }
 }
 
@@ -2438,6 +2447,7 @@ private struct RemotePlaylistCollectionView: View {
                     Label("Add a Playlist", systemImage: "plus.circle.fill")
                 }
             }
+            .listRowBackground(MeiKyoMenuStyle.row)
 
             Section("Server Playlists") {
                 if remote.filteredPlaylists.isEmpty {
@@ -2484,7 +2494,9 @@ private struct RemotePlaylistCollectionView: View {
                     }
                 }
             }
+            .listRowBackground(MeiKyoMenuStyle.row)
         }
+        .modifier(MeiKyoMenuStyle())
         .navigationTitle("Streaming Playlists")
         .searchable(text: $remote.playlistSearchText, prompt: "Search server playlists")
         .refreshable { await remote.refreshPlaylists(using: settings) }
@@ -2582,6 +2594,7 @@ private struct RemotePlaylistDetailView: View {
                         }
                         .padding(.vertical, 6)
                     }
+                    .listRowBackground(MeiKyoMenuStyle.row)
 
                     Section("Tracks") {
                         ForEach(Array(playlist.tracks.enumerated()), id: \.element.id) { index, track in
@@ -2615,7 +2628,9 @@ private struct RemotePlaylistDetailView: View {
                             }
                         }
                     }
+                    .listRowBackground(MeiKyoMenuStyle.row)
                 }
+                .modifier(MeiKyoMenuStyle())
                 .environment(\.editMode, $editMode)
                 .toolbar {
                     ToolbarItem(placement: .topBarTrailing) { EditButton() }
@@ -2680,6 +2695,7 @@ private struct RemotePlaylistPickerSheet: View {
                         Label("Add a Playlist", systemImage: "plus.circle.fill")
                     }
                 }
+                .listRowBackground(MeiKyoMenuStyle.row)
 
                 Section("Choose a Server Playlist") {
                     if remote.playlists.isEmpty {
@@ -2710,7 +2726,9 @@ private struct RemotePlaylistPickerSheet: View {
                         }
                     }
                 }
+                .listRowBackground(MeiKyoMenuStyle.row)
             }
+            .modifier(MeiKyoMenuStyle())
             .navigationTitle("Add to Server Playlist")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
@@ -2738,6 +2756,7 @@ private struct RemotePlaylistPickerSheet: View {
                 .disabled(newName.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
             }
         }
+        .preferredColorScheme(.dark)
     }
 }
 

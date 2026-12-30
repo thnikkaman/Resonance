@@ -1,5 +1,11 @@
 # Resonance verified project state
 
+## Menu colors — 1.2.3 (410) • 2026-12-30
+
+Local and streaming Library Options, playlist lists and pickers, playback queue and bookmarks, visualizer safety and presets, background crop and the Settings selection popover now share the metadata editor’s teal and white palette. Editable metadata retains its custom text color. Native system menus remain unchanged.
+
+Swift parsing and the iPhone 17 simulator build passed. The branch guard blocked the regression script. Pending visual checks include Apply and Cancel on both libraries, active selections, playlist and queue editing, and preset selection. The previously installed phone build predates this styling pass.
+
 ## Metadata editor colors — 1.2.3 (410)
 
 The artist, album and track editors use Project Watch's #006699 dialog color with white controls, captions and explanatory text. Only editable values, prompts and the insertion cursor follow the existing iOS text accent. Field backgrounds adapt for contrast. This follows the split in Project Watch's MainActivity.editorField, editorLabel and MeikyoUi.styleDialog while retaining native iOS sections and navigation. Swift parsing and the iPhone 17 simulator build passed. Visual verification of the top and scrolled artist form is pending. Phone installation remains paused. Rebuild the device binary before installing.

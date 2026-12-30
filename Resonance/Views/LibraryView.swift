@@ -227,6 +227,7 @@ struct LibraryOptionsSheet: View {
                     }
                     .disabled(library.isScanning)
                 }
+                .listRowBackground(MeiKyoMenuStyle.row)
 
                 Section("Browse Library By") {
                     Picker("Library grouping", selection: $draftGrouping) {
@@ -237,6 +238,7 @@ struct LibraryOptionsSheet: View {
                     .pickerStyle(.inline)
                     .labelsHidden()
                 }
+                .listRowBackground(MeiKyoMenuStyle.row)
 
                 if draftGrouping != .recentlyAdded && draftGrouping != .recentlyPlayed {
                     Section("Sort Order") {
@@ -257,7 +259,9 @@ struct LibraryOptionsSheet: View {
                             }
                         }
                         .pickerStyle(.segmented)
+                        .tint(.teal)
                     }
+                    .listRowBackground(MeiKyoMenuStyle.row)
                 }
 
                 Section("View Style") {
@@ -269,6 +273,7 @@ struct LibraryOptionsSheet: View {
                     .pickerStyle(.inline)
                     .labelsHidden()
                 }
+                .listRowBackground(MeiKyoMenuStyle.row)
 
                 Section("View Options") {
                     Picker("Artwork size", selection: $draftThumbnailSize) {
@@ -282,7 +287,9 @@ struct LibraryOptionsSheet: View {
                         }
                     }
                 }
+                .listRowBackground(MeiKyoMenuStyle.row)
             }
+            .modifier(MeiKyoMenuStyle())
             .navigationTitle("Library Options")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
@@ -314,6 +321,7 @@ struct LibraryOptionsSheet: View {
                 draftTextSize = settings.libraryTextSize
             }
         }
+        .preferredColorScheme(.dark)
     }
 }
 

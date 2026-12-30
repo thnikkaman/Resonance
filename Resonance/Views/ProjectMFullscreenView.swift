@@ -670,19 +670,23 @@ private struct ProjectMPresetBrowser: View {
             .font(.footnote)
             .foregroundStyle(.secondary)
         }
+        .listRowBackground(MeiKyoMenuStyle.row)
 
         if !filteredFocusedPresets.isEmpty {
           Section("Focused smooth set") {
             ForEach(filteredFocusedPresets) { presetRow($0) }
           }
+          .listRowBackground(MeiKyoMenuStyle.row)
         }
 
         if !filteredArchivePresets.isEmpty {
           Section("Cream of the Crop catalog") {
             ForEach(filteredArchivePresets) { presetRow($0) }
           }
+          .listRowBackground(MeiKyoMenuStyle.row)
         }
       }
+      .modifier(MeiKyoMenuStyle())
       .listStyle(.insetGrouped)
       .searchable(text: $searchText, prompt: "Search visualizations")
       .navigationTitle("Visualizations")
@@ -693,6 +697,7 @@ private struct ProjectMPresetBrowser: View {
         }
       }
     }
+    .preferredColorScheme(.dark)
     .presentationDetents([.medium, .large])
     .task {
       await catalog.load(from: projectMRoot)

@@ -1,5 +1,11 @@
 # Resonance work queue
 
+## Menu colors — 1.2.3 (410) • 2026-12-30
+
+Local and streaming Library Options, playlist lists and pickers, playback queue and bookmarks, visualizer safety and presets, background crop and the Settings selection popover now share the metadata editor’s teal and white palette. Editable metadata retains its custom text color. Native system menus remain unchanged.
+
+Swift parsing and the iPhone 17 simulator build passed. The branch guard blocked the regression script. Pending visual checks include Apply and Cancel on both libraries, active selections, playlist and queue editing, and preset selection. The previously installed phone build predates this styling pass.
+
 ## Build 410 installed on iPhone — 2026-12-30
 
 The user resumed installation after the editor changes. Rebuilt Debug 1.2.3 (410) from 1eeacde with test diagnostics and CarPlay Audio verified. Updated 409 in place. The phone reported 410 and the library database and three catalog caches retained their sizes and modification times. App launch and on-device playback and visual checks remain with the user. TestFlight remains at 409.

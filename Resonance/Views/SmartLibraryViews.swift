@@ -65,6 +65,7 @@ struct PlaylistCollectionView: View {
                         .font(.headline)
                 }
             }
+            .listRowBackground(MeiKyoMenuStyle.row)
 
             Section("Your Playlists") {
                 if visiblePlaylists.isEmpty {
@@ -98,7 +99,9 @@ struct PlaylistCollectionView: View {
                     }
                 }
             }
+            .listRowBackground(MeiKyoMenuStyle.row)
         }
+        .modifier(MeiKyoMenuStyle())
         .navigationTitle("Playlists")
         .navigationBarTitleDisplayMode(.inline)
         .searchable(text: $searchText, prompt: "Search playlists")
@@ -229,6 +232,7 @@ struct PlaylistDetailView: View {
                         .frame(maxWidth: .infinity)
                         .listRowBackground(Color.clear)
                     }
+                    .listRowBackground(MeiKyoMenuStyle.row)
 
                     Section("Tracks") {
                         if tracks.isEmpty {
@@ -265,7 +269,9 @@ struct PlaylistDetailView: View {
                             }
                         }
                     }
+                    .listRowBackground(MeiKyoMenuStyle.row)
                 }
+                .modifier(MeiKyoMenuStyle())
                 .navigationTitle(playlist.name)
                 .navigationBarTitleDisplayMode(.inline)
                 .toolbar {
@@ -337,6 +343,7 @@ struct PlaylistPickerSheet: View {
                         Label("Add a Playlist", systemImage: "plus.circle.fill")
                     }
                 }
+                .listRowBackground(MeiKyoMenuStyle.row)
 
                 Section("Choose a Playlist") {
                     if library.playlists.isEmpty {
@@ -369,7 +376,9 @@ struct PlaylistPickerSheet: View {
                         }
                     }
                 }
+                .listRowBackground(MeiKyoMenuStyle.row)
             }
+            .modifier(MeiKyoMenuStyle())
             .navigationTitle("Add to Playlist")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
@@ -378,6 +387,7 @@ struct PlaylistPickerSheet: View {
                 }
             }
         }
+        .preferredColorScheme(.dark)
     }
 }
 
@@ -496,7 +506,7 @@ extension View {
 
 
 // Match Project Watch's dialog surface. Only editable text uses the user's accent.
-private struct MetadataEditorStyle: ViewModifier {
+struct MeiKyoMenuStyle: ViewModifier {
     static let surface = Color(red: 0, green: 0.4, blue: 0.6) // #006699
     static let row = Color.black.opacity(0.14)
 
@@ -504,7 +514,11 @@ private struct MetadataEditorStyle: ViewModifier {
         content
             .foregroundStyle(Color.white, Color.white.opacity(0.82))
             .tint(.white)
-            .preferredColorScheme(.dark)
+            .scrollContentBackground(.hidden)
+            .background(MeiKyoMenuStyle.surface.ignoresSafeArea())
+            .toolbarBackground(MeiKyoMenuStyle.surface, for: .navigationBar)
+            .toolbarBackground(.visible, for: .navigationBar)
+            .toolbarColorScheme(.dark, for: .navigationBar)
     }
 }
 
@@ -592,7 +606,7 @@ struct TrackMetadataEditorSheet: View {
                 } header: {
                     Text("Track").foregroundStyle(.tint)
                 }
-                .listRowBackground(MetadataEditorStyle.row)
+                .listRowBackground(MeiKyoMenuStyle.row)
 
                 Section {
                     MetadataTextField(
@@ -616,7 +630,7 @@ struct TrackMetadataEditorSheet: View {
                 } header: {
                     Text("Position and Date").foregroundStyle(.tint)
                 }
-                .listRowBackground(MetadataEditorStyle.row)
+                .listRowBackground(MeiKyoMenuStyle.row)
 
                 Section {
                     HStack {
@@ -655,7 +669,7 @@ struct TrackMetadataEditorSheet: View {
                 } header: {
                     Text("Artwork").foregroundStyle(.tint)
                 }
-                .listRowBackground(MetadataEditorStyle.row)
+                .listRowBackground(MeiKyoMenuStyle.row)
 
                 if library.hasMetadataOverride(track) {
                     Section {
@@ -668,7 +682,7 @@ struct TrackMetadataEditorSheet: View {
                     } footer: {
                         Text("This discards MeiKyo-only edits and rereads the original file tags.").foregroundStyle(.white.opacity(0.82))
                     }
-                    .listRowBackground(MetadataEditorStyle.row)
+                    .listRowBackground(MeiKyoMenuStyle.row)
                 }
 
                 Section {
@@ -676,12 +690,9 @@ struct TrackMetadataEditorSheet: View {
                         .font(.caption)
                         .foregroundStyle(.white.opacity(0.82))
                 }
-                .listRowBackground(MetadataEditorStyle.row)
+                .listRowBackground(MeiKyoMenuStyle.row)
             }
-            .scrollContentBackground(.hidden)
-            .background(MetadataEditorStyle.surface.ignoresSafeArea())
-            .toolbarBackground(MetadataEditorStyle.surface, for: .navigationBar)
-            .toolbarBackground(.visible, for: .navigationBar)
+            .modifier(MeiKyoMenuStyle())
             .navigationTitle("Edit Track Metadata")
             .navigationBarTitleDisplayMode(.inline)
             .scrollDismissesKeyboard(.interactively)
@@ -743,7 +754,7 @@ struct TrackMetadataEditorSheet: View {
                 Text(saveError ?? "The metadata could not be saved.")
             }
         }
-        .modifier(MetadataEditorStyle())
+        .preferredColorScheme(.dark)
     }
 }
 
@@ -804,7 +815,7 @@ struct AlbumMetadataEditorSheet: View {
                 } header: {
                     Text("Album").foregroundStyle(.tint)
                 }
-                .listRowBackground(MetadataEditorStyle.row)
+                .listRowBackground(MeiKyoMenuStyle.row)
 
                 Section {
                     HStack {
@@ -839,7 +850,7 @@ struct AlbumMetadataEditorSheet: View {
                 } header: {
                     Text("Artwork for Every Track").foregroundStyle(.tint)
                 }
-                .listRowBackground(MetadataEditorStyle.row)
+                .listRowBackground(MeiKyoMenuStyle.row)
 
                 Section(
                     content: {
@@ -864,7 +875,7 @@ struct AlbumMetadataEditorSheet: View {
                         Text("Track title and track number are shown for reference and are not changed by an album-wide edit.").foregroundStyle(.white.opacity(0.82))
                     }
                 )
-                .listRowBackground(MetadataEditorStyle.row)
+                .listRowBackground(MeiKyoMenuStyle.row)
 
                 Section {
                     Button("Reset Entire Album to File Metadata", role: .destructive) {
@@ -876,12 +887,9 @@ struct AlbumMetadataEditorSheet: View {
                 } footer: {
                     Text("Album edits apply to every track in this album, including both Artist and Album Artist.").foregroundStyle(.white.opacity(0.82))
                 }
-                .listRowBackground(MetadataEditorStyle.row)
+                .listRowBackground(MeiKyoMenuStyle.row)
             }
-            .scrollContentBackground(.hidden)
-            .background(MetadataEditorStyle.surface.ignoresSafeArea())
-            .toolbarBackground(MetadataEditorStyle.surface, for: .navigationBar)
-            .toolbarBackground(.visible, for: .navigationBar)
+            .modifier(MeiKyoMenuStyle())
             .navigationTitle("Edit Album Metadata")
             .navigationBarTitleDisplayMode(.inline)
             .scrollDismissesKeyboard(.interactively)
@@ -941,7 +949,7 @@ struct AlbumMetadataEditorSheet: View {
                 Text(saveError ?? "The album metadata could not be saved.")
             }
         }
-        .modifier(MetadataEditorStyle())
+        .preferredColorScheme(.dark)
     }
 }
 
@@ -1026,7 +1034,7 @@ struct ArtistMetadataEditorSheet: View {
                         Text("These names are written to every file represented by this artist entry.").foregroundStyle(.white.opacity(0.82))
                     }
                 )
-                .listRowBackground(MetadataEditorStyle.row)
+                .listRowBackground(MeiKyoMenuStyle.row)
 
                 if !albumArtworkChoices.isEmpty {
                     Section(
@@ -1056,7 +1064,7 @@ struct ArtistMetadataEditorSheet: View {
                                                     if isSelectedAlbumArtwork(album) {
                                                         Image(systemName: "checkmark.circle.fill")
                                                             .symbolRenderingMode(.palette)
-                                                            .foregroundStyle(MetadataEditorStyle.surface, .white)
+                                                            .foregroundStyle(MeiKyoMenuStyle.surface, .white)
                                                             .padding(5)
                                                     }
                                                 }
@@ -1084,7 +1092,7 @@ struct ArtistMetadataEditorSheet: View {
                             Text("Select any cover already available in this artist's collection. It will be used only for the artist display and will not change the album itself.").foregroundStyle(.white.opacity(0.82))
                         }
                     )
-                    .listRowBackground(MetadataEditorStyle.row)
+                    .listRowBackground(MeiKyoMenuStyle.row)
                 }
 
                 Section {
@@ -1133,7 +1141,7 @@ struct ArtistMetadataEditorSheet: View {
                 } header: {
                     Text("Artist Artwork").foregroundStyle(.tint)
                 }
-                .listRowBackground(MetadataEditorStyle.row)
+                .listRowBackground(MeiKyoMenuStyle.row)
 
                 Section {
                     LabeledContent("Albums affected", value: String(artist.albums.count))
@@ -1141,12 +1149,9 @@ struct ArtistMetadataEditorSheet: View {
                 } footer: {
                     Text("Changing either name updates every track represented by this artist entry. Album titles, release years, track titles, and track numbers remain unchanged.").foregroundStyle(.white.opacity(0.82))
                 }
-                .listRowBackground(MetadataEditorStyle.row)
+                .listRowBackground(MeiKyoMenuStyle.row)
             }
-            .scrollContentBackground(.hidden)
-            .background(MetadataEditorStyle.surface.ignoresSafeArea())
-            .toolbarBackground(MetadataEditorStyle.surface, for: .navigationBar)
-            .toolbarBackground(.visible, for: .navigationBar)
+            .modifier(MeiKyoMenuStyle())
             .navigationTitle("Edit Artist Metadata")
             .navigationBarTitleDisplayMode(.inline)
             .scrollDismissesKeyboard(.interactively)
@@ -1207,6 +1212,6 @@ struct ArtistMetadataEditorSheet: View {
                 Text(saveError ?? "The artist metadata could not be saved.")
             }
         }
-        .modifier(MetadataEditorStyle())
+        .preferredColorScheme(.dark)
     }
 }

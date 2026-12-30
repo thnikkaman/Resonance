@@ -354,7 +354,7 @@ private struct VisualizerSafetyNotice: View {
             HStack(alignment: .top, spacing: 10) {
               Image(systemName: isConfirmed ? "checkmark.square.fill" : "square")
                 .font(.title3)
-                .foregroundStyle(isConfirmed ? Color.accentColor : .secondary)
+                .foregroundStyle(isConfirmed ? Color.white : .secondary)
               Text("I have read and understand this warning, and I will stop using the visualizer if I experience symptoms.")
                 .multilineTextAlignment(.leading)
             }
@@ -365,11 +365,13 @@ private struct VisualizerSafetyNotice: View {
 
           Button("Continue", action: onContinue)
             .buttonStyle(.borderedProminent)
+            .foregroundStyle(MeiKyoMenuStyle.surface)
             .disabled(!isConfirmed)
             .frame(maxWidth: .infinity)
         }
         .padding(22)
       }
+      .modifier(MeiKyoMenuStyle())
       .navigationTitle("Visualizer Safety")
       .navigationBarTitleDisplayMode(.inline)
       .toolbar {
@@ -378,6 +380,7 @@ private struct VisualizerSafetyNotice: View {
         }
       }
     }
+    .preferredColorScheme(.dark)
   }
 }
 
@@ -1319,6 +1322,7 @@ private struct PlaybackBookmarksView: View {
               "Bookmarks are saved for this track and remain available after restarting MeiKyo.")
           }
         )
+        .listRowBackground(MeiKyoMenuStyle.row)
 
         if !currentAudiobookPositions.isEmpty {
           Section("Recent Audiobook Positions") {
@@ -1352,6 +1356,7 @@ private struct PlaybackBookmarksView: View {
               .disabled(!player.queue.contains { $0.id == bookmark.trackID })
             }
           }
+          .listRowBackground(MeiKyoMenuStyle.row)
         }
 
         Section("Saved Positions") {
@@ -1386,8 +1391,10 @@ private struct PlaybackBookmarksView: View {
             .onDelete(perform: player.removeBookmarks)
           }
         }
+        .listRowBackground(MeiKyoMenuStyle.row)
 
       }
+      .modifier(MeiKyoMenuStyle())
       .navigationTitle("Playback Bookmarks")
       .navigationBarTitleDisplayMode(.inline)
       .toolbar {
@@ -1396,6 +1403,7 @@ private struct PlaybackBookmarksView: View {
         }
       }
     }
+    .preferredColorScheme(.dark)
   }
 }
 
@@ -1410,6 +1418,7 @@ struct PlaybackQueueView: View {
           Section("Now Playing") {
             queueRow(current, isCurrent: true)
           }
+          .listRowBackground(MeiKyoMenuStyle.row)
         }
 
         Section("Up Next") {
@@ -1438,7 +1447,9 @@ struct PlaybackQueueView: View {
             }
           }
         }
+        .listRowBackground(MeiKyoMenuStyle.row)
       }
+      .modifier(MeiKyoMenuStyle())
       .navigationTitle("Playback Queue")
       .navigationBarTitleDisplayMode(.inline)
       .toolbar {
@@ -1452,6 +1463,7 @@ struct PlaybackQueueView: View {
         }
       }
     }
+    .preferredColorScheme(.dark)
   }
 
   private func queueRow(_ track: Track, isCurrent: Bool) -> some View {

@@ -1257,7 +1257,6 @@ private final class DebouncedSettingCommitter: ObservableObject {
 }
 
 private struct CenteredSettingsPicker<Value: Hashable>: View {
-    @EnvironmentObject private var settings: AppSettings
     let title: String
     @Binding var selection: Value
     let options: [(String, Value)]
@@ -1296,7 +1295,7 @@ private struct CenteredSettingsPicker<Value: Hashable>: View {
             VStack(spacing: 10) {
                 Text(LocalizedStringKey(title))
                     .font(.headline)
-                    .foregroundStyle(settings.textAccentColor)
+                    .foregroundStyle(Color.white)
 
                 ForEach(options.indices, id: \.self) { index in
                     let option = options[index]
@@ -1319,13 +1318,13 @@ private struct CenteredSettingsPicker<Value: Hashable>: View {
                             }
                             Spacer(minLength: 0)
                         }
-                        .foregroundStyle(settings.textAccentColor)
+                        .foregroundStyle(Color.white)
                         .frame(maxWidth: .infinity, minHeight: 42)
                         .background {
                             RoundedRectangle(cornerRadius: 10, style: .continuous)
                                 .fill(
                                     option.1 == selection
-                                        ? settings.accentColor.opacity(0.16)
+                                        ? Color.white.opacity(0.16)
                                         : Color.clear
                                 )
                         }
@@ -1335,6 +1334,7 @@ private struct CenteredSettingsPicker<Value: Hashable>: View {
             }
             .padding(16)
             .frame(minWidth: 260)
+            .presentationBackground(MeiKyoMenuStyle.surface)
             .presentationCompactAdaptation(.popover)
         }
     }
@@ -2037,6 +2037,7 @@ private struct CustomThemeCropView: View {
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
                 .padding(.top, 12)
             }
+            .modifier(MeiKyoMenuStyle())
             .navigationTitle("Crop Background")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
@@ -2052,6 +2053,7 @@ private struct CustomThemeCropView: View {
                 }
             }
         }
+        .preferredColorScheme(.dark)
     }
 
     private func cropViewport(width: CGFloat, height: CGFloat) -> some View {
