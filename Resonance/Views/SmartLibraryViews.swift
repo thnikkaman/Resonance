@@ -495,33 +495,50 @@ extension View {
 }
 
 
-// The library applies its chosen text accent to the entire navigation tree.
-// Give editor sheets their own foreground hierarchy, including toolbar items.
+// Match Project Watch's dialog surface. Only editable text uses the user's accent.
 private struct MetadataEditorStyle: ViewModifier {
-    @Environment(\.colorScheme) private var scheme
+    static let surface = Color(red: 0, green: 0.4, blue: 0.6) // #006699
+    static let row = Color.black.opacity(0.14)
 
     func body(content: Content) -> some View {
-        let teal = scheme == .dark ? Color.teal : Color(hex: "006D77") ?? .teal
         content
-            .foregroundStyle(Color.primary, Color.secondary)
-            .tint(teal)
+            .foregroundStyle(Color.white, Color.white.opacity(0.82))
+            .tint(.white)
+            .preferredColorScheme(.dark)
     }
 }
 
 private struct MetadataTextField: View {
+    @EnvironmentObject private var settings: AppSettings
     let label: String
     let prompt: String
     @Binding var text: String
     var keyboardType: UIKeyboardType = .default
 
+    // Pick the higher-contrast field surface without changing the selected color.
+    private var fieldBackground: Color {
+        var r: CGFloat = 0, g: CGFloat = 0, b: CGFloat = 0, alpha: CGFloat = 0
+        guard UIColor(settings.textAccentColor).getRed(&r, green: &g, blue: &b, alpha: &alpha) else { return .black }
+        func linear(_ component: CGFloat) -> CGFloat {
+            component <= 0.04045 ? component / 12.92 : pow((component + 0.055) / 1.055, 2.4)
+        }
+        let luminance = 0.2126 * linear(r) + 0.7152 * linear(g) + 0.0722 * linear(b)
+        return luminance > 0.179 ? .black : .white
+    }
+
     var body: some View {
         VStack(alignment: .leading, spacing: 4) {
             Text(LocalizedStringKey(label))
                 .font(.caption.weight(.semibold))
-                .foregroundStyle(.tint)
-            TextField(prompt, text: $text)
-                .foregroundStyle(Color.primary)
-                .textFieldStyle(.roundedBorder)
+                .foregroundStyle(.white.opacity(0.82))
+            TextField(LocalizedStringKey(label), text: $text,
+                      prompt: Text(LocalizedStringKey(prompt)).foregroundColor(settings.textAccentColor.opacity(0.65)))
+                .foregroundStyle(settings.textAccentColor)
+                .tint(settings.textAccentColor)
+                .textFieldStyle(.plain)
+                .padding(.horizontal, 8)
+                .padding(.vertical, 6)
+                .background(fieldBackground, in: RoundedRectangle(cornerRadius: 7))
                 .keyboardType(keyboardType)
         }
         .padding(.vertical, 3)
@@ -575,6 +592,7 @@ struct TrackMetadataEditorSheet: View {
                 } header: {
                     Text("Track").foregroundStyle(.tint)
                 }
+                .listRowBackground(MetadataEditorStyle.row)
 
                 Section {
                     MetadataTextField(
@@ -598,6 +616,7 @@ struct TrackMetadataEditorSheet: View {
                 } header: {
                     Text("Position and Date").foregroundStyle(.tint)
                 }
+                .listRowBackground(MetadataEditorStyle.row)
 
                 Section {
                     HStack {
@@ -632,10 +651,11 @@ struct TrackMetadataEditorSheet: View {
 
                     Text("For local FLAC and MP3 files, Save writes the edited tags and artwork directly into the audio file. Other formats are not directly writable yet.")
                         .font(.caption)
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(.white.opacity(0.82))
                 } header: {
                     Text("Artwork").foregroundStyle(.tint)
                 }
+                .listRowBackground(MetadataEditorStyle.row)
 
                 if library.hasMetadataOverride(track) {
                     Section {
@@ -646,16 +666,22 @@ struct TrackMetadataEditorSheet: View {
                             }
                         }
                     } footer: {
-                        Text("This discards MeiKyo-only edits and rereads the original file tags.")
+                        Text("This discards MeiKyo-only edits and rereads the original file tags.").foregroundStyle(.white.opacity(0.82))
                     }
+                    .listRowBackground(MetadataEditorStyle.row)
                 }
 
                 Section {
                         Text("Direct tag writing currently supports local FLAC and MP3 files. MeiKyo rereads the file after saving so the local library reflects the actual tags.")
                         .font(.caption)
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(.white.opacity(0.82))
                 }
+                .listRowBackground(MetadataEditorStyle.row)
             }
+            .scrollContentBackground(.hidden)
+            .background(MetadataEditorStyle.surface.ignoresSafeArea())
+            .toolbarBackground(MetadataEditorStyle.surface, for: .navigationBar)
+            .toolbarBackground(.visible, for: .navigationBar)
             .navigationTitle("Edit Track Metadata")
             .navigationBarTitleDisplayMode(.inline)
             .scrollDismissesKeyboard(.interactively)
@@ -778,6 +804,7 @@ struct AlbumMetadataEditorSheet: View {
                 } header: {
                     Text("Album").foregroundStyle(.tint)
                 }
+                .listRowBackground(MetadataEditorStyle.row)
 
                 Section {
                     HStack {
@@ -812,6 +839,7 @@ struct AlbumMetadataEditorSheet: View {
                 } header: {
                     Text("Artwork for Every Track").foregroundStyle(.tint)
                 }
+                .listRowBackground(MetadataEditorStyle.row)
 
                 Section(
                     content: {
@@ -824,7 +852,7 @@ struct AlbumMetadataEditorSheet: View {
                                     .lineLimit(1)
                                 Spacer()
                             }
-                            .foregroundStyle(.secondary)
+                            .foregroundStyle(.white.opacity(0.82))
                             .accessibilityElement(children: .combine)
                             .accessibilityLabel("Track \(track.trackNumber), \(track.title), read only")
                         }
@@ -833,9 +861,10 @@ struct AlbumMetadataEditorSheet: View {
                         Text("Track Titles and Numbers — Read Only").foregroundStyle(.tint)
                     },
                     footer: {
-                        Text("Track title and track number are shown for reference and are not changed by an album-wide edit.")
+                        Text("Track title and track number are shown for reference and are not changed by an album-wide edit.").foregroundStyle(.white.opacity(0.82))
                     }
                 )
+                .listRowBackground(MetadataEditorStyle.row)
 
                 Section {
                     Button("Reset Entire Album to File Metadata", role: .destructive) {
@@ -845,9 +874,14 @@ struct AlbumMetadataEditorSheet: View {
                         }
                     }
                 } footer: {
-                    Text("Album edits apply to every track in this album, including both Artist and Album Artist.")
+                    Text("Album edits apply to every track in this album, including both Artist and Album Artist.").foregroundStyle(.white.opacity(0.82))
                 }
+                .listRowBackground(MetadataEditorStyle.row)
             }
+            .scrollContentBackground(.hidden)
+            .background(MetadataEditorStyle.surface.ignoresSafeArea())
+            .toolbarBackground(MetadataEditorStyle.surface, for: .navigationBar)
+            .toolbarBackground(.visible, for: .navigationBar)
             .navigationTitle("Edit Album Metadata")
             .navigationBarTitleDisplayMode(.inline)
             .scrollDismissesKeyboard(.interactively)
@@ -989,9 +1023,10 @@ struct ArtistMetadataEditorSheet: View {
                         Text("Artist and Album Artist").foregroundStyle(.tint)
                     },
                     footer: {
-                        Text("These names are written to every file represented by this artist entry.")
+                        Text("These names are written to every file represented by this artist entry.").foregroundStyle(.white.opacity(0.82))
                     }
                 )
+                .listRowBackground(MetadataEditorStyle.row)
 
                 if !albumArtworkChoices.isEmpty {
                     Section(
@@ -1013,7 +1048,7 @@ struct ArtistMetadataEditorSheet: View {
                                                 .overlay {
                                                     RoundedRectangle(cornerRadius: 9)
                                                         .stroke(
-                                                            isSelectedAlbumArtwork(album) ? AnyShapeStyle(.tint) : AnyShapeStyle(.clear),
+                                                            isSelectedAlbumArtwork(album) ? Color.white : Color.clear,
                                                             lineWidth: 3
                                                         )
                                                 }
@@ -1021,12 +1056,13 @@ struct ArtistMetadataEditorSheet: View {
                                                     if isSelectedAlbumArtwork(album) {
                                                         Image(systemName: "checkmark.circle.fill")
                                                             .symbolRenderingMode(.palette)
-                                                            .foregroundStyle(.white, .tint)
+                                                            .foregroundStyle(MetadataEditorStyle.surface, .white)
                                                             .padding(5)
                                                     }
                                                 }
 
                                                 Text(album.title)
+                                                    .foregroundStyle(.white.opacity(0.82))
                                                     .font(.caption)
                                                     .lineLimit(2)
                                                     .multilineTextAlignment(.center)
@@ -1045,9 +1081,10 @@ struct ArtistMetadataEditorSheet: View {
                             Text("Choose from Album Covers").foregroundStyle(.tint)
                         },
                         footer: {
-                            Text("Select any cover already available in this artist's collection. It will be used only for the artist display and will not change the album itself.")
+                            Text("Select any cover already available in this artist's collection. It will be used only for the artist display and will not change the album itself.").foregroundStyle(.white.opacity(0.82))
                         }
                     )
+                    .listRowBackground(MetadataEditorStyle.row)
                 }
 
                 Section {
@@ -1096,14 +1133,20 @@ struct ArtistMetadataEditorSheet: View {
                 } header: {
                     Text("Artist Artwork").foregroundStyle(.tint)
                 }
+                .listRowBackground(MetadataEditorStyle.row)
 
                 Section {
                     LabeledContent("Albums affected", value: String(artist.albums.count))
                     LabeledContent("Tracks affected", value: String(artist.albums.flatMap(\.tracks).count))
                 } footer: {
-                    Text("Changing either name updates every track represented by this artist entry. Album titles, release years, track titles, and track numbers remain unchanged.")
+                    Text("Changing either name updates every track represented by this artist entry. Album titles, release years, track titles, and track numbers remain unchanged.").foregroundStyle(.white.opacity(0.82))
                 }
+                .listRowBackground(MetadataEditorStyle.row)
             }
+            .scrollContentBackground(.hidden)
+            .background(MetadataEditorStyle.surface.ignoresSafeArea())
+            .toolbarBackground(MetadataEditorStyle.surface, for: .navigationBar)
+            .toolbarBackground(.visible, for: .navigationBar)
             .navigationTitle("Edit Artist Metadata")
             .navigationBarTitleDisplayMode(.inline)
             .scrollDismissesKeyboard(.interactively)

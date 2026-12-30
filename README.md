@@ -2,7 +2,7 @@
 
 ## Metadata editor colors — 1.2.3 (410)
 
-The artist, album and track editors now use teal headings, labels, controls and cover selection with system primary and secondary text. This overrides the library text accent within the editor sheets. Metadata writes, artwork actions and navigation remain unchanged. Swift parsing and the iPhone 17 simulator build passed. The legacy regression gate still stops at its branch check. Visual verification of the top and scrolled artist form is pending. The user paused phone installation. Rebuild the device app before any future install because the previous device binary predates these changes.
+The artist, album and track editors use Project Watch's #006699 dialog color with white controls, captions and explanatory text. Only editable values, prompts and the insertion cursor follow the existing iOS text accent. Field backgrounds adapt for contrast. This follows the split in Project Watch's MainActivity.editorField, editorLabel and MeikyoUi.styleDialog while retaining native iOS sections and navigation. Swift parsing and the iPhone 17 simulator build passed. Visual verification of the top and scrolled artist form is pending. Phone installation remains paused. Rebuild the device binary before installing.
 
 
 ## ReplayGain — 1.2.3 (410), simulator only
