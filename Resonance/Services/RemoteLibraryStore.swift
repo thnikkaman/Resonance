@@ -83,6 +83,26 @@ struct RemoteTrackItem: Identifiable, Hashable, Codable, Sendable {
         )
     }
 
+    func asDownloadedTrack(at fileURL: URL, artworkData: Data? = nil) -> Track {
+        Track(
+            id: id,
+            title: title,
+            artist: artist,
+            albumArtist: albumArtist,
+            album: album,
+            trackNumber: trackNumber,
+            discNumber: discNumber,
+            releaseYear: releaseYear,
+            genre: genre,
+            duration: duration,
+            fileURL: fileURL,
+            artworkData: artworkData,
+            artworkIsEmbedded: artworkData != nil,
+            dateAdded: dateAdded ?? .distantPast,
+            sourceByteSize: fileSizeBytes
+        )
+    }
+
     func settingStarred(_ value: Bool) -> RemoteTrackItem {
         RemoteTrackItem(
             id: id,
@@ -363,7 +383,9 @@ final class RemoteLibraryStore: ObservableObject {
     @Published private(set) var lastCatalogCheck: Date?
     @Published private(set) var browseRevisionForViews = 0
     @Published var playlistSearchText = ""
-    @Published var grouping: RemoteBrowseGrouping = .artists
+    @Published var grouping: RemoteBrowseGrouping = .artists {
+        didSet { UserDefaults.standard.set(grouping.rawValue, forKey: Self.groupingPersistenceKey) }
+    }
     @Published var sortDirection: SortDirection = .ascending {
         didSet { invalidateBrowseSelection() }
     }
@@ -380,7 +402,6 @@ final class RemoteLibraryStore: ObservableObject {
             .contains { combined.contains($0) }
     }
 
-    private let artworkCache = NSCache<NSURL, NSData>()
     private var pendingSubsonicCache: CachedRemoteCatalog?
     private var cachedManifestIdentity: String?
     private var isDisplaySnapshotActive = false
@@ -475,7 +496,12 @@ final class RemoteLibraryStore: ObservableObject {
         let legacyTracks: [RemoteTrackItem]?
     }
 
-    init() {}
+    private nonisolated static let groupingPersistenceKey = "resonance.remoteLibrary.grouping"
+
+    init() {
+        grouping = UserDefaults.standard.string(forKey: Self.groupingPersistenceKey)
+            .flatMap(RemoteBrowseGrouping.init(rawValue:)) ?? .artists
+    }
 
     private nonisolated static func loadCachedStartupState() -> CachedStartupState {
         if let data = try? Data(contentsOf: Self.cachedSubsonicCatalogURL),
@@ -1175,7 +1201,7 @@ final class RemoteLibraryStore: ObservableObject {
         player.requestNowPlayingPresentation()
         let requestGeneration = beginPlaybackPreparation()
         let ordered = context.isEmpty ? [selected] : context
-        let prepared = await preparePlaybackTracks(ordered, priority: selected)
+        let prepared = preparePlaybackTracks(ordered)
         guard requestGeneration == playbackPreparationGeneration else {
             ResonanceDiagnostics.shared.recordDeferred(
                 "remote.playback.preparationDiscarded",
@@ -1190,7 +1216,7 @@ final class RemoteLibraryStore: ObservableObject {
     func playAlbum(_ album: RemoteAlbum, using player: PlayerController, shuffle: Bool = false) async {
         player.requestNowPlayingPresentation()
         let requestGeneration = beginPlaybackPreparation()
-        let prepared = await preparePlaybackTracks(album.tracks, priority: album.tracks.first)
+        let prepared = preparePlaybackTracks(album.tracks)
         guard requestGeneration == playbackPreparationGeneration else {
             ResonanceDiagnostics.shared.recordDeferred(
                 "remote.playback.preparationDiscarded",
@@ -1215,7 +1241,7 @@ final class RemoteLibraryStore: ObservableObject {
         player.requestNowPlayingPresentation()
         let requestGeneration = beginPlaybackPreparation()
         let ordered = artist.albums.flatMap(\.tracks)
-        let prepared = await preparePlaybackTracks(ordered, priority: ordered.first)
+        let prepared = preparePlaybackTracks(ordered)
         guard requestGeneration == playbackPreparationGeneration else {
             ResonanceDiagnostics.shared.recordDeferred(
                 "remote.playback.preparationDiscarded",
@@ -1233,14 +1259,14 @@ final class RemoteLibraryStore: ObservableObject {
 
     func playNext(_ items: [RemoteTrackItem], using player: PlayerController) async {
         let requestGeneration = beginPlaybackPreparation()
-        let prepared = await preparePlaybackTracks(items, priority: items.first)
+        let prepared = preparePlaybackTracks(items)
         guard requestGeneration == playbackPreparationGeneration else { return }
         player.playNext(prepared)
     }
 
     func addToQueue(_ items: [RemoteTrackItem], using player: PlayerController) async {
         let requestGeneration = beginPlaybackPreparation()
-        let prepared = await preparePlaybackTracks(items, priority: items.first)
+        let prepared = preparePlaybackTracks(items)
         guard requestGeneration == playbackPreparationGeneration else { return }
         player.addToQueue(prepared)
     }
@@ -1281,21 +1307,7 @@ final class RemoteLibraryStore: ObservableObject {
     }
 
     func artworkData(for item: RemoteTrackItem) async -> Data? {
-        if let encoded = item.artworkBase64, let data = Data(base64Encoded: encoded) { return data }
-        guard let url = item.artworkURL, RemoteURLSupport.isHTTPS(url) else { return nil }
-        if let cached = artworkCache.object(forKey: url as NSURL) { return cached as Data }
-
-        do {
-            let (data, response) = try await URLSession.shared.data(for: request(for: url))
-            guard let http = response as? HTTPURLResponse,
-                  (200..<300).contains(http.statusCode),
-                  data.count <= 12 * 1_048_576,
-                  let imageData = MetadataReader.renderableArtworkData(from: data) else { return nil }
-            artworkCache.setObject(imageData as NSData, forKey: url as NSURL)
-            return imageData
-        } catch {
-            return nil
-        }
+        await RemoteArtworkDataCache.shared.artwork(for: item)
     }
 
     func refreshPlaylists(using settings: AppSettings) async {
@@ -1422,7 +1434,7 @@ final class RemoteLibraryStore: ObservableObject {
     func playPlaylist(_ playlist: RemotePlaylist, using player: PlayerController, shuffle: Bool = false) async {
         player.requestNowPlayingPresentation()
         let requestGeneration = beginPlaybackPreparation()
-        let prepared = await preparePlaybackTracks(playlist.tracks, priority: playlist.tracks.first)
+        let prepared = preparePlaybackTracks(playlist.tracks)
         guard requestGeneration == playbackPreparationGeneration else {
             ResonanceDiagnostics.shared.recordDeferred(
                 "remote.playback.preparationDiscarded",
@@ -1639,22 +1651,15 @@ final class RemoteLibraryStore: ObservableObject {
         return url
     }
 
-    private func preparePlaybackTracks(
-        _ items: [RemoteTrackItem],
-        priority: RemoteTrackItem?
-    ) async -> [Track] {
-        var artworkByKey: [String: Data] = [:]
-        // Only the selected track's artwork is needed to start playback. The
-        // previous implementation fetched up to 24 album covers serially
-        // before handing the queue to PlayerController. On a large remote
-        // queue, repeated taps could leave several preparation tasks alive
-        // and return a burst of stale player rebuilds after navigation.
-        if let item = priority, let data = await artworkData(for: item) {
-            artworkByKey[item.albumKey] = data
+    private func preparePlaybackTracks(_ items: [RemoteTrackItem]) -> [Track] {
+        guard !Task.isCancelled else { return [] }
+        return items.map { item in
+            var track = item.asTrack(artworkData: nil)
+            if item.artworkURL != nil || item.artworkBase64 != nil {
+                track.remoteArtworkSource = RemoteArtworkSource(url: item.artworkURL, base64: item.artworkBase64)
+            }
+            return track
         }
-
-        if Task.isCancelled { return [] }
-        return items.map { item in item.asTrack(artworkData: artworkByKey[item.albumKey]) }
     }
 
     private func beginPlaybackPreparation() -> Int {
@@ -1755,7 +1760,31 @@ final class RemoteLibraryStore: ObservableObject {
     }
 }
 
+private final class SubsonicCoverURLs: @unchecked Sendable {
+    private let urls = NSCache<NSString, NSURL>()
+
+    init() { urls.countLimit = 2048 }
+
+    func url(for id: String, make: () throws -> URL) rethrows -> URL {
+        if let cached = urls.object(forKey: id as NSString) { return cached as URL }
+        let url = try make()
+        urls.setObject(url as NSURL, forKey: id as NSString)
+        return url
+    }
+}
+
 private struct SubsonicClient: Sendable {
+    private let covers = SubsonicCoverURLs()
+
+    private func coverURL(_ id: String) throws -> URL {
+        try covers.url(for: id) {
+            try endpointURL("getCoverArt.view", queryItems: [
+                URLQueryItem(name: "id", value: id),
+                URLQueryItem(name: "size", value: "1200")
+            ])
+        }
+    }
+
     let apiBaseURL: URL
     let username: String
     let password: String
@@ -1904,15 +1933,7 @@ private struct SubsonicClient: Sendable {
             ]
         )
         let coverIdentifier = song.coverArt?.nonEmpty ?? fallbackCoverArt?.nonEmpty
-        let artworkURL = try coverIdentifier.map {
-            try endpointURL(
-                "getCoverArt.view",
-                queryItems: [
-                    URLQueryItem(name: "id", value: $0),
-                    URLQueryItem(name: "size", value: "1200")
-                ]
-            )
-        }
+        let artworkURL = try coverIdentifier.map(coverURL)
         let artist = song.artist?.nonEmpty
             ?? fallbackArtist?.nonEmpty
             ?? song.albumArtist?.nonEmpty
@@ -1958,15 +1979,7 @@ private struct SubsonicClient: Sendable {
                 URLQueryItem(name: "estimateContentLength", value: "true")
             ]
         )
-        let artworkURL = try cached.coverArtID.map { coverID in
-            try endpointURL(
-                "getCoverArt.view",
-                queryItems: [
-                    URLQueryItem(name: "id", value: coverID),
-                    URLQueryItem(name: "size", value: "1200")
-                ]
-            )
-        }
+        let artworkURL = try cached.coverArtID.map(coverURL)
         return RemoteTrackItem(
             id: cached.id,
             sourceID: cached.sourceID,
@@ -2294,4 +2307,96 @@ nonisolated func resonanceNormalizedRemoteKey(_ value: String) -> String {
 
 private extension String {
     var nonEmpty: String? { isEmpty ? nil : self }
+}
+
+actor RemoteArtworkDataCache {
+    static let shared = RemoteArtworkDataCache()
+    private var pending: [String: Task<Data?, Never>] = [:]
+    private let sourceData = NSCache<NSString, NSData>()
+    private let diskDirectory: URL
+
+    init() {
+        sourceData.totalCostLimit = 32 * 1024 * 1024
+        sourceData.countLimit = 200
+        diskDirectory = FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask)[0]
+            .appendingPathComponent("ResonanceRemoteArtwork", isDirectory: true)
+        try? FileManager.default.createDirectory(at: diskDirectory, withIntermediateDirectories: true)
+    }
+
+    func artwork(for track: RemoteTrackItem) async -> Data? {
+        guard track.artworkURL != nil || track.artworkBase64 != nil else { return nil }
+        let source = RemoteArtworkSource(url: track.artworkURL, base64: track.artworkBase64)
+        return await artwork(for: source)
+    }
+
+    func artwork(for source: RemoteArtworkSource) async -> Data? {
+        await data(url: source.url, base64: source.base64, sourceKey: source.cacheKey)
+    }
+
+    private func data(
+        url: URL?,
+        base64: String?,
+        sourceKey: String
+    ) async -> Data? {
+        guard !Task.isCancelled else { return nil }
+        let key = sourceKey as NSString
+        if let cached = sourceData.object(forKey: key) { return cached as Data }
+        if let existing = pending[sourceKey] { return await existing.value }
+        if let cached = loadPersistedData(for: sourceKey) {
+            sourceData.setObject(cached as NSData, forKey: key, cost: cached.count)
+            return cached
+        }
+
+        let task = Task { await self.fetch(url: url, base64: base64) }
+        pending[sourceKey] = task
+        let result = await task.value
+        pending[sourceKey] = nil
+        guard let imageData = result else { return nil }
+        sourceData.setObject(imageData as NSData, forKey: key, cost: imageData.count)
+        persist(imageData, for: sourceKey)
+        return imageData
+    }
+
+    private func fetch(url: URL?, base64: String?) async -> Data? {
+        let imageData: Data
+        if let base64 {
+            guard let decoded = Data(base64Encoded: base64) else { return nil }
+            imageData = decoded
+        } else if let url, RemoteURLSupport.isHTTPS(url) {
+            do {
+                var request = URLRequest(url: url)
+                request.cachePolicy = .returnCacheDataElseLoad
+                request.timeoutInterval = 20
+                let (downloaded, response) = try await URLSession.shared.data(for: request)
+                guard let http = response as? HTTPURLResponse,
+                      (200..<300).contains(http.statusCode) else { return nil }
+                imageData = downloaded
+            } catch {
+                return nil
+            }
+        } else {
+            return nil
+        }
+        guard !imageData.isEmpty, imageData.count <= 12 * 1_048_576 else { return nil }
+        return MetadataReader.renderableArtworkData(from: imageData)
+    }
+
+    private func persist(_ data: Data, for key: String) {
+        let destination = diskURL(for: key)
+        try? data.write(to: destination, options: .atomic)
+    }
+
+    private func loadPersistedData(for key: String) -> Data? {
+        let destination = diskURL(for: key)
+        guard let data = try? Data(contentsOf: destination), !data.isEmpty else { return nil }
+        return data
+    }
+
+    private func diskURL(for key: String) -> URL {
+        let digest = SHA256.hash(data: Data(key.utf8))
+            .map { String(format: "%02x", $0) }
+            .joined()
+        return diskDirectory.appendingPathComponent(digest).appendingPathExtension("artwork")
+    }
+
 }

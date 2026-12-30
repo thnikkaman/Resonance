@@ -1,0 +1,111 @@
+{
+  "sourceLanguage": "en",
+  "strings": {
+    "NSLocalNetworkUsageDescription": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "MeiKyo connects to your private music server and discovers Google Cast devices on your local network."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "MeiKyo se conecta a tu servidor privado de música y busca dispositivos Google Cast en tu red local."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "MeiKyo se connecte à votre serveur musical privé et détecte les appareils Google Cast sur votre réseau local."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "MeiKyoはプライベート音楽サーバーに接続し、ローカルネットワーク上のGoogle Castデバイスを検出します。"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "MeiKyo 连接你的私人音乐服务器，并在本地网络中查找 Google Cast 设备。"
+          }
+        }
+      }
+    },
+    "NSCameraUsageDescription": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "MeiKyo uses the camera to scan a QR code containing your music server address."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "MeiKyo usa la cámara para escanear un código QR con la dirección de tu servidor de música."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "MeiKyo utilise l’appareil photo pour scanner un code QR contenant l’adresse de votre serveur musical."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "MeiKyoはカメラで音楽サーバーのアドレスを含むQRコードを読み取ります。"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "MeiKyo 使用相机扫描包含音乐服务器地址的二维码。"
+          }
+        }
+      }
+    },
+    "NSBluetoothAlwaysUsageDescription": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "MeiKyo reads battery levels from compatible Bluetooth headphones and earbuds while Now Playing is open."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "MeiKyo consulta la batería de los auriculares Bluetooth compatibles mientras la pantalla de reproducción está abierta."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "MeiKyo consulte le niveau de batterie des casques et écouteurs Bluetooth compatibles quand l’écran de lecture est ouvert."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "MeiKyoは再生画面が開いている間、対応するBluetoothヘッドフォンやイヤフォンのバッテリー残量を読み取ります。"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "打开“正在播放”界面时，MeiKyo 会读取兼容蓝牙头戴式耳机和耳塞的电量。"
+          }
+        }
+      }
+    }
+  },
+  "version": "1.0"
+}

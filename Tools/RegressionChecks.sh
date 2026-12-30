@@ -495,7 +495,7 @@ assert 'lastRemoteBufferStatusPublicationDate' in player
 assert 'shouldPublishBufferText' in player
 assert 'playbackPreparationGeneration' in remote
 assert 'remote.playback.preparationDiscarded' in remote
-assert 'Only the selected track\'s artwork is needed to start playback.' in remote
+assert 'track.remoteArtworkSource = RemoteArtworkSource' in remote and 'resolveCurrentCover()' in player
 assert 'State(initialValue: Self.makeSections' not in streaming
 assert streaming.count('.task(id: sectionInputKey)') == 2
 assert '.safeAreaInset(edge: .top, spacing: 0)' in root_view
@@ -537,7 +537,7 @@ assert '.highPriorityGesture(' in now_playing
 assert 'requestNowPlayingPresentation()' in remote
 assert 'final class ResonanceTabNavigation' in root_view
 assert 'struct ResonanceTabBar' in root_view
-assert 'func resonanceDetailTabNavigation()' in root_view
+assert 'func resonanceDetailTabNavigation(artworkOnly: Bool = false)' in root_view
 assert 'ResonanceTabBar()' in root_view
 assert 'requestID &+= 1' in root_view
 assert '.resonanceThemeTextSurface()' in root_view
@@ -629,11 +629,11 @@ assert 'stagesSelection' in artwork_picker
 assert 'stagesSelection: true' in smart
 assert 'showingArtworkSearch' in album_detail
 assert 'rememberArtwork' in remote_download
-assert 'resolvedArtworkData' in streaming
+assert 'onResolved: rememberAlbumCover' in streaming and 'serverArtworkByTrackID' not in streaming
 assert 'fallbackTrackQueries' in streaming
 assert 'StreamingArtworkTrackQuery' in streaming
 assert 'Choose Album Artwork' in streaming
-assert 'struct RemoteArtworkSource' in streaming
+assert 'struct RemoteArtworkSource' in track
 assert 'struct RemoteArtworkContext' in streaming
 assert 'sources(from tracks: [RemoteTrackItem])' in streaming
 assert 'RemoteArtwork(context:' in streaming
@@ -641,7 +641,7 @@ assert 'let artwork: RemoteArtworkContext' in streaming
 assert 'let preferOnlineSearch: Bool' in streaming
 assert 'var hasProvidedArtwork: Bool' in streaming
 assert '!context.hasProvidedArtwork' in streaming
-assert 'isAutomaticallySelectedArtwork = !hasProvidedArtwork' in streaming
+assert 'fromServer || !RemoteArtworkContext(album).hasProvidedArtwork' in streaming
 assert 'preferOnlineSearch: true' in streaming
 assert 'fallbackArtist: artist.name' in streaming
 assert 'context.preferOnlineSearch' in streaming
@@ -908,9 +908,9 @@ assert 'NavigationStack {\n                    RemoteAlbumDetailView(album: albu
 assert 'Label("Back", systemImage: "chevron.left")' in library_view
 assert 'ResonanceToolbarTextButton' in album_detail
 assert 'Streaming artist view and sort options' in streaming
-assert library_view.count('.resonanceDetailTabNavigation()') == 1
-assert album_detail.count('.resonanceDetailTabNavigation()') == 2
-assert streaming.count('.resonanceDetailTabNavigation()') == 3
+assert library_view.count('.resonanceDetailTabNavigation(artworkOnly: true)') == 1
+assert album_detail.count('.resonanceDetailTabNavigation(artworkOnly: true)') == 1 and album_detail.count('.resonanceDetailTabNavigation()') == 1
+assert streaming.count('.resonanceDetailTabNavigation(artworkOnly: true)') == 2 and streaming.count('.resonanceDetailTabNavigation()') == 1
 assert 'backgroundImageName' in settings
 assert 'ThemeBrushedMetal' in settings
 assert 'ThemeClassicWood' in settings

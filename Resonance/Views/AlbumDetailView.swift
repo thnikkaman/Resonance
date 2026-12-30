@@ -38,22 +38,26 @@ struct AlbumDetailView: View {
     let album: Album
 
     private var liveTracks: [Track] {
-        let albumKey = "\(album.artist)|\(album.title)"
-        let matchingTracks = library.tracks.filter {
-            "\($0.albumArtist)|\($0.album)".localizedCaseInsensitiveCompare(albumKey) == .orderedSame
-        }
         let ids = Set(album.tracks.map(\.id))
-        let currentTracks = matchingTracks.isEmpty
-            ? library.tracks.filter { ids.contains($0.id) }
-            : matchingTracks
+        // The selected catalog album already represents the active browse
+        // grouping. Rebuilding by albumArtist + title can pull in a second
+        // artist grouping and show the same tracks twice.
+        let currentTracks = library.tracks.filter { ids.contains($0.id) }
+        var seen = Set<String>()
         return currentTracks
+            .filter { track in
+                let identity = track.fileURL.map { $0.standardizedFileURL.path } ?? track.id.uuidString
+                return seen.insert(identity).inserted
+            }
             .sorted { ($0.discNumber, $0.trackNumber, $0.title) < ($1.discNumber, $1.trackNumber, $1.title) }
     }
 
     private var liveAlbum: Album {
         let tracks = liveTracks.isEmpty ? album.tracks : liveTracks
         return Album(
-            id: tracks.first.map { "\($0.albumArtist)|\($0.album)" } ?? album.id,
+            // Preserve the catalog identity. It records whether this album
+            // belongs to a named artist or to the Various Artists group.
+            id: album.id,
             title: tracks.first?.album ?? album.title,
             artist: tracks.first?.albumArtist ?? album.artist,
             tracks: tracks
@@ -78,6 +82,7 @@ struct AlbumDetailView: View {
                         size: 390,
                         borderColor: settings.flacAlert && liveAlbum.isFlacOnly ? Color(red: 0.95, green: 0.7, blue: 0.1) : nil
                     )
+                    .resonanceHeroArtworkSwipe()
                     .aspectRatio(1, contentMode: .fit)
                     .frame(maxWidth: .infinity)
 
@@ -124,6 +129,7 @@ struct AlbumDetailView: View {
                         size: 176,
                         borderColor: settings.flacAlert && liveAlbum.isFlacOnly ? Color(red: 0.95, green: 0.7, blue: 0.1) : nil
                     )
+                    .resonanceHeroArtworkSwipe()
 
                     VStack(spacing: 6) {
                         ResonanceHeroActionButton(title: "Play Next", systemImage: "text.insert", tint: settings.accentColor, prominent: false) {
@@ -201,7 +207,7 @@ struct AlbumDetailView: View {
         .navigationTitle(liveAlbum.title)
         .navigationBarTitleDisplayMode(.inline)
         .transparentDetailNavigation()
-        .resonanceDetailTabNavigation()
+        .resonanceDetailTabNavigation(artworkOnly: true)
         .toolbar {
             ToolbarItem(placement: .topBarLeading) {
                 if !layeredNavigation {
@@ -248,7 +254,6 @@ struct AlbumDetailView: View {
                     }
                     guard let artist = library.artists.first(where: { candidate in
                         candidate.albums.contains(where: { $0.id == liveAlbum.id })
-                            || candidate.name.localizedCaseInsensitiveCompare(liveAlbum.artist) == .orderedSame
                     }) else {
                         ResonanceDiagnostics.shared.recordDeferred(
                             "navigation.albumArtist.missing",

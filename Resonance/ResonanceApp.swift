@@ -24,6 +24,9 @@ struct ResonanceApp: App {
         _settings = StateObject(wrappedValue: settings)
         let remoteLibrary = RemoteLibraryStore()
         _remoteLibrary = StateObject(wrappedValue: remoteLibrary)
+        ResonanceAppIntentRuntime.shared.configure(
+            library: library, player: player, remoteLibrary: remoteLibrary
+        )
         CarPlayCoordinator.shared.configure(
             library: library, remoteLibrary: remoteLibrary, player: player, settings: settings
         )

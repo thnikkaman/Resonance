@@ -575,6 +575,8 @@ actor StreamingArtworkCache {
             } else {
                 relevantQueries = trackQueries
             }
+            // The provider request uses the artist pair and album, never the song title.
+            var searchedArtists = Set<[String?]>([[artist, nil]])
             for query in relevantQueries {
                 let candidateAlbum = album ?? query.album
                 if album == nil,
@@ -590,7 +592,8 @@ actor StreamingArtworkCache {
                     return data
                 }
 
-                guard !query.title.isEmpty else { continue }
+                guard !query.title.isEmpty,
+                      searchedArtists.insert([query.artist, query.albumArtist]).inserted else { continue }
                 if let data = await Self.firstUsableImage(
                     from: try? await ArtworkSearchService.search(
                         artist: query.artist,

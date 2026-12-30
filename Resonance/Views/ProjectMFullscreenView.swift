@@ -1,6 +1,7 @@
 import Foundation
 import GLKit
 import SwiftUI
+import Combine
 
 final class ProjectMActivityCoordinator: @unchecked Sendable {
   static let shared = ProjectMActivityCoordinator()
@@ -119,7 +120,8 @@ struct ProjectMFullscreenView: View {
     if let selectedArchivePreset, !runtimePresets.contains(where: { $0.id == selectedArchivePreset.id }) {
       runtimePresets.append(selectedArchivePreset)
     }
-    return runtimePresets.filter { !banishedIDs.contains($0.id) }
+    let excluded = banishedIDs
+    return excluded.isEmpty ? runtimePresets : runtimePresets.filter { !excluded.contains($0.id) }
   }
 
   private var rotationPresets: [ResonanceProjectMPreset] {
@@ -127,7 +129,8 @@ struct ProjectMFullscreenView: View {
   }
 
   private var selectedPreset: ResonanceProjectMPreset? {
-    availablePresets.first(where: { $0.id == selectedID }) ?? availablePresets.first
+    let available = availablePresets
+    return available.first(where: { $0.id == selectedID }) ?? available.first
   }
 
   private var projectMRoot: URL? {
@@ -177,6 +180,15 @@ struct ProjectMFullscreenView: View {
                 requestPresetAdvance(by: horizontal < 0 ? 1 : -1)
               }
           )
+          .accessibilityElement(children: .ignore)
+          .accessibilityLabel("Visualizer")
+          .accessibilityValue(selectedPreset.displayName)
+          .accessibilityAction(named: Text("Previous visualization")) { requestPresetAdvance(by: -1) }
+          .accessibilityAction(named: Text("Next visualization")) { requestPresetAdvance(by: 1) }
+          .accessibilityAction(named: controlsVisible ? Text("Hide visualizer controls") : Text("Show visualizer controls")) {
+            controlsVisible.toggle()
+          }
+          .accessibilityAction(named: Text("Exit visualizer")) { dismiss() }
           .overlay {
             if controlsVisible {
               VStack {
@@ -364,7 +376,8 @@ struct ProjectMFullscreenView: View {
         let loaded = await Task.detached(priority: .utility) {
           Self.loadFocusedPresets(from: root)
         }.value
-        presets = loaded.filter { !banishedIDs.contains($0.id) }
+        let excluded = banishedIDs
+        presets = loaded.filter { !excluded.contains($0.id) }
         if let selectedArchive = Self.archivePreset(for: selectedID, from: root),
            !banishedIDs.contains(selectedArchive.id) {
           selectedArchivePreset = selectedArchive
@@ -448,15 +461,15 @@ struct ProjectMFullscreenView: View {
   private func nextPreset(from choices: [ResonanceProjectMPreset]) -> ResonanceProjectMPreset? {
     guard !choices.isEmpty else { return nil }
     if settings.projectMShufflePresets {
-      var weighted: [ResonanceProjectMPreset] = []
-      weighted.reserveCapacity(choices.count * 2)
+      let favorites = favoriteIDs
+      guard !favorites.isEmpty else { return choices.randomElement() }
+      // Preserve 10:1 weighting without allocating a duplicate preset array.
+      let total = choices.reduce(0) { $0 + (favorites.contains($1.id) ? 10 : 1) }
+      var ticket = Int.random(in: 0..<total)
       for choice in choices {
-        weighted.append(contentsOf: Array(
-          repeating: choice,
-          count: favoriteIDs.contains(choice.id) ? 10 : 1
-        ))
+        ticket -= favorites.contains(choice.id) ? 10 : 1
+        if ticket < 0 { return choice }
       }
-      return weighted.randomElement()
     }
     return choices.first
   }
@@ -756,7 +769,7 @@ private struct ProjectMPlaybackControl: View {
       .shadow(color: .black.opacity(0.85), radius: 3, x: 0, y: 2)
     }
     .buttonStyle(.plain)
-    .accessibilityLabel(player.isPlaying ? "Pause music" : "Play music")
+    .accessibilityLabel(player.isPlaying ? Text("Pause music") : Text("Play music"))
   }
 }
 
@@ -799,6 +812,12 @@ private struct ProjectMTrackSeekBar: View {
       })
       .tint(.white)
       .accessibilityLabel("Track position")
+      .accessibilityValue(format(position))
+      .accessibilityAdjustableAction { direction in
+        let delta: Double = direction == .increment ? 15 : -15
+        position = min(range.upperBound, max(0, player.elapsed + delta))
+        player.seek(to: position)
+      }
 
       HStack {
         Text(format(position))

@@ -37,6 +37,9 @@ final class GoogleCastPlaybackService: NSObject, ObservableObject {
   static func initializeSDK() {
     let criteria = GCKDiscoveryCriteria(applicationID: receiverApplicationID)
     let options = GCKCastOptions(discoveryCriteria: criteria)
+    // Keep optional Cast discovery diagnostics separate from local logging.
+    options.disableAnalyticsLogging = true
+    options.startDiscoveryAfterFirstTapOnCastButton = true
     GCKCastContext.setSharedInstanceWith(options)
     GCKCastContext.sharedInstance().useDefaultExpandedMediaControls = true
   }

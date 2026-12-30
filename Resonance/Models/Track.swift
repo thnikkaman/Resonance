@@ -1,6 +1,19 @@
 import Foundation
 import SwiftUI
 
+struct RemoteArtworkSource: Hashable, Sendable {
+    let url: URL?
+    let base64: String?
+
+    var cacheKey: String {
+        if let url { return url.absoluteString }
+        if let base64 {
+            return "base64:\(base64.prefix(32)):\(base64.hashValue)"
+        }
+        return "empty"
+    }
+}
+
 struct Track: Identifiable, Hashable, Codable, Sendable {
     let id: UUID
     var title: String
@@ -17,6 +30,13 @@ struct Track: Identifiable, Hashable, Codable, Sendable {
     var artworkIsEmbedded: Bool
     var dateAdded: Date
     var sourceByteSize: Int64
+    // Signed URLs and inline remote art belong only to the live playback queue.
+    var remoteArtworkSource: RemoteArtworkSource? = nil
+
+    private enum CodingKeys: String, CodingKey {
+        case id, title, artist, albumArtist, album, trackNumber, discNumber, releaseYear
+        case genre, duration, fileURL, artworkData, artworkIsEmbedded, dateAdded, sourceByteSize
+    }
 
     init(
         id: UUID = UUID(), title: String, artist: String, albumArtist: String = "",

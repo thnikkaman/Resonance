@@ -4,6 +4,15 @@ This is a working answer sheet for the current source. It is not a substitute fo
 the configured Navidrome server and every external provider. Apple’s definition of “collect” turns on whether data is
 transmitted off-device and retained or accessible beyond what is needed to service the request.
 
+## 1.x source review — 2026-12-30
+
+Before the next submission, compare the archive privacy report, public policy and current App Store answers. The policy linked from Settings was reachable but did not mention Cast or local log export. The repository policy is a draft. Do not copy the historical answers below without reconciling the actual distribution configuration.
+
+- GoogleCastDynamic package 4.8.6 includes an SDK manifest declaring Device ID, Other Diagnostic Data and Product Interaction for analytics and app functionality, unlinked and without tracking. Optional discovery analytics are disabled in the updated source. Verify remaining behavior against the signed archive and [Google’s disclosure](https://developers.google.com/cast/docs/ios_sender/app_privacy). Do not assume that one option turns off every SDK transfer.
+- Cast passes playback metadata and a media URL to the chosen receiver. Review the receiver and server data flow. [Apple’s privacy questionnaire](https://developer.apple.com/app-store/app-privacy-details/) includes data collected by third-party partners.
+- Local log controls do not send diagnostic files. Automatic visualizer reports require a separate compile flag, endpoint credentials and user opt-in. The checked Release configuration lacks that flag. Reassess any distribution override.
+- Recheck [SDK requirements](https://developer.apple.com/support/third-party-SDK-requirements/), bundled manifests, signatures, required reasons and vendor behavior at archive time. Check the age rating questionnaire in App Store Connect and verify any claimed accessibility support on each supported device family before publishing.
+
 ## Current network destinations
 
 | Destination | Current purpose | Data sent by MeiKyo |
@@ -51,9 +60,9 @@ says the collection is public but also says to use images at the user’s own ri
 This is not a blanket copyright license for album artwork. Confirm the intended commercial use or restrict production
 artwork to content supplied by the user’s authorized music server/local library.
 
-## Recommended answers, assuming the stated deployment
+## Historical assumptions for telemetry-enabled builds only
 
-These answers assume there is no analytics, advertising, crash-reporting SDK, ATT usage, or device-ID collection. They
+These older answers predate the Google Cast audit. They
 also assume the publisher-operated telemetry endpoint at `music.koolkidz.us` stores the opt-in performance events for
 diagnostic review, does not associate them with a MeiKyo account, and does not retain connection metadata longer
 than needed for abuse prevention and service operation. Confirm those server practices before submitting.

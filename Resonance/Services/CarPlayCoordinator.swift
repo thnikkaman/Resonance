@@ -10,8 +10,28 @@ final class CarPlayCoordinator: NSObject, CPInterfaceControllerDelegate, CPSearc
   static let shared = CarPlayCoordinator()
 
   private enum Source: String { case local, streaming }
+  private enum SearchScope {
+    case all
+    case source(Source)
+
+    var label: String {
+      switch self {
+      case .all: "all"
+      case .source(let source): source.rawValue
+      }
+    }
+
+    func includes(_ source: Source) -> Bool {
+      switch self {
+      case .all: true
+      case .source(let scopedSource): scopedSource == source
+      }
+    }
+  }
 
   private enum Selection {
+    case openLocalLibrary
+    case openStreamingLibrary
     case localArtist(String)
     case localAlbum(artistID: String, albumID: String)
     case localTrack(artistID: String, albumID: String, trackID: UUID)
@@ -20,14 +40,34 @@ final class CarPlayCoordinator: NSObject, CPInterfaceControllerDelegate, CPSearc
     case remoteTrack(artistID: String, albumID: String, trackID: UUID)
   }
 
+  private struct ArtworkCard {
+    let title: String
+    let image: UIImage
+    let selection: Selection
+  }
+
   private weak var library: LibraryStore?
   private weak var remoteLibrary: RemoteLibraryStore?
   private weak var player: PlayerController?
   private weak var settings: AppSettings?
   private weak var interfaceController: CPInterfaceController?
   private var cancellables = Set<AnyCancellable>()
-  private var searchGeneration = 0
   private var listRefreshers: [ObjectIdentifier: () -> Void] = [:]
+  private var searchScopes: [ObjectIdentifier: SearchScope] = [:]
+  private var searchGeneration = 0
+  private var artworkLoaders: [ObjectIdentifier: () -> Void] = [:]
+  private var remoteArtworkLoadTask: Task<Void, Never>?
+  private var remoteArtworkByTrackID: [UUID: Data] = [:]
+  private var requestedRemoteArtworkTrackIDs: Set<UUID> = []
+
+  private final class ArtistPageState {
+    var offset = 0
+    let pageSize: Int
+
+    init(maximumItemCount: Int) {
+      pageSize = max(1, min(12, max(3, maximumItemCount) - 2))
+    }
+  }
 
   private override init() { super.init() }
 
@@ -99,54 +139,39 @@ final class CarPlayCoordinator: NSObject, CPInterfaceControllerDelegate, CPSearc
     controller.delegate = nil
     interfaceController = nil
     listRefreshers.removeAll()
+    artworkLoaders.removeAll()
+    cancelRemoteArtworkLoad()
     ResonanceDiagnostics.shared.recordDeferred("carplay.lifecycle.disconnected")
   }
 
   func templateDidAppear(_ aTemplate: CPTemplate, animated: Bool) {
+    if !(aTemplate is CPSearchTemplate) {
+      searchGeneration &+= 1
+      searchScopes.removeAll()
+    }
     if let list = aTemplate as? CPListTemplate {
-      listRefreshers[ObjectIdentifier(list)]?()
+      let key = ObjectIdentifier(list)
+      listRefreshers[key]?()
+      artworkLoaders[key]?()
     }
-  }
-
-  func searchTemplate(
-    _ searchTemplate: CPSearchTemplate,
-    updatedSearchText searchText: String,
-    completionHandler: @escaping ([CPListItem]) -> Void
-  ) {
-    searchGeneration &+= 1
-    let generation = searchGeneration
-    Task { @MainActor [weak self] in
-      await Task.yield()
-      guard let self else { completionHandler([]); return }
-      let items = self.searchArtistItems(matching: searchText)
-      guard generation == self.searchGeneration else { completionHandler([]); return }
-      completionHandler(items)
-    }
-  }
-
-  func searchTemplate(
-    _ searchTemplate: CPSearchTemplate,
-    selectedResult: CPListItem,
-    completionHandler: @escaping () -> Void
-  ) {
-    handleSelection(selectedResult.userInfo as? Selection, completion: completionHandler)
   }
 
   private func makeRootTemplate() -> CPGridTemplate {
-    let local = makeGridButton(title: "Local Library", symbol: "books.vertical") { [weak self] in
+    let local = CPGridButton(
+      titleVariants: ["Local Library"],
+      image: gridSymbolImage("books.vertical.fill")
+    ) { [weak self] _ in
       self?.showArtists(from: .local)
     }
-    let streaming = makeGridButton(title: "Streaming Library", symbol: "antenna.radiowaves.left.and.right") { [weak self] in
+    let streaming = CPGridButton(
+      titleVariants: ["Streaming Library"],
+      image: gridSymbolImage("antenna.radiowaves.left.and.right")
+    ) { [weak self] _ in
       self?.showArtists(from: .streaming)
     }
     let root = CPGridTemplate(title: "MeiKyo", gridButtons: [local, streaming])
-    addNavigationButtons(to: root)
+    addNavigationButtons(to: root, searchScope: .all)
     return root
-  }
-
-  private func makeGridButton(title: String, symbol: String, action: @escaping () -> Void) -> CPGridButton {
-    let button = CPGridButton(titleVariants: [title], image: themedImage(symbol)) { _ in action() }
-    return button
   }
 
   private func showArtists(from source: Source) {
@@ -158,50 +183,230 @@ final class CarPlayCoordinator: NSObject, CPInterfaceControllerDelegate, CPSearc
     case .local:
       let title = "Local Library"
       let template = CPListTemplate(title: title, sections: [])
-      addNavigationButtons(to: template)
-      register(template) { [weak self] in self?.localArtistItems() ?? [] }
+      addNavigationButtons(to: template, searchScope: .source(source))
+      registerArtistBrowser(template, source: .local)
       push(template)
     case .streaming:
       let title = "Streaming Library"
       let template = CPListTemplate(title: title, sections: [])
-      addNavigationButtons(to: template)
-      register(template) { [weak self] in self?.remoteArtistItems() ?? [] }
+      addNavigationButtons(to: template, searchScope: .source(source))
+      registerArtistBrowser(template, source: .streaming)
       push(template)
     }
   }
 
-  private func localArtistItems() -> [CPListItem] {
-    guard let library else { return [emptyItem("Library is not ready yet")] }
-    let artists = library.grouping == .albumArtists ? library.albumArtists : library.artists
-    guard !artists.isEmpty else { return [emptyItem("No artists in the cached library")] }
-    return artists.prefix(400).map { artist in
-      makeListItem(
-        title: artist.name,
-        detail: "\(artist.albums.count) albums",
-        action: .localArtist(artist.id),
-        artwork: artist.artworkData,
-        icon: "music.mic"
-      )
+  private func registerArtistBrowser(_ template: CPListTemplate, source: Source) {
+    let key = ObjectIdentifier(template)
+    let pageState = ArtistPageState(maximumItemCount: CPListTemplate.maximumItemCount)
+    listRefreshers[key] = { [weak self, weak template] in
+      guard let self, let template else { return }
+      var page = self.artistItems(from: source, offset: pageState.offset, limit: pageState.pageSize)
+      guard page.totalCount > 0 else {
+        let message = source == .local
+          ? "No artists in the cached library"
+          : (self.remoteLibrary?.isLoading == true ? "Loading cached streaming library" : "No streaming tracks are cached")
+        template.updateSections([CPListSection(items: [self.emptyItem(message)])])
+        return
+      }
+
+      let lastPageOffset = ((page.totalCount - 1) / pageState.pageSize) * pageState.pageSize
+      pageState.offset = min(pageState.offset, lastPageOffset)
+      if page.items.isEmpty {
+        page = self.artistItems(from: source, offset: pageState.offset, limit: pageState.pageSize)
+      }
+      var visibleItems = page.items
+      if pageState.offset > 0 {
+        visibleItems.insert(
+          self.browsePageItem("Previous Artists (A–Z)", offset: max(0, pageState.offset - pageState.pageSize), pageState: pageState, template: template),
+          at: 0
+        )
+      }
+      if pageState.offset + pageState.pageSize < page.totalCount {
+        visibleItems.append(
+          self.browsePageItem("More Artists (A–Z)", offset: pageState.offset + pageState.pageSize, pageState: pageState, template: template)
+        )
+      }
+      template.updateSections([CPListSection(items: visibleItems)])
+    }
+    if source == .streaming {
+      artworkLoaders[key] = { [weak self, weak template] in
+        guard let self, let template else { return }
+        let visibleArtists = self.currentRemoteArtists()
+          .sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending }
+          .dropFirst(pageState.offset)
+          .prefix(pageState.pageSize)
+        let tracks = visibleArtists.compactMap { $0.albums.first?.tracks.first }
+        self.loadRemoteArtwork(for: tracks, in: template)
+      }
+    }
+    listRefreshers[key]?()
+  }
+
+  private func artistItems(from source: Source, offset: Int, limit: Int) -> (items: [any CPListTemplateItem], totalCount: Int) {
+    switch source {
+    case .local:
+      guard library != nil else { return ([], 0) }
+      let artists = currentLocalArtists().sorted {
+        let order = $0.name.localizedStandardCompare($1.name)
+        return order == .orderedSame ? $0.id < $1.id : order == .orderedAscending
+      }
+      let cards = artists.dropFirst(offset).prefix(limit).map { artist in
+        return ArtworkCard(
+          title: artist.name,
+          image: artworkImage(artist.artworkData, fallbackSymbol: "music.mic"),
+          selection: .localArtist(artist.id)
+        )
+      }
+      return (artworkRows(Array(cards)), artists.count)
+    case .streaming:
+      guard remoteLibrary != nil, settings != nil else { return ([], 0) }
+      let artists = currentRemoteArtists().sorted {
+        let order = $0.name.localizedStandardCompare($1.name)
+        return order == .orderedSame ? $0.id < $1.id : order == .orderedAscending
+      }
+      let cards = artists.dropFirst(offset).prefix(limit).map { artist in
+        let artwork = artist.artworkBase64.flatMap { Data(base64Encoded: $0) }
+          ?? artist.albums.first?.tracks.first.flatMap { remoteArtworkByTrackID[$0.id] }
+        return ArtworkCard(
+          title: artist.name,
+          image: artworkImage(artwork, fallbackSymbol: "music.mic"),
+          selection: .remoteArtist(artist.id)
+        )
+      }
+      return (artworkRows(Array(cards)), artists.count)
     }
   }
 
-  private func remoteArtistItems() -> [CPListItem] {
-    guard let remoteLibrary, let settings else { return [emptyItem("Streaming library is not ready yet")] }
-    let artists = remoteLibrary.grouping == .albumArtists
-      ? remoteLibrary.albumArtists(groupCompilationArtists: settings.groupCompilationArtists)
-      : remoteLibrary.artists(groupCompilationArtists: settings.groupCompilationArtists)
-    guard !artists.isEmpty else {
-      return [emptyItem(remoteLibrary.isLoading ? "Loading cached streaming library" : "No streaming tracks are cached")]
+  private func browsePageItem(
+    _ title: String,
+    offset: Int,
+    pageState: ArtistPageState,
+    template: CPListTemplate
+  ) -> CPListItem {
+    let item = CPListItem(text: title, detailText: nil, image: themedImage("textformat.abc"))
+    item.handler = { [weak self, weak template] _, completion in
+      guard let self, let template else { completion(); return }
+      pageState.offset = offset
+      self.listRefreshers[ObjectIdentifier(template)]?()
+      self.artworkLoaders[ObjectIdentifier(template)]?()
+      completion()
     }
-    return artists.prefix(400).map { artist in
-      let item = makeListItem(
-        title: artist.name,
-        detail: "\(artist.albums.count) albums",
-        action: .remoteArtist(artist.id),
-        artwork: nil,
-        icon: "music.mic"
+    return item
+  }
+
+  private func artworkRows(_ cards: [ArtworkCard]) -> [any CPListTemplateItem] {
+    guard !cards.isEmpty else { return [emptyItem("No artwork is available")] }
+    let rowSize = max(1, min(CPMaximumNumberOfGridImages, 8))
+    return stride(from: 0, to: cards.count, by: rowSize).map { start in
+      let end = min(start + rowSize, cards.count)
+      let rowCards = Array(cards[start..<end])
+      let row: CPListImageRowItem
+      if #available(iOS 26.0, *) {
+        let elements = rowCards.map {
+          CPListImageRowItemCardElement(
+            image: $0.image,
+            showsImageFullHeight: true,
+            title: $0.title,
+            subtitle: nil,
+            tintColor: settings.map { UIColor($0.accentColor) }
+          )
+        }
+        row = CPListImageRowItem(text: nil, cardElements: elements, allowsMultipleLines: false)
+      } else if #available(iOS 17.4, *) {
+        row = CPListImageRowItem(
+          text: "",
+          images: rowCards.map(\.image),
+          imageTitles: rowCards.map(\.title)
+        )
+      } else {
+        row = CPListImageRowItem(
+          text: "",
+          images: rowCards.map(\.image)
+        )
+      }
+      row.listImageRowHandler = { [weak self] _, index, completion in
+        guard let self, rowCards.indices.contains(index) else { completion(); return }
+        self.handleSelection(rowCards[index].selection, completion: completion)
+      }
+      row.handler = { _, completion in completion() }
+      return row
+    }
+  }
+
+  private func artworkImage(_ data: Data?, fallbackSymbol: String) -> UIImage {
+    guard let data,
+          let source = CGImageSourceCreateWithData(data as CFData, nil),
+          let image = CGImageSourceCreateThumbnailAtIndex(
+            source,
+            0,
+            [kCGImageSourceCreateThumbnailFromImageAlways: true,
+             kCGImageSourceThumbnailMaxPixelSize: 320] as CFDictionary
+          ) else {
+      return themedImage(fallbackSymbol)
+    }
+    return UIImage(cgImage: image)
+  }
+
+  private func albumArtworkImage(_ data: Data?) -> UIImage {
+    guard data != nil else { return UIImage(named: "MeiKyoLogo") ?? themedImage("square.stack.fill") }
+    guard let data,
+          let source = CGImageSourceCreateWithData(data as CFData, nil),
+          let image = CGImageSourceCreateThumbnailAtIndex(
+            source,
+            0,
+            [kCGImageSourceCreateThumbnailFromImageAlways: true,
+             kCGImageSourceThumbnailMaxPixelSize: 320] as CFDictionary
+          ) else {
+      return UIImage(named: "MeiKyoLogo") ?? themedImage("square.stack.fill")
+    }
+    return UIImage(cgImage: image)
+  }
+
+  private func loadRemoteArtwork(for tracks: [RemoteTrackItem], in template: CPListTemplate) {
+    guard let remoteLibrary else { return }
+    remoteArtworkLoadTask?.cancel()
+    remoteArtworkLoadTask = nil
+    requestedRemoteArtworkTrackIDs = Set(remoteArtworkByTrackID.keys)
+    let pending = tracks.filter {
+      $0.artworkBase64 == nil
+        && $0.artworkURL != nil
+        && remoteArtworkByTrackID[$0.id] == nil
+        && !requestedRemoteArtworkTrackIDs.contains($0.id)
+    }
+    guard !pending.isEmpty else { return }
+    requestedRemoteArtworkTrackIDs.formUnion(pending.map(\.id))
+    let boundedTracks = Array(pending.prefix(ArtistPageState(maximumItemCount: CPListTemplate.maximumItemCount).pageSize))
+    let key = ObjectIdentifier(template)
+    remoteArtworkLoadTask = Task { @MainActor [weak self, weak remoteLibrary, weak template] in
+      guard let self, let remoteLibrary, let template else { return }
+      await withTaskGroup(of: (UUID, Data?).self) { group in
+        var nextIndex = 0
+        let initialCount = min(3, boundedTracks.count)
+        for _ in 0..<initialCount {
+          let track = boundedTracks[nextIndex]
+          nextIndex += 1
+          group.addTask { (track.id, await remoteLibrary.artworkData(for: track)) }
+        }
+        while let (trackID, data) = await group.next() {
+          guard !Task.isCancelled else { break }
+          if let data, data.count <= 2 * 1_048_576 {
+            self.remoteArtworkByTrackID[trackID] = data
+          } else {
+            self.requestedRemoteArtworkTrackIDs.remove(trackID)
+          }
+          if nextIndex < boundedTracks.count {
+            let track = boundedTracks[nextIndex]
+            nextIndex += 1
+            group.addTask { (track.id, await remoteLibrary.artworkData(for: track)) }
+          }
+        }
+      }
+      guard !Task.isCancelled, self.interfaceController?.topTemplate === template else { return }
+      ResonanceDiagnostics.shared.recordDeferred(
+        "carplay.artwork.loaded",
+        details: ["count": String(self.remoteArtworkByTrackID.count), "source": "streaming"]
       )
-      return item
+      self.listRefreshers[key]?()
     }
   }
 
@@ -211,26 +416,40 @@ final class CarPlayCoordinator: NSObject, CPInterfaceControllerDelegate, CPSearc
       return
     }
     let template = CPListTemplate(title: artist.name, sections: [])
+    let pageState = ArtistPageState(maximumItemCount: CPListTemplate.maximumItemCount)
     addNavigationButtons(to: template)
     register(template) { [weak self] in
       guard let self, let current = self.currentLocalArtists().first(where: { $0.id == artistID }) else {
         return [self?.emptyItem("No albums are available") ?? CPListItem(text: "No albums are available", detailText: nil, image: nil)]
       }
-      return self.localAlbumItems(current, albums: self.sortedAlbums(current.albums))
+      return self.localAlbumItems(current, albums: self.sortedAlbums(current.albums), pageState: pageState, template: template)
     }
     push(template)
   }
 
-  private func localAlbumItems(_ artist: Artist, albums: [Album]) -> [CPListItem] {
-    albums.prefix(400).map { album in
-      makeListItem(
+  private func localAlbumItems(
+    _ artist: Artist,
+    albums: [Album],
+    pageState: ArtistPageState,
+    template: CPListTemplate
+  ) -> [any CPListTemplateItem] {
+    guard !albums.isEmpty else { return [emptyItem("No albums are available")] }
+    let pageAlbums = Array(albums.dropFirst(pageState.offset).prefix(pageState.pageSize))
+    let cards = pageAlbums.map { album in
+      ArtworkCard(
         title: album.title,
-        detail: album.releaseYear > 0 ? "\(album.releaseYear) • \(album.tracks.count) tracks" : "\(album.tracks.count) tracks",
-        action: .localAlbum(artistID: artist.id, albumID: album.id),
-        artwork: album.artworkData,
-        icon: "square.stack"
+        image: albumArtworkImage(album.artworkData),
+        selection: .localAlbum(artistID: artist.id, albumID: album.id)
       )
-    }.ifEmpty { [emptyItem("No albums are available")] }
+    }
+    var items = artworkRows(Array(cards))
+    if pageState.offset > 0 {
+      items.insert(browsePageItem("Previous Albums", offset: max(0, pageState.offset - pageState.pageSize), pageState: pageState, template: template), at: 0)
+    }
+    if pageState.offset + pageAlbums.count < albums.count {
+      items.append(browsePageItem("More Albums", offset: pageState.offset + pageState.pageSize, pageState: pageState, template: template))
+    }
+    return items
   }
 
   private func showLocalTracks(artistID: String, albumID: String) {
@@ -267,27 +486,49 @@ final class CarPlayCoordinator: NSObject, CPInterfaceControllerDelegate, CPSearc
       return
     }
     let template = CPListTemplate(title: artist.name, sections: [])
+    let pageState = ArtistPageState(maximumItemCount: CPListTemplate.maximumItemCount)
     addNavigationButtons(to: template)
     register(template) { [weak self] in
       guard let self, let current = self.currentRemoteArtists().first(where: { $0.id == artistID }) else {
         return [self?.emptyItem("No albums are available") ?? CPListItem(text: "No albums are available", detailText: nil, image: nil)]
       }
-      return self.remoteAlbumItems(current, albums: self.sortedAlbums(current.albums))
+      return self.remoteAlbumItems(current, albums: self.sortedAlbums(current.albums), pageState: pageState, template: template)
+    }
+    let templateKey = ObjectIdentifier(template)
+    artworkLoaders[templateKey] = { [weak self, weak template] in
+      guard let self, let template,
+            let current = self.currentRemoteArtists().first(where: { $0.id == artistID }) else { return }
+      let visibleAlbums = self.sortedAlbums(current.albums).dropFirst(pageState.offset).prefix(pageState.pageSize)
+      self.loadRemoteArtwork(for: visibleAlbums.compactMap { $0.tracks.first }, in: template)
     }
     push(template)
   }
 
-  private func remoteAlbumItems(_ artist: RemoteArtist, albums: [RemoteAlbum]) -> [CPListItem] {
-    albums.prefix(400).map { album in
-      let item = makeListItem(
+  private func remoteAlbumItems(
+    _ artist: RemoteArtist,
+    albums: [RemoteAlbum],
+    pageState: ArtistPageState,
+    template: CPListTemplate
+  ) -> [any CPListTemplateItem] {
+    let pageAlbums = Array(albums.dropFirst(pageState.offset).prefix(pageState.pageSize))
+    let cards = pageAlbums.map { album in
+      ArtworkCard(
         title: album.title,
-        detail: album.releaseYear > 0 ? "\(album.releaseYear) • \(album.tracks.count) tracks" : "\(album.tracks.count) tracks",
-        action: .remoteAlbum(artistID: artist.id, albumID: album.id),
-        artwork: nil,
-        icon: "square.stack"
+        image: albumArtworkImage(
+          album.artworkBase64.flatMap { Data(base64Encoded: $0) }
+            ?? album.tracks.first.flatMap { remoteArtworkByTrackID[$0.id] }
+        ),
+        selection: .remoteAlbum(artistID: artist.id, albumID: album.id)
       )
-      return item
-    }.ifEmpty { [emptyItem("No albums are available")] }
+    }
+    var items = artworkRows(Array(cards))
+    if pageState.offset > 0 {
+      items.insert(browsePageItem("Previous Albums", offset: max(0, pageState.offset - pageState.pageSize), pageState: pageState, template: template), at: 0)
+    }
+    if pageState.offset + pageAlbums.count < albums.count {
+      items.append(browsePageItem("More Albums", offset: pageState.offset + pageState.pageSize, pageState: pageState, template: template))
+    }
+    return items
   }
 
   private func showRemoteTracks(artistID: String, albumID: String) {
@@ -371,36 +612,8 @@ final class CarPlayCoordinator: NSObject, CPInterfaceControllerDelegate, CPSearc
     }
   }
 
-  private func searchArtistItems(matching text: String) -> [CPListItem] {
-    let query = text.trimmingCharacters(in: .whitespacesAndNewlines)
-    guard !query.isEmpty else { return [] }
-    var results: [CPListItem] = []
-    for artist in currentLocalArtists() where artist.name.localizedCaseInsensitiveContains(query) {
-      results.append(makeListItem(
-        title: artist.name,
-        detail: "Local Library • \(artist.albums.count) albums",
-        action: .localArtist(artist.id),
-        artwork: artist.artworkData,
-        icon: "music.mic"
-      ))
-      if results.count >= 50 { return results }
-    }
-    for artist in currentRemoteArtists() where artist.name.localizedCaseInsensitiveContains(query) {
-      let item = makeListItem(
-        title: artist.name,
-        detail: "Streaming Library • \(artist.albums.count) albums",
-        action: .remoteArtist(artist.id),
-        artwork: nil,
-        icon: "music.mic"
-      )
-      results.append(item)
-      if results.count >= 50 { break }
-    }
-    return results
-  }
-
   private func makeListItem(title: String, detail: String?, action: Selection, artwork: Data?, icon: String) -> CPListItem {
-    let item = CPListItem(text: title, detailText: detail, image: themedImage(icon))
+    let item = CPListItem(text: title, detailText: detail, image: artworkImage(artwork, fallbackSymbol: icon))
     item.userInfo = action
     item.handler = { [weak self] selected, completion in
       guard let self, let listItem = selected as? CPListItem else { completion(); return }
@@ -415,7 +628,7 @@ final class CarPlayCoordinator: NSObject, CPInterfaceControllerDelegate, CPSearc
     return item
   }
 
-  private func register(_ template: CPListTemplate, items: @escaping () -> [CPListItem]) {
+  private func register(_ template: CPListTemplate, items: @escaping () -> [any CPListTemplateItem]) {
     let key = ObjectIdentifier(template)
     listRefreshers[key] = { [weak template] in
       guard let template else { return }
@@ -425,6 +638,7 @@ final class CarPlayCoordinator: NSObject, CPInterfaceControllerDelegate, CPSearc
   }
 
   private func push(_ template: CPTemplate) {
+    cancelRemoteArtworkLoad()
     interfaceController?.pushTemplate(template, animated: true) { succeeded, error in
       guard !succeeded || error != nil else { return }
       ResonanceDiagnostics.shared.recordDeferred(
@@ -434,17 +648,112 @@ final class CarPlayCoordinator: NSObject, CPInterfaceControllerDelegate, CPSearc
     }
   }
 
-  private func addNavigationButtons(to template: CPTemplate) {
-    guard let provider = template as? any CPBarButtonProviding else { return }
-    let search = CPBarButton(image: themedImage("magnifyingglass")) { [weak self] _ in self?.openSearch() }
-    let nowPlaying = CPBarButton(image: themedImage("play.fill")) { [weak self] _ in self?.showNowPlaying() }
-    provider.trailingNavigationBarButtons = [search, nowPlaying]
+  private func cancelRemoteArtworkLoad() {
+    remoteArtworkLoadTask?.cancel()
+    remoteArtworkLoadTask = nil
+    requestedRemoteArtworkTrackIDs = Set(remoteArtworkByTrackID.keys)
   }
 
-  private func openSearch() {
-    let search = CPSearchTemplate()
-    search.delegate = self
-    push(search)
+  private func addNavigationButtons(to template: CPTemplate) {
+    addNavigationButtons(to: template, searchScope: nil)
+  }
+
+  private func addNavigationButtons(to template: CPTemplate, searchScope: SearchScope?) {
+    guard let provider = template as? any CPBarButtonProviding else { return }
+    let nowPlaying = CPBarButton(image: themedImage("play.fill")) { [weak self] _ in self?.showNowPlaying() }
+    provider.trailingNavigationBarButtons = [nowPlaying]
+    if let searchScope {
+      let search = CPBarButton(image: themedImage("magnifyingglass")) { [weak self] _ in
+        self?.showSearch(scope: searchScope)
+      }
+      provider.leadingNavigationBarButtons = [search]
+    }
+  }
+
+  private func showSearch(scope: SearchScope) {
+    let template = CPSearchTemplate()
+    template.delegate = self
+    searchScopes[ObjectIdentifier(template)] = scope
+    ResonanceDiagnostics.shared.recordDeferred(
+      "carplay.search.opened",
+      details: ["scope": scope.label]
+    )
+    push(template)
+  }
+
+  func searchTemplate(
+    _ searchTemplate: CPSearchTemplate,
+    updatedSearchText searchText: String,
+    completionHandler: @escaping ([CPListItem]) -> Void
+  ) {
+    searchGeneration &+= 1
+    let generation = searchGeneration
+    let scope = searchScopes[ObjectIdentifier(searchTemplate)] ?? .all
+    let query = searchText.trimmingCharacters(in: .whitespacesAndNewlines)
+    guard !query.isEmpty else { completionHandler([]); return }
+
+    // Defer catalog projection/filtering so CarPlay's delegate callback returns
+    // promptly. Results are generation-gated so stale voice text cannot replace
+    // the latest query's results.
+    Task { @MainActor in
+      await Task.yield()
+      guard generation == self.searchGeneration,
+            self.interfaceController?.topTemplate === searchTemplate else {
+        completionHandler([])
+        return
+      }
+      let results = self.searchArtistItems(query: query, scope: scope)
+      ResonanceDiagnostics.shared.recordDeferred(
+        "carplay.search.results",
+        details: ["scope": scope.label, "queryLength": String(query.count), "count": String(results.count)]
+      )
+      completionHandler(results)
+    }
+  }
+
+  func searchTemplate(
+    _ searchTemplate: CPSearchTemplate,
+    selectedResult item: CPListItem,
+    completionHandler: @escaping () -> Void
+  ) {
+    searchScopes.removeValue(forKey: ObjectIdentifier(searchTemplate))
+    searchGeneration &+= 1
+    guard let interfaceController, interfaceController.topTemplate === searchTemplate else {
+      handleSelection(item.userInfo as? Selection, completion: completionHandler)
+      return
+    }
+    interfaceController.popTemplate(animated: false) { [weak self] succeeded, error in
+      guard let self else { completionHandler(); return }
+      ResonanceDiagnostics.shared.recordDeferred(
+        "carplay.search.result.dismissed",
+        details: ["success": String(succeeded), "error": error.map { String(describing: type(of: $0)) } ?? "none"]
+      )
+      self.handleSelection(item.userInfo as? Selection, completion: completionHandler)
+    }
+  }
+
+  private func searchArtistItems(query: String, scope: SearchScope) -> [CPListItem] {
+    var results: [CPListItem] = []
+    if scope.includes(.local), library != nil {
+      results += currentLocalArtists()
+        .filter { $0.name.localizedStandardContains(query) }
+        .prefix(CPListTemplate.maximumItemCount)
+        .map { artist in
+          makeListItem(title: artist.name, detail: "Local · \(artist.albums.count) albums", action: .localArtist(artist.id), artwork: artist.artworkData, icon: "music.mic")
+        }
+    }
+    if scope.includes(.streaming), remoteLibrary != nil {
+      let remaining = max(0, CPListTemplate.maximumItemCount - results.count)
+      if remaining > 0 {
+        results += currentRemoteArtists()
+          .filter { $0.name.localizedStandardContains(query) }
+          .prefix(remaining)
+          .map { artist in
+            makeListItem(title: artist.name, detail: "Streaming · \(artist.albums.count) albums", action: .remoteArtist(artist.id), artwork: nil, icon: "music.mic")
+          }
+      }
+    }
+    return results
   }
 
   private func showNowPlaying() {
@@ -463,6 +772,12 @@ final class CarPlayCoordinator: NSObject, CPInterfaceControllerDelegate, CPSearc
   private func handleSelection(_ selection: Selection?, completion: @escaping () -> Void) {
     guard let selection else { completion(); return }
     switch selection {
+    case .openLocalLibrary:
+      showArtists(from: .local)
+      completion()
+    case .openStreamingLibrary:
+      showArtists(from: .streaming)
+      completion()
     case .localArtist(let id):
       logSelection(source: .local, entity: "artist", id: id)
       showLocalAlbums(for: id)
@@ -527,6 +842,14 @@ final class CarPlayCoordinator: NSObject, CPInterfaceControllerDelegate, CPSearc
     let tint = settings.map { UIColor($0.accentColor) } ?? .systemBlue
     return UIImage(systemName: symbol)?.withTintColor(tint, renderingMode: .alwaysOriginal)
       ?? UIImage(systemName: "music.note")!
+  }
+
+  private func gridSymbolImage(_ symbol: String) -> UIImage {
+    let configuration = UIImage.SymbolConfiguration(pointSize: 60, weight: .medium)
+    return UIImage(systemName: symbol, withConfiguration: configuration)?.withTintColor(
+      settings.map { UIColor($0.accentColor) } ?? .systemBlue,
+      renderingMode: .alwaysOriginal
+    ) ?? themedImage("music.note")
   }
 }
 

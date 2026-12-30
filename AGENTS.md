@@ -72,3 +72,7 @@ Views must not become alternate stores, playback engines, persistence layers, or
 - Treat simulator playback, performance, and audio traces as control-flow evidence only; audible, thermal, background, and 5.1 claims require the physical device.
 - Use named workloads and an equivalence oracle for performance work. Do not optimize from static inspection alone.
 - Keep build logs, `.build/`, diagnostics, screenshots, and simulator artifacts untracked.
+
+## GitHub handoff cadence
+
+At each meaningful implementation, validation or release milestone, reconcile the Mac handoff with GitHub main, preserve remote roadmap edits, publish the updated handoff and verified source changes, and verify the remote revision. Record pending work and any sync failure explicitly. Never include credentials, local diagnostics, signing material or unrelated changes.

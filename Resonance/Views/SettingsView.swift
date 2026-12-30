@@ -24,7 +24,13 @@ struct SettingsView: View {
     @State private var customThemeImportFailed = false
     @State private var customThemeCropImage: UIImage?
     @State private var showingCustomThemeCrop = false
-    @State private var diagnosticsFileSize: Int64 = ResonanceDiagnostics.shared.fileSizeBytes()
+    @State private var diagnosticsFileSize: Int64 = 0
+    @State private var logging = ResonanceDiagnostics.shared.debuggingEnabled
+    @State private var verboseLogging = ResonanceDiagnostics.shared.verboseEnabled
+    @State private var exportingDiagnostics = false
+    @State private var deleteFailed = false
+    @Environment(\.scenePhase) private var scenePhase
+    @State private var passwordVisible = false
     @State private var showingDiagnosticsDeleteConfirmation = false
     @StateObject private var accentHexCommitter = DebouncedSettingCommitter()
     private let palette = ["A855F7", "3B82F6", "14B8A6", "22C55E", "EAB308", "F97316", "EF4444"]
@@ -176,6 +182,11 @@ struct SettingsView: View {
                 isExpanded: $settings.settingsPlaybackExpanded
             ) {
                 EqualizerSettingsSection(equalizer: equalizer, accentColor: settings.accentColor)
+
+                Toggle("Resume playback after audio change", isOn: $settings.resumePlaybackAfterAudioChange)
+                Text("Resume music that was playing before a call or voice conversation.")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
 
                 Text("Library")
                     .font(.subheadline.weight(.semibold))
@@ -334,9 +345,33 @@ struct SettingsView: View {
                             .autocorrectionDisabled()
                     }
                     LabeledContent("Password") {
-                        SecureField("Navidrome / Subsonic", text: $settings.streamPassword)
+                        HStack(spacing: 0) {
+                            Group {
+                                if passwordVisible {
+                                    TextField("Navidrome / Subsonic", text: $settings.streamPassword)
+                                } else {
+                                    SecureField("Navidrome / Subsonic", text: $settings.streamPassword)
+                                }
+                            }
                             .focused($isTextFieldFocused)
                             .textContentType(.password)
+                            .textInputAutocapitalization(.never)
+                            .autocorrectionDisabled()
+                            .accessibilityLabel("Password")
+                            Button {
+                                passwordVisible.toggle()
+                            } label: {
+                                Image(systemName: passwordVisible ? "eye.slash" : "eye")
+                                    .frame(width: 44, height: 44)
+                                    .contentShape(Rectangle())
+                            }
+                            .buttonStyle(.plain)
+                            .accessibilityLabel(passwordVisible ? Text("Hide Password") : Text("Show Password"))
+                        }
+                        .onDisappear { passwordVisible = false }
+                        .onChange(of: scenePhase) { _, phase in
+                            if phase != .active { passwordVisible = false }
+                        }
                     }
                     Label("The password is stored in the iOS Keychain.", systemImage: "key.fill")
                         .font(.caption)
@@ -346,7 +381,7 @@ struct SettingsView: View {
                 Button {
                     Task { await remote.testConnection(using: settings) }
                 } label: {
-                    Label(remote.isLoading ? "Testing…" : "Test Connection", systemImage: "network")
+                    Label(LocalizedStringKey(remote.isLoading ? "Testing…" : "Test Connection"), systemImage: "network")
                         .frame(maxWidth: .infinity)
                 }
                 .disabled(
@@ -534,21 +569,21 @@ struct SettingsView: View {
             }
 
             SettingsCategory(
-                "Reported Errors",
+                "Errors & Diagnostics",
                 key: "reported-errors",
                 isExpanded: $settings.settingsReportedErrorsExpanded
             ) {
-                Toggle(
-                    "Debugging Mode",
-                    isOn: Binding(
-                        get: { ResonanceDiagnostics.shared.debuggingEnabled },
-                        set: { enabled in
-                            ResonanceDiagnostics.shared.setDebuggingEnabled(enabled)
-                            diagnosticsFileSize = ResonanceDiagnostics.shared.fileSizeBytes()
-                        }
-                    )
-                )
-                Text("Keeps detailed privacy-safe playback, catalog, download, and UI diagnostics for troubleshooting. Critical boundary events remain available when it is off.")
+                Toggle("Enable Logging", isOn: $logging)
+                    .onChange(of: logging) { _, value in
+                        ResonanceDiagnostics.shared.setDebuggingEnabled(value)
+                        diagnosticsFileSize = ResonanceDiagnostics.shared.fileSizeBytes()
+                    }
+                Toggle("Verbose Logging", isOn: $verboseLogging)
+                    .disabled(!logging)
+                    .onChange(of: verboseLogging) { _, value in
+                        ResonanceDiagnostics.shared.setVerboseEnabled(value)
+                    }
+                Text("Verbose logging adds interface and catalog events. Logs stay on this device until you share or delete them.")
                     .font(.caption)
                     .foregroundStyle(.secondary)
 
@@ -558,11 +593,25 @@ struct SettingsView: View {
                     Text("Documents/Resonance-Diagnostics.log")
                         .font(.caption2.monospaced())
                         .textSelection(.enabled)
-                    Text(diagnosticsFileSize > 0
-                         ? "\(ByteCountFormatter.string(fromByteCount: diagnosticsFileSize, countStyle: .file)) used • maximum 100 MB"
-                         : "No diagnostics file currently stored • maximum 100 MB")
+                    Text("\(ByteCountFormatter.string(fromByteCount: diagnosticsFileSize, countStyle: .file)) / 100 MiB")
                         .font(.caption)
                         .foregroundStyle(.secondary)
+                }
+
+                ShareLink(item: ResonanceDiagnostics.shared.diagnosticsFileURL) {
+                    Label("Share Diagnostics Log", systemImage: "square.and.arrow.up")
+                }
+
+                .disabled(diagnosticsFileSize == 0)
+
+                Button {
+                    exportingDiagnostics = true
+                } label: {
+                    Label("Save Diagnostics File", systemImage: "folder")
+                }
+                .disabled(diagnosticsFileSize == 0)
+                .sheet(isPresented: $exportingDiagnostics) {
+                    DiagnosticsFileExport()
                 }
 
                 Button(role: .destructive) {
@@ -576,10 +625,18 @@ struct SettingsView: View {
                     titleVisibility: .visible
                 ) {
                     Button("Delete Diagnostics File", role: .destructive) {
-                        ResonanceDiagnostics.shared.deleteFile()
-                        diagnosticsFileSize = 0
+                        do {
+                            try ResonanceDiagnostics.shared.deleteFile()
+                            diagnosticsFileSize = 0
+                        } catch {
+                            deleteFailed = true
+                        }
                     }
                     Button("Cancel", role: .cancel) { }
+                }
+
+                .alert("Could not delete diagnostics", isPresented: $deleteFailed) {
+                    Button("OK", role: .cancel) {}
                 }
 
                 if errorLog.entries.isEmpty {
@@ -615,6 +672,9 @@ struct SettingsView: View {
                         }
                     }
 
+                    ShareLink(item: errorLog.copyText()) {
+                        Label("Share Errors", systemImage: "square.and.arrow.up")
+                    }
                     HStack {
                         Button {
                             UIPasteboard.general.string = errorLog.copyText()
@@ -1213,9 +1273,9 @@ private struct CenteredSettingsPicker<Value: Hashable>: View {
             isPresented = true
         } label: {
             HStack(spacing: 8) {
-                Text(title)
+                Text(LocalizedStringKey(title))
                 Spacer(minLength: 12)
-                Text(selectedTitle)
+                Text(LocalizedStringKey(selectedTitle))
                     .foregroundStyle(.secondary)
                 Image(systemName: "chevron.up.chevron.down")
                     .font(.caption.weight(.semibold))
@@ -1225,7 +1285,7 @@ private struct CenteredSettingsPicker<Value: Hashable>: View {
         .buttonStyle(.plain)
         .popover(isPresented: $isPresented) {
             VStack(spacing: 10) {
-                Text(title)
+                Text(LocalizedStringKey(title))
                     .font(.headline)
                     .foregroundStyle(settings.textAccentColor)
 
@@ -1237,7 +1297,7 @@ private struct CenteredSettingsPicker<Value: Hashable>: View {
                     } label: {
                         HStack {
                             Spacer(minLength: 0)
-                            Text(option.0)
+                            Text(LocalizedStringKey(option.0))
                                 .font(.body.weight(.medium))
                                 .multilineTextAlignment(.center)
                             Spacer(minLength: 0)
@@ -1310,10 +1370,10 @@ private struct SettingsCategory<Content: View>: View {
                         )
 
                     VStack(alignment: .leading, spacing: 3) {
-                        Text(title)
+                        Text(LocalizedStringKey(title))
                             .font(.headline.weight(.bold))
                             .foregroundStyle(settings.textAccentColor)
-                        Text(summary)
+                        Text(LocalizedStringKey(summary))
                             .font(.caption)
                             .foregroundStyle(.secondary)
                             .lineLimit(2)
@@ -1394,7 +1454,7 @@ private struct SettingsCategoryPage<Content: View>: View {
                 content()
             }
         }
-        .navigationTitle(title)
+        .navigationTitle(LocalizedStringKey(title))
         .transparentDetailNavigation()
         .navigationBarTitleDisplayMode(.inline)
         .tint(settings.accentColor)
@@ -1928,7 +1988,11 @@ private struct CustomThemeCropView: View {
 
     private let canvasAspectRatio = AppSettings.customThemeCanvasPixelSize.width / AppSettings.customThemeCanvasPixelSize.height
 
-    private var normalizedImage: UIImage {
+    // Decode the orientation once per presentation, not on every pan or zoom.
+    @State private var preparedImage: UIImage?
+    private var normalizedImage: UIImage { preparedImage ?? image }
+
+    private func prepareImage() -> UIImage {
         let format = UIGraphicsImageRendererFormat()
         format.scale = 1
         let renderer = UIGraphicsImageRenderer(size: image.size, format: format)
@@ -1991,6 +2055,18 @@ private struct CustomThemeCropView: View {
         let renderedWidth = baseRenderedWidth * zoom
         let renderedHeight = baseRenderedHeight * zoom
 
+        func adjust(_ dx: CGFloat = 0, _ dy: CGFloat = 0, scale: CGFloat = 1) {
+            zoom = max(1, zoom * scale)
+            committedZoom = zoom
+            offset = clampedOffset(
+                CGSize(width: offset.width + dx * cropWidth / 10,
+                       height: offset.height + dy * cropHeight / 10),
+                viewportWidth: width, viewportHeight: height,
+                cropWidth: cropWidth, cropHeight: cropHeight, baseScale: baseScale
+            )
+            dragStartOffset = offset
+        }
+
         return ZStack {
             Image(uiImage: source)
                 .resizable()
@@ -2039,7 +2115,18 @@ private struct CustomThemeCropView: View {
                     dragStartOffset = offset
                 }
         )
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("Background zoom")
+        .accessibilityValue(Text("\(Int(zoom * 100))%, \(Int(offset.width)) horizontal, \(Int(offset.height)) vertical"))
+        .accessibilityAdjustableAction { direction in
+            adjust(scale: direction == .increment ? 1.1 : 1 / 1.1)
+        }
+        .accessibilityAction(named: Text("Move left")) { adjust(-1) }
+        .accessibilityAction(named: Text("Move right")) { adjust(1) }
+        .accessibilityAction(named: Text("Move up")) { adjust(0, -1) }
+        .accessibilityAction(named: Text("Move down")) { adjust(0, 1) }
         .onAppear {
+            if preparedImage == nil { preparedImage = prepareImage() }
             viewportSize = CGSize(width: width, height: height)
             offset = .zero
             dragStartOffset = .zero
@@ -2155,7 +2242,7 @@ private struct ThemeChoiceButton: View {
                         }
                     }
 
-                Text(theme.title)
+                Text(LocalizedStringKey(theme.title))
                     .font(.caption.weight(.semibold))
                     .lineLimit(1)
             }
@@ -2192,7 +2279,7 @@ private struct StatusRow: View {
         HStack(spacing: 10) {
             Image(systemName: icon)
             VStack(alignment: .leading, spacing: 2) {
-                Text(title)
+                Text(LocalizedStringKey(title))
                 Text(detail).font(.caption).foregroundStyle(.secondary)
             }
             Spacer()
@@ -2299,4 +2386,14 @@ private struct EqualizerGraph: View {
         }
         .accessibilityLabel("10 band equalizer graph")
     }
+}
+
+private struct DiagnosticsFileExport: UIViewControllerRepresentable {
+    func makeUIViewController(context: Context) -> UIDocumentPickerViewController {
+        UIDocumentPickerViewController(
+            forExporting: [ResonanceDiagnostics.shared.diagnosticsFileURL], asCopy: true
+        )
+    }
+
+    func updateUIViewController(_ controller: UIDocumentPickerViewController, context: Context) {}
 }

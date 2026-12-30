@@ -1,5 +1,11 @@
 # MeiKyo 鳴響 — Project Resonance
 
+## MeiKyo 1.x parity update — 2026-12-30
+
+Source only. The last documented Apple submission was 1.2.3 (408) on December 18. Review status has not been rechecked. Project defaults remain 1.2.1 (373). Do not change version numbers or release settings without direction.
+
+This update brings the Mac's CarPlay, battery, library and interruption recovery changes forward, plus diagnostic controls, password visibility, VoiceOver actions and English, Spanish, French, Japanese and Simplified Chinese catalogs. Settings navigation is unchanged. See [the handoff](Docs/WORK-QUEUE.md) for the remaining checks.
+
 ## MeiKyo 2.0 roadmap
 
 The [shared Android and iOS plan](Docs/WORK-QUEUE.md#meikyo-20-roadmap) covers optional audio processing, smart playlists, personalized mixes, automatic offline downloads and additional music sources. The work queue lists all ten planned features and validation steps. Effort estimates apply to Android only. Current release work continues below.

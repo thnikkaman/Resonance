@@ -117,6 +117,7 @@ struct LibraryView: View {
             }
         }
         .navigationTitle(library.grouping == .artists ? "Library" : library.grouping.rawValue)
+        .transparentDetailNavigation()
         .toolbarTitleDisplayMode(.inline)
         .background {
             ResonanceThemeBackdrop()
@@ -222,7 +223,7 @@ struct LibraryOptionsSheet: View {
                     Button {
                         Task { await library.scanSharedMusicFolder(forceMetadataRefresh: true) }
                     } label: {
-                        Label(library.isScanning ? "Refreshing Library…" : "Refresh Genre Tags", systemImage: "arrow.clockwise")
+                        Label(LocalizedStringKey(library.isScanning ? "Refreshing Library…" : "Refresh Genre Tags"), systemImage: "arrow.clockwise")
                     }
                     .disabled(library.isScanning)
                 }
@@ -230,7 +231,7 @@ struct LibraryOptionsSheet: View {
                 Section("Browse Library By") {
                     Picker("Library grouping", selection: $draftGrouping) {
                         ForEach(LibraryGrouping.allCases) { grouping in
-                            Text(grouping.rawValue).tag(grouping)
+                            Text(LocalizedStringKey(grouping.rawValue)).tag(grouping)
                         }
                     }
                     .pickerStyle(.inline)
@@ -242,14 +243,14 @@ struct LibraryOptionsSheet: View {
                         if draftGrouping == .albums || draftGrouping == .songs || draftGrouping == .favorites {
                             Picker("Sort by", selection: $draftSort) {
                                 ForEach(LibrarySort.allCases) { sort in
-                                    Text(sort.rawValue).tag(sort)
+                                    Text(LocalizedStringKey(sort.rawValue)).tag(sort)
                                 }
                             }
                         }
                         Picker("Sort direction", selection: $draftSortDirection) {
                             ForEach(SortDirection.allCases) { direction in
                                 Label(
-                                    direction.rawValue,
+                                    LocalizedStringKey(direction.rawValue),
                                     systemImage: direction == .ascending ? "arrow.up" : "arrow.down"
                                 )
                                 .tag(direction)
@@ -262,7 +263,7 @@ struct LibraryOptionsSheet: View {
                 Section("View Style") {
                     Picker("Library view style", selection: $draftLayout) {
                         ForEach(AlbumLayout.allCases) { layout in
-                            Text(layout.displayName).tag(layout)
+                            Text(LocalizedStringKey(layout.displayName)).tag(layout)
                         }
                     }
                     .pickerStyle(.inline)
@@ -272,12 +273,12 @@ struct LibraryOptionsSheet: View {
                 Section("View Options") {
                     Picker("Artwork size", selection: $draftThumbnailSize) {
                         ForEach(LibraryThumbnailSize.allCases) { size in
-                            Text(size.rawValue).tag(size)
+                            Text(LocalizedStringKey(size.rawValue)).tag(size)
                         }
                     }
                     Picker("Text size", selection: $draftTextSize) {
                         ForEach(LibraryTextSize.allCases) { size in
-                            Text(size.rawValue).tag(size)
+                            Text(LocalizedStringKey(size.rawValue)).tag(size)
                         }
                     }
                 }
@@ -324,7 +325,7 @@ struct LibraryBrowseFilters: View {
     var body: some View {
         Picker("Content", selection: $content) {
             ForEach(LibraryContent.allCases) { content in
-                Text(content.rawValue).tag(content)
+                Text(LocalizedStringKey(content.rawValue)).tag(content)
             }
         }
         Picker("Genre", selection: $genreID) {
@@ -428,14 +429,11 @@ struct ResonanceAlphabetGrid<Item: Identifiable, Tile: View>: View {
         }
     }
 
-    private var firstRowNeedsHeaderSpace: Bool {
-        entries.first?.rowNeedsHeaderSpace == true
-    }
-
     var body: some View {
+        let gridEntries = entries
         LazyVGrid(columns: columns, alignment: .leading, spacing: ResonanceGridMetrics.rowSpacing) {
             if let leadingContent {
-                if firstRowNeedsHeaderSpace {
+                if gridEntries.first?.rowNeedsHeaderSpace == true {
                     VStack(alignment: .leading, spacing: 0) {
                         Color.clear.frame(height: 22)
                         leadingContent
@@ -445,7 +443,7 @@ struct ResonanceAlphabetGrid<Item: Identifiable, Tile: View>: View {
                 }
             }
 
-            ForEach(entries) { entry in
+            ForEach(gridEntries) { entry in
                 VStack(alignment: .leading, spacing: 8) {
                     if entry.rowNeedsHeaderSpace {
                         if entry.isFirstInSection && !entry.sectionKey.isEmpty {
@@ -717,7 +715,23 @@ struct VerticalArtistIndex: View {
         }
         .frame(width: hitWidth)
         .frame(maxHeight: .infinity)
-        .accessibilityLabel("Alphabet index")
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("Jump to a letter")
+        .accessibilityValue(keys.indices.contains(selectedRow) ? keys[selectedRow] : "")
+        .accessibilityAdjustableAction { direction in
+            guard !keys.isEmpty else { return }
+            let step: Int
+            switch direction {
+            case .increment: step = 1
+            case .decrement: step = -1
+            @unknown default: return
+            }
+            selectedRow = min(keys.count - 1, max(0, selectedRow + step))
+            onSelect(keys[selectedRow])
+        }
+        .accessibilityAction {
+            if keys.indices.contains(selectedRow) { onSelect(keys[selectedRow]) }
+        }
     }
 
     private func selectRow(
@@ -1157,7 +1171,7 @@ struct ArtistAlbumLayoutToggle: View {
                 settings.artistAlbumLayout = layout
             }
         } label: {
-            Label(layout.rawValue, systemImage: systemImage)
+            Label(LocalizedStringKey(layout.rawValue), systemImage: systemImage)
                 .font(.caption.weight(.semibold))
                 .frame(maxWidth: .infinity)
                 .padding(.vertical, 6)
@@ -1260,6 +1274,7 @@ struct ArtistDetailView: View {
                 VStack(spacing: 4) {
                     if settings.focusAlbumArt {
                         ArtworkView(data: liveArtist.artworkData, embedded: liveArtist.artworkIsEmbedded, size: 360, showWarningBorder: false)
+                        .resonanceHeroArtworkSwipe()
                             .aspectRatio(1, contentMode: .fit)
                             .frame(maxWidth: .infinity)
                         HStack(spacing: 6) {
@@ -1293,6 +1308,7 @@ struct ArtistDetailView: View {
                             size: 158,
                             showWarningBorder: false
                         )
+                        .resonanceHeroArtworkSwipe()
 
                         VStack(spacing: 6) {
                             ResonanceHeroActionButton(title: "Edit", systemImage: "pencil", tint: settings.accentColor, prominent: false) {
@@ -1328,7 +1344,7 @@ struct ArtistDetailView: View {
             VStack(spacing: 2) {
                 Picker("Album sort", selection: $settings.artistAlbumSort) {
                     ForEach(ArtistAlbumSort.allCases) { sort in
-                        Text(sort.rawValue).tag(sort)
+                        Text(LocalizedStringKey(sort.rawValue)).tag(sort)
                     }
                 }
                 .pickerStyle(.menu)
@@ -1520,7 +1536,7 @@ struct ArtistDetailView: View {
         }
         .navigationBarTitleDisplayMode(.inline)
         .transparentDetailNavigation()
-        .resonanceDetailTabNavigation()
+        .resonanceDetailTabNavigation(artworkOnly: true)
         .toolbar {
             ToolbarItem(placement: .topBarLeading) {
                 if !layeredNavigation {

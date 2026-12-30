@@ -110,11 +110,30 @@ final class LibraryStore: ObservableObject {
     }
     @Published var isScanning = false
     @Published var searchText = ""
-    @Published var grouping: LibraryGrouping = .artists
-    @Published var sortDirection: SortDirection = .ascending
-    @Published var content: LibraryContent = .all { didSet { updateBrowseSelection() } }
-    @Published var genreID: String? { didSet { updateBrowseSelection() } }
-    @Published var sort: LibrarySort = .title { didSet { invalidateBrowseCaches() } }
+    @Published var grouping: LibraryGrouping = .artists {
+        didSet { UserDefaults.standard.set(grouping.rawValue, forKey: PersistenceKey.grouping) }
+    }
+    @Published var sortDirection: SortDirection = .ascending {
+        didSet { UserDefaults.standard.set(sortDirection.rawValue, forKey: PersistenceKey.sortDirection) }
+    }
+    @Published var content: LibraryContent = .all {
+        didSet {
+            UserDefaults.standard.set(content.rawValue, forKey: PersistenceKey.content)
+            updateBrowseSelection()
+        }
+    }
+    @Published var genreID: String? {
+        didSet {
+            UserDefaults.standard.set(genreID, forKey: PersistenceKey.genreID)
+            updateBrowseSelection()
+        }
+    }
+    @Published var sort: LibrarySort = .title {
+        didSet {
+            UserDefaults.standard.set(sort.rawValue, forKey: PersistenceKey.sort)
+            invalidateBrowseCaches()
+        }
+    }
     @Published private(set) var genres: [LibraryGenre] = []
     @Published private(set) var taggedAudiobookAlbumKeys: Set<String> = []
     @Published private(set) var lastSharedFolderScan: Date?
@@ -133,6 +152,7 @@ final class LibraryStore: ObservableObject {
             browseRevision &+= 1
         }
     }
+    private var downloadedCatalogMetadata: [UUID: TrackMetadataOverride] = [:]
     @Published private(set) var artistMetadataOverrides: [String: ArtistMetadataOverride] = [:] {
         didSet {
             invalidateBrowseCaches()
@@ -177,14 +197,26 @@ final class LibraryStore: ObservableObject {
         static let recentPlays = "resonance.recentPlayDates"
         static let playlists = "resonance.playlists"
         static let ignoredLocalPaths = "resonance.ignoredLocalPaths"
+        static let grouping = "resonance.library.grouping"
+        static let sortDirection = "resonance.library.sortDirection"
+        static let content = "resonance.library.content"
+        static let genreID = "resonance.library.genreID"
+        static let sort = "resonance.library.sort"
     }
 
     init() {
+        let defaults = UserDefaults.standard
+        grouping = defaults.string(forKey: PersistenceKey.grouping).flatMap(LibraryGrouping.init(rawValue:)) ?? .artists
+        sortDirection = defaults.string(forKey: PersistenceKey.sortDirection).flatMap(SortDirection.init(rawValue:)) ?? .ascending
+        content = defaults.string(forKey: PersistenceKey.content).flatMap(LibraryContent.init(rawValue:)) ?? .all
+        genreID = defaults.string(forKey: PersistenceKey.genreID)
+        sort = defaults.string(forKey: PersistenceKey.sort).flatMap(LibrarySort.init(rawValue:)) ?? .title
         restorePersistentMusicFolderAccess()
         favoriteTrackIDs = Self.loadFavoriteIDs()
         recentPlayDates = Self.loadRecentPlayDates()
         playlists = Self.loadPlaylists()
         metadataOverrides = Self.loadMetadataOverrides()
+        downloadedCatalogMetadata = Self.loadDownloadedCatalogMetadata()
         artistMetadataOverrides = Self.loadArtistMetadataOverrides()
         ignoredLocalPaths = Self.loadIgnoredLocalPaths()
     }
@@ -515,8 +547,16 @@ final class LibraryStore: ObservableObject {
         await scanDocuments(forceMetadataRefresh: forceMetadataRefresh)
     }
 
-    func refreshDownloadedTrack(at url: URL, parsedTrack: Track? = nil) async {
-        await refreshDownloadedTracks([(url: url, parsedTrack: parsedTrack)])
+    func refreshDownloadedTrack(
+        at url: URL,
+        parsedTrack: Track? = nil,
+        catalogTrack: Track? = nil
+    ) async {
+        await refreshDownloadedTracks([(
+            url: url,
+            parsedTrack: parsedTrack,
+            catalogTrack: catalogTrack
+        )])
     }
 
     /// Applies several completed downloads as one visible library update. A
@@ -524,31 +564,76 @@ final class LibraryStore: ObservableObject {
     /// snapshot mutation for every file; that turns a network transfer into a
     /// sustained main-actor workload even when the visualizer is closed.
     func refreshDownloadedTracks(
-        _ refreshes: [(url: URL, parsedTrack: Track?)]
+        _ refreshes: [(url: URL, parsedTrack: Track?, catalogTrack: Track?)]
     ) async {
-        guard !refreshes.isEmpty else { return }
+        guard !refreshes.isEmpty else {
+            ResonanceDiagnostics.shared.recordDeferredAlways(
+                "library.download_refresh.empty_request"
+            )
+            return
+        }
+        ResonanceDiagnostics.shared.recordDeferredAlways(
+            "library.download_refresh.begin",
+            details: [
+                "requestedCount": String(refreshes.count),
+                "beforeTrackCount": String(tracks.count),
+                "contentFilter": content.rawValue,
+                "genreFilterActive": String(genreID != nil),
+                "genreFilterID": genreID ?? "none",
+                "searchActive": String(!searchText.isEmpty),
+                "grouping": String(describing: grouping)
+            ]
+        )
         // Invalidate an in-flight scan before any asynchronous rereads or
         // database writes. Otherwise that scan could publish its older
         // snapshot after this targeted refresh completes.
         libraryMutationGeneration &+= 1
         var refreshedCount = 0
         var addedCount = 0
+        var unsupportedExtensionCount = 0
+        var missingMetadataCount = 0
+        var catalogMetadataCount = 0
+        var artistMismatchCount = 0
+        var albumArtistMismatchCount = 0
+        var albumMismatchCount = 0
         var updatedTracks = tracks
+        var databaseUpdates: [Track] = []
+        databaseUpdates.reserveCapacity(refreshes.count)
         for refresh in refreshes {
             let url = refresh.url
-            guard MetadataReader.supportedExtensions.contains(url.pathExtension.lowercased()) else { continue }
+            guard MetadataReader.supportedExtensions.contains(url.pathExtension.lowercased()) else {
+                unsupportedExtensionCount += 1
+                continue
+            }
             // Download finalization already knows the destination inside the
             // app's Documents folder. Resolving symlinks here performs
             // synchronous file system work on the main actor and can trip the
             // iOS watchdog while a large background batch is completing.
             let path = normalizedDownloadPath(url)
             let parsed: Track?
-            if let parsedTrack = refresh.parsedTrack {
+            if let catalogTrack = refresh.catalogTrack {
+                parsed = catalogTrack
+                catalogMetadataCount += 1
+                if let fileTrack = refresh.parsedTrack {
+                    if fileTrack.artist.localizedCaseInsensitiveCompare(catalogTrack.artist) != .orderedSame {
+                        artistMismatchCount += 1
+                    }
+                    if fileTrack.albumArtist.localizedCaseInsensitiveCompare(catalogTrack.albumArtist) != .orderedSame {
+                        albumArtistMismatchCount += 1
+                    }
+                    if fileTrack.album.localizedCaseInsensitiveCompare(catalogTrack.album) != .orderedSame {
+                        albumMismatchCount += 1
+                    }
+                }
+            } else if let parsedTrack = refresh.parsedTrack {
                 parsed = parsedTrack
             } else {
                 parsed = await reader.track(from: url)
             }
-            guard let parsed else { continue }
+            guard let parsed else {
+                missingMetadataCount += 1
+                continue
+            }
             let existingIndex = updatedTracks.firstIndex { track in
                 guard let fileURL = track.fileURL else { return false }
                 return normalizedDownloadPath(fileURL) == path
@@ -564,10 +649,47 @@ final class LibraryStore: ObservableObject {
             }
             ignoredLocalPaths.remove(path)
             knownModificationDates[path] = modificationDate(for: url)
-            await database.upsert(refreshed)
+            if refresh.catalogTrack != nil {
+                downloadedCatalogMetadata[refreshed.id] = Self.catalogMetadataOverride(from: parsed)
+            }
+            databaseUpdates.append(refreshed)
             refreshedCount += 1
         }
-        guard refreshedCount > 0 else { return }
+        guard refreshedCount > 0 else {
+            ResonanceDiagnostics.shared.recordDeferredAlways(
+                "library.download_refresh.end",
+                details: [
+                    "result": "no_tracks_indexed",
+                    "requestedCount": String(refreshes.count),
+                    "unsupportedExtensions": String(unsupportedExtensionCount),
+                    "missingMetadata": String(missingMetadataCount),
+                    "trackCount": String(tracks.count)
+                ]
+            )
+            return
+        }
+        if catalogMetadataCount > 0 {
+            persistDownloadedCatalogMetadata()
+            ResonanceDiagnostics.shared.recordDeferredAlways(
+                "library.download_refresh.catalog_metadata",
+                details: [
+                    "trackCount": String(catalogMetadataCount),
+                    "artistMismatches": String(artistMismatchCount),
+                    "albumArtistMismatches": String(albumArtistMismatchCount),
+                    "albumMismatches": String(albumMismatchCount)
+                ]
+            )
+        }
+        let databaseWriteStart = Date()
+        let databaseWriteSucceeded = await database.upsert(databaseUpdates)
+        ResonanceDiagnostics.shared.recordDeferredAlways(
+            "library.download_refresh.database_batch",
+            details: [
+                "trackCount": String(databaseUpdates.count),
+                "durationMs": String(Int(Date().timeIntervalSince(databaseWriteStart) * 1_000)),
+                "committed": String(databaseWriteSucceeded)
+            ]
+        )
         tracks = updatedTracks
         sharedFolderTrackCount += addedCount
         persistIgnoredLocalPaths()
@@ -575,6 +697,24 @@ final class LibraryStore: ObservableObject {
         persistDisplaySnapshot()
         lastSharedFolderScan = Date()
         scanStatus = "Indexed \(tracks.count) track\(tracks.count == 1 ? "" : "s")"
+        ResonanceDiagnostics.shared.recordDeferredAlways(
+            "library.download_refresh.end",
+            details: [
+                "result": "indexed",
+                "requestedCount": String(refreshes.count),
+                "refreshedCount": String(refreshedCount),
+                "addedCount": String(addedCount),
+                "updatedCount": String(refreshedCount - addedCount),
+                "unsupportedExtensions": String(unsupportedExtensionCount),
+                "missingMetadata": String(missingMetadataCount),
+                "trackCount": String(tracks.count),
+                "contentFilter": content.rawValue,
+                "genreFilterActive": String(genreID != nil),
+                "genreFilterID": genreID ?? "none",
+                "searchActive": String(!searchText.isEmpty),
+                "grouping": String(describing: grouping)
+            ]
+        )
     }
 
     func beginDisplaySnapshotDeferral() {
@@ -1271,7 +1411,7 @@ final class LibraryStore: ObservableObject {
         // track helper repeatedly rewrites the database/display snapshot and
         // republishes the entire library for every track; a large album save
         // can otherwise make the player feel stalled while it catches up.
-        await refreshDownloadedTracks(successfulRequests.map { (url: $0.url, parsedTrack: nil) })
+        await refreshDownloadedTracks(successfulRequests.map { (url: $0.url, parsedTrack: nil, catalogTrack: nil) })
         for request in successfulRequests {
             ResonanceDiagnostics.shared.recordDeferredAlways(
                 "library.metadata.reread.completed",
@@ -1309,14 +1449,23 @@ final class LibraryStore: ObservableObject {
     }
 
     func removeTracks(_ tracksToRemove: [Track], deletingFiles: Bool) async {
-        let ids = Set(tracksToRemove.map(\.id))
-        let removed = tracks.filter { ids.contains($0.id) }
+        let requestedIDs = Set(tracksToRemove.map(\.id))
+        let requestedTracks = tracks.filter { requestedIDs.contains($0.id) }
+        guard !requestedTracks.isEmpty else { return }
+
+        // Album artist browsing collapses duplicate local copies into one row.
+        // Expand removals back to every local record for the selected logical
+        // track so deleting an album also removes copies hidden by that view.
+        let requestedTrackKeys = Set(requestedTracks.map(Self.albumArtistTrackIdentity))
+        let removed = tracks.filter { requestedTrackKeys.contains(Self.albumArtistTrackIdentity($0)) }
+        let ids = Set(removed.map(\.id))
         guard !removed.isEmpty else { return }
         libraryMutationGeneration &+= 1
         tracks.removeAll { ids.contains($0.id) }
         favoriteTrackIDs.subtract(ids)
         recentPlayDates = recentPlayDates.filter { !ids.contains($0.key) }
         metadataOverrides = metadataOverrides.filter { !ids.contains($0.key) }
+        downloadedCatalogMetadata = downloadedCatalogMetadata.filter { !ids.contains($0.key) }
         for index in playlists.indices {
             playlists[index].trackIDs.removeAll { ids.contains($0) }
         }
@@ -1324,6 +1473,7 @@ final class LibraryStore: ObservableObject {
         persistRecentPlays()
         persistPlaylists()
         persistMetadataOverrides()
+        persistDownloadedCatalogMetadata()
         var deletedCount = 0
         var failedDeleteCount = 0
         var missingCount = 0
@@ -1333,7 +1483,7 @@ final class LibraryStore: ObservableObject {
             if deletingFiles {
                 ignoredLocalPaths.remove(path)
                 do {
-                    let result = try ExternalFileCoordinator.write(at: url) { coordinatedURL -> FileDeletionResult in
+                    let result = try ExternalFileCoordinator.write(at: url, options: .forDeleting) { coordinatedURL -> FileDeletionResult in
                         guard FileManager.default.fileExists(atPath: coordinatedURL.path) else { return .missing }
                         try FileManager.default.removeItem(at: coordinatedURL)
                         return .deleted
@@ -1353,7 +1503,13 @@ final class LibraryStore: ObservableObject {
             ResonanceDiagnostics.shared.recordDeferred(
                 "library.fileDelete",
                 details: [
-                    "requested": String(removed.filter { $0.fileURL != nil }.count),
+                    "requested": String(requestedTracks.filter { $0.fileURL != nil }.count),
+                    "expanded": String(removed.filter { $0.fileURL != nil }.count),
+                    "duplicateCopiesIncluded": String(max(
+                        0,
+                        removed.filter { $0.fileURL != nil }.count - requestedTracks.filter { $0.fileURL != nil }.count
+                    )),
+                    "persistentMusicFolder": String(usesPersistentMusicFolder),
                     "deleted": String(deletedCount),
                     "missing": String(missingCount),
                     "failed": String(failedDeleteCount)
@@ -1969,6 +2125,7 @@ final class LibraryStore: ObservableObject {
     ) -> Artist {
         let key = artistOverrideKey(name: name, useAlbumArtist: useAlbumArtist)
         let artworkOverride = artistMetadataOverrides[key]
+        let browseTracks = useAlbumArtist ? deduplicatedAlbumArtistTracks(tracks) : tracks
         let hasTrackOverride = tracks.contains { track in
             guard let override = metadataOverrides[track.id] else { return false }
             return useAlbumArtist ? override.albumArtist != nil : override.artist != nil
@@ -1976,7 +2133,7 @@ final class LibraryStore: ObservableObject {
         return Artist(
             id: key,
             name: name,
-            albums: makeAlbums(from: tracks, variousAlbumKeys: variousAlbumKeys),
+            albums: makeAlbums(from: browseTracks, variousAlbumKeys: variousAlbumKeys),
             usesAlbumArtist: useAlbumArtist,
             customArtworkData: artworkOverride?.artworkData,
             hasArtworkOverride: artworkOverride?.hasArtworkOverride ?? false,
@@ -1994,6 +2151,42 @@ final class LibraryStore: ObservableObject {
         let mixedKey = LibraryBrowseGrouping.mixedArtistAlbumIdentity(for: track)
         if variousKeys.contains(mixedKey) { return "various|\(mixedKey)" }
         return "\(track.albumArtist)|\(track.album)"
+    }
+
+    /// An album-artist page can contain duplicate local copies with different
+    /// track-artist tags. Keep one row for a matching album position and prefer
+    /// the catalog-backed copy, which preserves the streaming catalog's tags.
+    private func deduplicatedAlbumArtistTracks(_ source: [Track]) -> [Track] {
+        let groups = Dictionary(grouping: source, by: Self.albumArtistTrackIdentity)
+        let selected = groups.values.compactMap { candidates in
+            candidates.sorted { lhs, rhs in
+                let lhsHasCatalogMetadata = downloadedCatalogMetadata[lhs.id] != nil
+                let rhsHasCatalogMetadata = downloadedCatalogMetadata[rhs.id] != nil
+                if lhsHasCatalogMetadata != rhsHasCatalogMetadata {
+                    return lhsHasCatalogMetadata
+                }
+                let lhsArtistIsDistinct = Self.normalizedArtistKey(lhs.artist) != Self.normalizedArtistKey(lhs.albumArtist)
+                let rhsArtistIsDistinct = Self.normalizedArtistKey(rhs.artist) != Self.normalizedArtistKey(rhs.albumArtist)
+                if lhsArtistIsDistinct != rhsArtistIsDistinct {
+                    return lhsArtistIsDistinct
+                }
+                return lhs.id.uuidString < rhs.id.uuidString
+            }.first
+        }
+        return selected.sorted {
+            ($0.discNumber, $0.trackNumber, $0.title, $0.id.uuidString)
+                < ($1.discNumber, $1.trackNumber, $1.title, $1.id.uuidString)
+        }
+    }
+
+    private nonisolated static func albumArtistTrackIdentity(_ track: Track) -> String {
+        [
+            normalizedArtistKey(track.albumArtist),
+            normalizedArtistKey(track.album),
+            String(track.discNumber),
+            String(track.trackNumber),
+            normalizedArtistKey(track.title)
+        ].joined(separator: "|")
     }
 
     private func makeAlbums(from tracks: [Track], variousAlbumKeys: Set<String> = []) -> [Album] {
@@ -2014,11 +2207,24 @@ final class LibraryStore: ObservableObject {
     }
 
     private nonisolated static func mixedArtistAlbumKeys(in tracks: [Track]) -> Set<String> {
-        LibraryBrowseGrouping.mixedArtistAlbumKeys(
-            in: tracks,
-            albumIdentity: LibraryBrowseGrouping.mixedArtistAlbumIdentity,
-            artistIdentity: { $0.artist.trimmingCharacters(in: .whitespacesAndNewlines).lowercased() }
-        )
+        Dictionary(grouping: tracks, by: LibraryBrowseGrouping.mixedArtistAlbumIdentity)
+            .compactMap { key, albumTracks -> String? in
+                let trackArtists = Set(albumTracks.map { normalizedArtistKey($0.artist) }.filter { !$0.isEmpty })
+                let albumArtists = Set(albumTracks.map { normalizedArtistKey($0.albumArtist) }.filter { !$0.isEmpty })
+                let hasExplicitVariousAlbumArtist = albumArtists.contains { ["various artists", "various artist", "various", "va"].contains($0) }
+                // A mismatch between track artist and a single named album
+                // artist is normal (for example, Jimi Hendrix on a Jimi Hendrix
+                // Experience album). Only an explicit Various label or
+                // multiple album-artist values signals a compilation.
+                return hasExplicitVariousAlbumArtist || (trackArtists.count > 1 && albumArtists.count > 1)
+                    ? key
+                    : nil
+            }
+            .reduce(into: Set<String>()) { result, key in result.insert(key) }
+    }
+
+    private nonisolated static func normalizedArtistKey(_ value: String) -> String {
+        value.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
     }
 
     private func cleanPersistedCollections() {
@@ -2026,13 +2232,53 @@ final class LibraryStore: ObservableObject {
         favoriteTrackIDs.formIntersection(validIDs)
         recentPlayDates = recentPlayDates.filter { validIDs.contains($0.key) }
         metadataOverrides = metadataOverrides.filter { validIDs.contains($0.key) }
+        downloadedCatalogMetadata = downloadedCatalogMetadata.filter { validIDs.contains($0.key) }
         persistFavorites()
         persistRecentPlays()
         persistMetadataOverrides()
+        persistDownloadedCatalogMetadata()
     }
 
     private func applyMetadataOverride(_ track: Track) -> Track {
-        metadataOverrides[track.id]?.applying(to: track) ?? track
+        let catalogTrack = downloadedCatalogMetadata[track.id]?.applying(to: track) ?? track
+        return metadataOverrides[track.id]?.applying(to: catalogTrack) ?? catalogTrack
+    }
+
+    private static func catalogMetadataOverride(from track: Track) -> TrackMetadataOverride {
+        return TrackMetadataOverride(
+            title: track.title,
+            artist: track.artist,
+            albumArtist: track.albumArtist,
+            album: track.album,
+            trackNumber: track.trackNumber,
+            discNumber: track.discNumber,
+            releaseYear: track.releaseYear,
+            artworkData: nil,
+            artworkFileName: nil
+        )
+    }
+
+    private nonisolated static var downloadedCatalogMetadataURL: URL {
+        let base = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
+        try? FileManager.default.createDirectory(at: base, withIntermediateDirectories: true)
+        return base.appendingPathComponent("downloaded-catalog-metadata.json")
+    }
+
+    private func persistDownloadedCatalogMetadata() {
+        let stored = Dictionary(uniqueKeysWithValues: downloadedCatalogMetadata.map { ($0.key.uuidString, $0.value) })
+        guard let data = try? JSONEncoder().encode(stored) else { return }
+        try? data.write(to: Self.downloadedCatalogMetadataURL, options: .atomic)
+    }
+
+    private static func loadDownloadedCatalogMetadata() -> [UUID: TrackMetadataOverride] {
+        guard let data = try? Data(contentsOf: downloadedCatalogMetadataURL),
+              let stored = try? JSONDecoder().decode([String: TrackMetadataOverride].self, from: data) else { return [:] }
+        var result: [UUID: TrackMetadataOverride] = [:]
+        for (key, value) in stored {
+            guard let id = UUID(uuidString: key) else { continue }
+            result[id] = value
+        }
+        return result
     }
 
     private func persistFavorites() {

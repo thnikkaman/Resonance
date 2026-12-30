@@ -80,6 +80,10 @@ struct AudiobookPlaybackBookmark: Identifiable, Codable, Hashable, Sendable {
 final class PlaybackProgress: ObservableObject {
   @Published private(set) var elapsed = 0.0
 
+  init(elapsed: Double = 0) {
+    self.elapsed = elapsed
+  }
+
   fileprivate func update(elapsed: Double) {
     self.elapsed = elapsed
   }
@@ -99,7 +103,15 @@ final class PlayerController: NSObject, ObservableObject {
   let equalizer = PlaybackEqualizer()
   private let castService = GoogleCastPlaybackService.shared
   private var isCastingPlayback = false
-  @Published private(set) var currentTrack: Track?
+  @Published private(set) var currentTrack: Track? {
+    didSet {
+      if oldValue?.id != currentTrack?.id || oldValue?.remoteArtworkSource != currentTrack?.remoteArtworkSource {
+        resolveCurrentCover()
+      }
+    }
+  }
+  private var currentCoverTask: Task<Void, Never>?
+  @Published private var currentCover: (source: RemoteArtworkSource, data: Data)?
   @Published private(set) var nowPlayingPresentationRequest = 0
   @Published private(set) var isPlaying = false
   private(set) var elapsed = 0.0 {
@@ -160,6 +172,16 @@ final class PlayerController: NSObject, ObservableObject {
   private var activeBackend: ActiveBackend = .none
   private var audioPlayer: AVAudioPlayer?
   private var audioRouteObserver: NSObjectProtocol?
+  private var audioInterruptionObserver: NSObjectProtocol?
+  private var audioSessionInactiveObserver: NSObjectProtocol?
+  private var audioSessionActiveObserver: NSObjectProtocol?
+  private var audioResumptionRecommendationObserver: NSObjectProtocol?
+  private var secondaryAudioHintObserver: NSObjectProtocol?
+  private var interruptedPlayback: (trackID: UUID, playbackGeneration: Int, controlIntentGeneration: Int)?
+  private var interruptionRecoveryTask: Task<Void, Never>?
+  private var interruptionRecoveryGeneration = 0
+  private var interruptionSystemAllowsResume = false
+  private var interruptionBackgroundTask = UIBackgroundTaskIdentifier.invalid
   private var audioRouteRecoveryTask: Task<Void, Never>?
   private var audioRouteRecoveryGeneration = 0
   private var playbackControlIntentGeneration = 0
@@ -291,6 +313,7 @@ final class PlayerController: NSObject, ObservableObject {
     configureSession()
     configureRemoteCommands()
     observeAudioRouteChanges()
+    observeAudioInterruptions()
   }
 
   var upcomingTracks: [Track] {
@@ -481,12 +504,29 @@ final class PlayerController: NSObject, ObservableObject {
     }
   }
 
+  private func resolveCurrentCover() {
+    currentCoverTask?.cancel()
+    guard let track = currentTrack, let source = track.remoteArtworkSource else {
+      if currentCover != nil { currentCover = nil }
+      return
+    }
+    guard currentCover?.source != source else { return }
+    currentCoverTask = Task { [weak self] in
+      guard let data = await RemoteArtworkDataCache.shared.artwork(for: source),
+            !Task.isCancelled, let self, self.currentTrack?.id == track.id,
+            self.currentTrack?.remoteArtworkSource == source else { return }
+      self.currentCover = (source, data)
+      self.updateNowPlaying()
+    }
+  }
+
   func artworkData(for track: Track) -> Data? {
-    track.artworkData
+    if let currentCover, currentCover.source == track.remoteArtworkSource { return currentCover.data }
+    return track.artworkData
   }
 
   func artworkIsEmbedded(for track: Track) -> Bool {
-    track.artworkIsEmbedded
+    track.artworkIsEmbedded || (track.remoteArtworkSource != nil && artworkData(for: track) != nil)
   }
 
   func play(
@@ -583,7 +623,25 @@ final class PlayerController: NSObject, ObservableObject {
   }
 
   func play() {
-    guard currentTrack != nil, !isPlaying else { return }
+    guard let currentTrack else { return }
+    if interruptedPlayback != nil {
+      interruptedPlayback = nil
+      interruptionSystemAllowsResume = false
+      interruptionRecoveryTask?.cancel()
+      interruptionRecoveryTask = nil
+      interruptionRecoveryGeneration &+= 1
+      endInterruptionBackgroundTask(reason: "manual-play")
+    }
+    if isPlaying {
+      let outputIsActuallyPlaying = activeBackend != .gapless
+        || (gaplessEngine.isEngineRunning && gaplessEngine.isPlaying)
+      guard !outputIsActuallyPlaying else { return }
+      ResonanceDiagnostics.shared.record(
+        "playback.resume.recovering_stopped_graph",
+        details: ["engineRunning": String(gaplessEngine.isEngineRunning), "nodePlaying": String(gaplessEngine.isPlaying)]
+      )
+      isPlaying = false
+    }
     playbackControlIntentGeneration &+= 1
     if isCastingPlayback {
       castService.play()
@@ -594,8 +652,22 @@ final class PlayerController: NSObject, ObservableObject {
       updateNowPlaying()
       return
     }
+    do {
+      try AVAudioSession.sharedInstance().setActive(true)
+    } catch {
+      ResonanceDiagnostics.shared.recordDeferred(
+        "audio.session.resume.failed",
+        details: ["error": String(describing: type(of: error)), "backend": activeBackendLabel]
+      )
+      reportRuntimeError(source: "Audio Session", "Audio session activation failed: \(error.localizedDescription)")
+      return
+    }
     switch activeBackend {
     case .gapless:
+      guard gaplessEngine.isPrepared else {
+        _ = loadAndPlay(currentTrack, at: currentQueueIndex, startTime: elapsed, notifyTrackStarted: false)
+        return
+      }
       do {
         try gaplessEngine.play()
       } catch {
@@ -630,8 +702,16 @@ final class PlayerController: NSObject, ObservableObject {
   }
 
   func pause() {
-    guard isPlaying else { return }
     playbackControlIntentGeneration &+= 1
+    if interruptedPlayback != nil {
+      interruptedPlayback = nil
+      interruptionSystemAllowsResume = false
+      interruptionRecoveryTask?.cancel()
+      interruptionRecoveryTask = nil
+      interruptionRecoveryGeneration &+= 1
+      endInterruptionBackgroundTask(reason: "manual-pause")
+    }
+    guard isPlaying else { return }
     updateElapsedFromClock()
     saveAudiobookBookmarkIfNeeded()
     if isCastingPlayback {
@@ -672,6 +752,22 @@ final class PlayerController: NSObject, ObservableObject {
 
   func prepareForSceneActive() {
     audiobookSceneExitBookmarkSaved = false
+    guard interruptedPlayback != nil else { return }
+    guard resumePlaybackAfterAudioChangeEnabled else {
+      self.interruptedPlayback = nil
+      interruptionRecoveryTask?.cancel()
+      interruptionSystemAllowsResume = false
+      ResonanceDiagnostics.shared.recordDeferred(
+        "audio.session.interruption.foregroundRecovery",
+        details: ["result": "blocked", "reason": "setting-disabled"]
+      )
+      return
+    }
+    ResonanceDiagnostics.shared.recordDeferred(
+      "audio.session.interruption.foregroundRecovery",
+      details: ["result": "scheduled", "reason": "scene-became-active"]
+    )
+    scheduleInterruptionRecovery(reason: "scene-became-active")
   }
 
   func toggle() {
@@ -2945,10 +3041,463 @@ final class PlayerController: NSObject, ObservableObject {
     }
   }
 
+  private func observeAudioInterruptions() {
+    let session = AVAudioSession.sharedInstance()
+    audioInterruptionObserver = NotificationCenter.default.addObserver(
+      forName: AVAudioSession.interruptionNotification,
+      object: session,
+      queue: .main
+    ) { [weak self] notification in
+      Task { @MainActor in self?.handleAudioInterruption(notification) }
+    }
+    if #available(iOS 27.0, *) {
+      audioSessionInactiveObserver = NotificationCenter.default.addObserver(
+        forName: AVAudioSession.didBecomeInactiveNotification,
+        object: session,
+        queue: .main
+      ) { [weak self] notification in
+        guard let context = notification.userInfo?[AVAudioSession.deactivationContextKey]
+          as? AVAudioSession.DeactivationContext else {
+          ResonanceDiagnostics.shared.recordDeferred("audio.session.lifecycle.inactive", details: [
+            "context": "missing"
+          ])
+          return
+        }
+        Task { @MainActor in
+          switch context.source {
+          case .system:
+            ResonanceDiagnostics.shared.recordDeferred("audio.session.lifecycle.inactive", details: [
+              "source": "system",
+              "hasInterruptionContext": String(context.interruptionContext != nil)
+            ])
+            self?.captureInterruptedPlayback(event: "session-became-inactive")
+          case .app:
+            ResonanceDiagnostics.shared.recordDeferred("audio.session.lifecycle.inactive", details: [
+              "source": "app"
+            ])
+          @unknown default:
+            ResonanceDiagnostics.shared.recordDeferred("audio.session.lifecycle.inactive", details: [
+              "source": "unknown"
+            ])
+          }
+        }
+      }
+      audioSessionActiveObserver = NotificationCenter.default.addObserver(
+        forName: AVAudioSession.didBecomeActiveNotification,
+        object: session,
+        queue: .main
+      ) { _ in
+        ResonanceDiagnostics.shared.recordDeferred("audio.session.lifecycle.active")
+      }
+      audioResumptionRecommendationObserver = NotificationCenter.default.addObserver(
+        forName: AVAudioSession.resumptionRecommendationNotification,
+        object: session,
+        queue: .main
+      ) { [weak self] notification in
+        guard let context = notification.userInfo?[AVAudioSession.resumptionContextKey]
+          as? AVAudioSession.ResumptionContext else {
+          ResonanceDiagnostics.shared.recordDeferred("audio.session.resumption_recommendation", details: [
+            "result": "missing-context"
+          ])
+          return
+        }
+        Task { @MainActor in
+          switch context.recommendation {
+          case .shouldResume:
+            ResonanceDiagnostics.shared.recordDeferred("audio.session.resumption_recommendation", details: [
+              "recommendation": "should-resume",
+              "hasSavedIntent": String(self?.interruptedPlayback != nil)
+            ])
+            guard let self, self.interruptedPlayback != nil else { return }
+            guard self.resumePlaybackAfterAudioChangeEnabled else {
+              self.interruptedPlayback = nil
+              self.interruptionSystemAllowsResume = false
+              self.endInterruptionBackgroundTask(reason: "resume-disabled")
+              return
+            }
+            self.interruptionSystemAllowsResume = true
+            self.scheduleInterruptionRecovery(reason: "system-resumption-recommendation")
+          case .shouldNotResume:
+            ResonanceDiagnostics.shared.recordDeferred("audio.session.resumption_recommendation", details: [
+              "recommendation": "should-not-resume",
+              "hasSavedIntent": String(self?.interruptedPlayback != nil)
+            ])
+            guard let self else { return }
+            self.interruptedPlayback = nil
+            self.interruptionSystemAllowsResume = false
+            self.interruptionRecoveryTask?.cancel()
+            self.interruptionRecoveryTask = nil
+            self.endInterruptionBackgroundTask(reason: "system-recommended-no-resume")
+          @unknown default:
+            ResonanceDiagnostics.shared.recordDeferred("audio.session.resumption_recommendation", details: [
+              "recommendation": "unknown"
+            ])
+          }
+        }
+      }
+    }
+    secondaryAudioHintObserver = NotificationCenter.default.addObserver(
+      forName: AVAudioSession.silenceSecondaryAudioHintNotification,
+      object: AVAudioSession.sharedInstance(),
+      queue: .main
+    ) { [weak self] notification in
+      let raw = notification.userInfo?[AVAudioSessionSilenceSecondaryAudioHintTypeKey] as? UInt
+      let type = raw.flatMap(AVAudioSession.SilenceSecondaryAudioHintType.init(rawValue:))
+      Task { @MainActor in
+        guard let self else { return }
+        let hint = AVAudioSession.sharedInstance().secondaryAudioShouldBeSilencedHint
+        ResonanceDiagnostics.shared.recordDeferred("audio.session.secondary_audio_hint", details: [
+          "event": type == .begin ? "begin" : (type == .end ? "end" : "unknown"),
+          "silenced": String(hint),
+          "hasSavedIntent": String(self.interruptedPlayback != nil)
+        ])
+        if type == .end { self.scheduleInterruptionRecovery(reason: "secondary-audio-hint-ended") }
+      }
+    }
+  }
+
+  private func handleAudioInterruption(_ notification: Notification) {
+    guard let rawType = notification.userInfo?[AVAudioSessionInterruptionTypeKey] as? UInt,
+          let type = AVAudioSession.InterruptionType(rawValue: rawType) else {
+      ResonanceDiagnostics.shared.recordDeferred("audio.session.interruption.invalid")
+      return
+    }
+
+    switch type {
+    case .began:
+      captureInterruptedPlayback(event: "legacy-interruption-began")
+    case .ended:
+      let rawOptions = notification.userInfo?[AVAudioSessionInterruptionOptionKey] as? UInt ?? 0
+      let systemShouldResume = AVAudioSession.InterruptionOptions(rawValue: rawOptions).contains(.shouldResume)
+      if #available(iOS 27.0, *) {
+        ResonanceDiagnostics.shared.recordDeferred("audio.session.interruption.legacy_end_ignored", details: [
+          "systemShouldResume": String(systemShouldResume),
+          "reason": "use-resumption-recommendation"
+        ])
+        return
+      }
+      interruptionSystemAllowsResume = systemShouldResume
+      let anotherAppOwnsAudio = AVAudioSession.sharedInstance().secondaryAudioShouldBeSilencedHint
+      guard let interruptedPlayback else {
+        endInterruptionBackgroundTask(reason: "no-saved-playback")
+        ResonanceDiagnostics.shared.recordDeferred(
+          "audio.session.interruption.ended",
+          details: [
+            "systemShouldResume": String(systemShouldResume),
+            "anotherAppOwnsAudio": String(anotherAppOwnsAudio),
+            "resumeEnabled": String(resumePlaybackAfterAudioChangeEnabled),
+            "eligible": "false",
+            "reason": "no-saved-playback"
+          ]
+        )
+        return
+      }
+      guard resumePlaybackAfterAudioChangeEnabled else {
+        self.interruptedPlayback = nil
+        interruptionSystemAllowsResume = false
+        endInterruptionBackgroundTask(reason: "resume-disabled")
+        ResonanceDiagnostics.shared.recordDeferred(
+          "audio.session.interruption.ended",
+          details: ["eligible": "false", "reason": "setting-disabled"]
+        )
+        return
+      }
+      let eligible = currentTrack?.id == interruptedPlayback.trackID
+        && playbackGeneration == interruptedPlayback.playbackGeneration
+        && playbackControlIntentGeneration == interruptedPlayback.controlIntentGeneration
+      ResonanceDiagnostics.shared.recordDeferred(
+        "audio.session.interruption.ended",
+        details: [
+          "systemShouldResume": String(systemShouldResume),
+          "eligible": String(eligible),
+          "resumePolicy": eligible ? "saved-playback-intent" : "blocked-by-user-or-track-change",
+          "generation": String(playbackGeneration)
+        ]
+      )
+      if eligible {
+        scheduleInterruptionRecovery(reason: systemShouldResume ? "interruption-ended-system-resume" : "interruption-ended")
+      } else {
+        interruptionRecoveryTask?.cancel()
+        self.interruptedPlayback = nil
+        interruptionSystemAllowsResume = false
+        endInterruptionBackgroundTask(reason: "playback-intent-changed")
+      }
+    @unknown default:
+      ResonanceDiagnostics.shared.recordDeferred("audio.session.interruption.unknown")
+    }
+  }
+
+  private func captureInterruptedPlayback(event: String) {
+    guard interruptedPlayback == nil else {
+      ResonanceDiagnostics.shared.recordDeferred("audio.session.interruption.duplicate_begin", details: [
+        "event": event, "savedIntent": "true"
+      ])
+      return
+    }
+    interruptionRecoveryTask?.cancel()
+    interruptionRecoveryTask = nil
+    interruptionRecoveryGeneration &+= 1
+    interruptionSystemAllowsResume = false
+    guard isPlaying, let currentTrack else {
+      ResonanceDiagnostics.shared.recordDeferred("audio.session.interruption.began", details: [
+        "event": event,
+        "wasPlaying": "false",
+        "resumeEnabled": String(resumePlaybackAfterAudioChangeEnabled)
+      ])
+      return
+    }
+    let trackID = currentTrack.id
+    let generation = playbackGeneration
+    let resumeEnabled = resumePlaybackAfterAudioChangeEnabled
+    pause()
+    interruptedPlayback = resumeEnabled
+      ? (trackID, generation, playbackControlIntentGeneration)
+      : nil
+    if resumeEnabled {
+      beginInterruptionBackgroundTask()
+    } else {
+      endInterruptionBackgroundTask(reason: "resume-disabled")
+    }
+    ResonanceDiagnostics.shared.recordDeferred("audio.session.interruption.began", details: [
+      "event": event,
+      "wasPlaying": "true",
+      "resumeEnabled": String(resumeEnabled),
+      "savedPlaybackIntent": String(resumeEnabled),
+      "backend": activeBackendLabel,
+      "generation": String(generation),
+      "controlIntentGeneration": String(playbackControlIntentGeneration)
+    ])
+  }
+
+  private func scheduleInterruptionRecovery(reason: String) {
+    guard let saved = interruptedPlayback else { return }
+    guard resumePlaybackAfterAudioChangeEnabled else {
+      interruptedPlayback = nil
+      interruptionRecoveryTask?.cancel()
+      interruptionSystemAllowsResume = false
+      endInterruptionBackgroundTask(reason: "resume-disabled")
+      return
+    }
+    guard currentTrack?.id == saved.trackID,
+          playbackGeneration == saved.playbackGeneration,
+          playbackControlIntentGeneration == saved.controlIntentGeneration else {
+      interruptedPlayback = nil
+      interruptionRecoveryTask?.cancel()
+      interruptionSystemAllowsResume = false
+      endInterruptionBackgroundTask(reason: "playback-intent-changed")
+      ResonanceDiagnostics.shared.recordDeferred("audio.session.interruption.recovery", details: [
+        "result": "discarded", "reason": "playback-intent-changed", "event": reason
+      ])
+      return
+    }
+    interruptionRecoveryTask?.cancel()
+    interruptionRecoveryGeneration &+= 1
+    let recoveryGeneration = interruptionRecoveryGeneration
+    ResonanceDiagnostics.shared.recordDeferred("audio.session.interruption.recovery", details: [
+      "result": "scheduled", "event": reason, "delayMs": "350",
+      "anotherAppOwnsAudio": String(AVAudioSession.sharedInstance().secondaryAudioShouldBeSilencedHint),
+      "systemAllowsResume": String(interruptionSystemAllowsResume)
+    ])
+    interruptionRecoveryTask = Task { @MainActor [weak self] in
+      try? await Task.sleep(for: .milliseconds(350))
+      guard let self, !Task.isCancelled,
+            self.interruptionRecoveryGeneration == recoveryGeneration,
+            let currentSaved = self.interruptedPlayback else { return }
+      guard self.resumePlaybackAfterAudioChangeEnabled else {
+        self.interruptedPlayback = nil
+        self.interruptionSystemAllowsResume = false
+        self.endInterruptionBackgroundTask(reason: "resume-disabled")
+        return
+      }
+      guard self.currentTrack?.id == currentSaved.trackID,
+            self.playbackGeneration == currentSaved.playbackGeneration,
+            self.playbackControlIntentGeneration == currentSaved.controlIntentGeneration else {
+        self.interruptedPlayback = nil
+        self.interruptionSystemAllowsResume = false
+        self.endInterruptionBackgroundTask(reason: "playback-intent-changed")
+        ResonanceDiagnostics.shared.recordDeferred("audio.session.interruption.recovery", details: [
+          "result": "discarded", "reason": "playback-intent-changed-after-delay"
+        ])
+        return
+      }
+      let session = AVAudioSession.sharedInstance()
+      let allowWhileAudioHintIsSet = self.interruptionSystemAllowsResume
+      guard !session.secondaryAudioShouldBeSilencedHint || allowWhileAudioHintIsSet else {
+        ResonanceDiagnostics.shared.recordDeferred("audio.session.interruption.recovery", details: [
+          "result": "waiting-for-audio-focus", "event": reason,
+          "intentRetained": "true", "hint": "true", "systemAllowsResume": "false"
+        ])
+        self.interruptionRecoveryTask = nil
+        return
+      }
+      let resumed = self.resumeAfterAudioInterruption(allowWhileAudioHintIsSet: allowWhileAudioHintIsSet)
+      if resumed {
+        self.interruptedPlayback = nil
+        self.interruptionSystemAllowsResume = false
+        self.endInterruptionBackgroundTask(reason: "playback-resumed")
+        ResonanceDiagnostics.shared.recordDeferred("audio.session.interruption.recovery", details: [
+          "result": "resumed", "engineRunning": String(self.gaplessEngine.isEngineRunning),
+          "playerNodePlaying": String(self.gaplessEngine.isPlaying),
+          "systemAllowsResume": String(allowWhileAudioHintIsSet),
+          "audioHint": String(session.secondaryAudioShouldBeSilencedHint)
+        ])
+      } else {
+        self.retainInterruptedPlaybackForRetry()
+        ResonanceDiagnostics.shared.recordDeferred("audio.session.interruption.recovery", details: [
+          "result": "deferred", "reason": "session-or-engine-not-ready", "intentRetained": "true"
+        ])
+      }
+      self.interruptionRecoveryTask = nil
+    }
+  }
+
+  private func resumeAfterAudioInterruption(allowWhileAudioHintIsSet: Bool) -> Bool {
+    guard resumePlaybackAfterAudioChangeEnabled,
+          (!AVAudioSession.sharedInstance().secondaryAudioShouldBeSilencedHint || allowWhileAudioHintIsSet) else {
+      ResonanceDiagnostics.shared.recordDeferred(
+        "audio.session.interruption.recovery",
+        details: [
+          "result": "blocked",
+          "resumeEnabled": String(resumePlaybackAfterAudioChangeEnabled),
+          "anotherAppOwnsAudio": String(AVAudioSession.sharedInstance().secondaryAudioShouldBeSilencedHint),
+          "systemAllowsResume": String(allowWhileAudioHintIsSet)
+        ]
+      )
+      return false
+    }
+    guard let currentTrack else { return false }
+    guard activeBackend == .gapless, !isCastingPlayback else {
+      let savedControlIntentGeneration = playbackControlIntentGeneration
+      play()
+      if !isPlaying {
+        playbackControlIntentGeneration = savedControlIntentGeneration
+      }
+      let engineRunning = activeBackend != .gapless || gaplessEngine.isEngineRunning
+      let playerNodePlaying = activeBackend != .gapless || gaplessEngine.isPlaying
+      let outputPlaying = isPlaying && engineRunning && playerNodePlaying
+      ResonanceDiagnostics.shared.recordDeferred(
+        "audio.session.interruption.recovery",
+        details: [
+          "strategy": "normal-play",
+          "backend": activeBackendLabel,
+          "isPlaying": String(isPlaying),
+          "engineRunning": String(engineRunning),
+          "playerNodePlaying": String(playerNodePlaying),
+          "outputPlaying": String(outputPlaying),
+          "playbackRate": String(playbackRate)
+        ]
+      )
+      return outputPlaying
+    }
+
+    let resumePosition = elapsed
+    let priorGeneration = playbackGeneration
+    ResonanceDiagnostics.shared.recordDeferred(
+      "audio.session.interruption.recovery",
+      details: [
+        "strategy": "rebuild-gapless-graph",
+        "stage": "begin",
+        "generation": String(priorGeneration),
+        "engineRunning": String(gaplessEngine.isEngineRunning),
+        "nodePlaying": String(gaplessEngine.isPlaying),
+        "resumePosition": String(format: "%.3f", resumePosition)
+      ]
+    )
+
+    do {
+      try AVAudioSession.sharedInstance().setActive(true)
+      ResonanceDiagnostics.shared.recordDeferred(
+        "audio.session.interruption.recovery",
+        details: ["strategy": "rebuild-gapless-graph", "stage": "session-activated"]
+      )
+    } catch {
+      ResonanceDiagnostics.shared.recordDeferred(
+        "audio.session.interruption.recovery",
+        details: [
+          "strategy": "rebuild-gapless-graph",
+          "stage": "session-activation-failed",
+          "generation": String(priorGeneration),
+          "errorType": String(describing: type(of: error))
+        ]
+      )
+      reportRuntimeError(source: "Audio Session", "Audio session activation failed after an interruption: \(error.localizedDescription)")
+      return false
+    }
+
+    let restored = loadAndPlay(
+      currentTrack,
+      at: currentQueueIndex,
+      startTime: resumePosition,
+      notifyTrackStarted: false
+    )
+    let engineRunning = gaplessEngine.isEngineRunning
+    let playerNodePlaying = gaplessEngine.isPlaying
+    let outputPlaying = restored && isPlaying && engineRunning && playerNodePlaying
+    ResonanceDiagnostics.shared.recordDeferred(
+      "audio.session.interruption.recovery",
+      details: [
+        "strategy": "rebuild-gapless-graph",
+        "stage": "complete",
+        "generation": String(playbackGeneration),
+        "priorGeneration": String(priorGeneration),
+        "restored": String(restored),
+        "outputPlaying": String(outputPlaying),
+        "backend": activeBackendLabel,
+        "engineRunning": String(gaplessEngine.isEngineRunning),
+        "nodePlaying": String(gaplessEngine.isPlaying),
+        "isPlaying": String(isPlaying),
+        "resumePosition": String(format: "%.3f", resumePosition)
+      ]
+    )
+    return outputPlaying
+  }
+
+  private var resumePlaybackAfterAudioChangeEnabled: Bool {
+    UserDefaults.standard.object(forKey: "resumePlaybackAfterAudioChange") as? Bool ?? true
+  }
+
+  private func beginInterruptionBackgroundTask() {
+    guard interruptionBackgroundTask == .invalid else { return }
+    interruptionBackgroundTask = UIApplication.shared.beginBackgroundTask(
+      withName: "MeiKyo Audio Interruption Recovery"
+    ) { [weak self] in
+      Task { @MainActor in
+        guard let self else { return }
+        self.endInterruptionBackgroundTask(reason: "system-expiration")
+      }
+    }
+    ResonanceDiagnostics.shared.recordDeferred("audio.session.interruption.background_task", details: [
+      "event": "began",
+      "valid": String(interruptionBackgroundTask != .invalid)
+    ])
+  }
+
+  private func endInterruptionBackgroundTask(reason: String) {
+    guard interruptionBackgroundTask != .invalid else { return }
+    let task = interruptionBackgroundTask
+    interruptionBackgroundTask = .invalid
+    UIApplication.shared.endBackgroundTask(task)
+    ResonanceDiagnostics.shared.recordDeferred("audio.session.interruption.background_task", details: [
+      "event": "ended", "reason": reason
+    ])
+  }
+
+  private func retainInterruptedPlaybackForRetry() {
+    guard let saved = interruptedPlayback,
+          currentTrack?.id == saved.trackID,
+          playbackControlIntentGeneration == saved.controlIntentGeneration else {
+      return
+    }
+    interruptedPlayback = (saved.trackID, playbackGeneration, saved.controlIntentGeneration)
+  }
+
   private func handleAudioRouteChange(
     previousRoute: AVAudioSessionRouteDescription?,
     reason: UInt?
   ) {
+    if interruptedPlayback != nil {
+      scheduleInterruptionRecovery(reason: "audio-route-changed")
+    }
     let bluetoothPorts: Set<AVAudioSession.Port> = [.bluetoothA2DP, .bluetoothHFP, .bluetoothLE]
     let hadBluetoothOutput = previousRoute?.outputs.contains { bluetoothPorts.contains($0.portType) } == true
     let hasBluetoothOutput = AVAudioSession.sharedInstance().currentRoute.outputs.contains {
@@ -2965,6 +3514,20 @@ final class PlayerController: NSObject, ObservableObject {
         ResonanceDiagnostics.shared.recordDeferredAlways(
           "playback.audio_route.bluetooth_added",
           details: ["wasPlaying": String(wasPlaying), "resumed": "false", "reason": String(reason ?? 0)]
+        )
+        return
+      }
+
+      let otherAppOwnsAudio = AVAudioSession.sharedInstance().secondaryAudioShouldBeSilencedHint
+      guard resumePlaybackAfterAudioChangeEnabled, !otherAppOwnsAudio else {
+        pause()
+        ResonanceDiagnostics.shared.recordDeferredAlways(
+          "playback.audio_route.bluetooth_recovery.blocked",
+          details: [
+            "resumeEnabled": String(resumePlaybackAfterAudioChangeEnabled),
+            "anotherAppOwnsAudio": String(otherAppOwnsAudio),
+            "reason": resumePlaybackAfterAudioChangeEnabled ? "another-app-owns-primary-audio" : "setting-disabled"
+          ]
         )
         return
       }
@@ -2986,6 +3549,8 @@ final class PlayerController: NSObject, ObservableObject {
                 self.audioRouteRecoveryGeneration == recoveryGeneration,
                 self.playbackGeneration == playbackGeneration,
                 self.playbackControlIntentGeneration == expectedControlIntent,
+                self.resumePlaybackAfterAudioChangeEnabled,
+                !AVAudioSession.sharedInstance().secondaryAudioShouldBeSilencedHint,
                 self.currentTrack?.id == trackID,
                 AVAudioSession.sharedInstance().currentRoute.outputs.contains(where: {
                   bluetoothPorts.contains($0.portType)
@@ -3096,13 +3661,30 @@ final class PlayerController: NSObject, ObservableObject {
     let commands = MPRemoteCommandCenter.shared()
 
     commands.playCommand.addTarget { [weak self] _ in
-      Task { @MainActor in self?.play() }
+      Task { @MainActor in
+        ResonanceDiagnostics.shared.record("playback.remoteCommand", details: ["command": "play"])
+        self?.play()
+      }
       return .success
     }
     commands.pauseCommand.addTarget { [weak self] _ in
-      Task { @MainActor in self?.pause() }
+      Task { @MainActor in
+        ResonanceDiagnostics.shared.record("playback.remoteCommand", details: ["command": "pause"])
+        self?.pause()
+      }
       return .success
     }
+    commands.togglePlayPauseCommand.addTarget { [weak self] _ in
+      Task { @MainActor in
+        guard let self else { return }
+        ResonanceDiagnostics.shared.record("playback.remoteCommand", details: ["command": "toggle"])
+        self.isPlaying ? self.pause() : self.play()
+      }
+      return .success
+    }
+    commands.playCommand.isEnabled = true
+    commands.pauseCommand.isEnabled = true
+    commands.togglePlayPauseCommand.isEnabled = true
     commands.nextTrackCommand.addTarget { [weak self] _ in
       Task { @MainActor in self?.next() }
       return .success

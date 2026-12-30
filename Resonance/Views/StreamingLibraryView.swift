@@ -317,6 +317,7 @@ struct StreamingLibraryView: View {
         }
         .streamingAlphabetTouchProbe()
         .navigationTitle("Streaming Library")
+        .transparentDetailNavigation()
         .toolbarTitleDisplayMode(.inline)
         .navigationBarTitleDisplayMode(.large)
         .background(alignment: .center) { ResonanceThemeBackdrop() }
@@ -594,7 +595,7 @@ private struct RemoteDownloadBanner: View {
                         .font(.title3)
                 }
                 .buttonStyle(.plain)
-                .accessibilityLabel(isExpanded ? "Hide download queue" : "Show download queue")
+                .accessibilityLabel(isExpanded ? Text("Hide download queue") : Text("Show download queue"))
                 Button(action: cancel) {
                     Image(systemName: "xmark.circle.fill")
                         .font(.title3)
@@ -737,7 +738,7 @@ private struct RemoteServerHeader: View {
                 }
                 .buttonStyle(.bordered)
                 .disabled(remote.isLoading)
-                .accessibilityLabel("Reconnect to (remote.serverName)")
+                .accessibilityLabel("Reconnect to \(remote.serverName)")
             }
             VStack(alignment: .leading, spacing: 3) {
                 Text(settings.streamBackend.shortName)
@@ -795,7 +796,7 @@ private struct RemoteLibraryOptionsSheet: View {
                 Section("Browse Streaming Library By") {
                     Picker("Remote grouping", selection: $draftGrouping) {
                         ForEach(RemoteBrowseGrouping.allCases) { grouping in
-                            Text(grouping.rawValue).tag(grouping)
+                            Text(LocalizedStringKey(grouping.rawValue)).tag(grouping)
                         }
                     }
                     .pickerStyle(.inline)
@@ -808,13 +809,13 @@ private struct RemoteLibraryOptionsSheet: View {
                             Picker("Sort by", selection: $draftSort) {
                                 Text("Library Order").tag(nil as LibrarySort?)
                                 ForEach(LibrarySort.allCases) { sort in
-                                    Text(sort.rawValue).tag(Optional(sort))
+                                    Text(LocalizedStringKey(sort.rawValue)).tag(Optional(sort))
                                 }
                             }
                         }
                         Picker("Sort direction", selection: $draftSortDirection) {
                             ForEach(SortDirection.allCases) { direction in
-                                Label(direction.rawValue, systemImage: direction == .ascending ? "arrow.up" : "arrow.down")
+                                Label(LocalizedStringKey(direction.rawValue), systemImage: direction == .ascending ? "arrow.up" : "arrow.down")
                                     .tag(direction)
                             }
                         }
@@ -825,7 +826,7 @@ private struct RemoteLibraryOptionsSheet: View {
                 Section("View Style") {
                     Picker("Streaming view style", selection: $draftLayout) {
                         ForEach(AlbumLayout.allCases) { layout in
-                            Text(layout.displayName).tag(layout)
+                            Text(LocalizedStringKey(layout.displayName)).tag(layout)
                         }
                     }
                     .pickerStyle(.inline)
@@ -843,12 +844,12 @@ private struct RemoteLibraryOptionsSheet: View {
 
                     Picker("Artwork size", selection: $draftThumbnailSize) {
                         ForEach(LibraryThumbnailSize.allCases) { size in
-                            Text(size.rawValue).tag(size)
+                            Text(LocalizedStringKey(size.rawValue)).tag(size)
                         }
                     }
                     Picker("Text size", selection: $draftTextSize) {
                         ForEach(LibraryTextSize.allCases) { size in
-                            Text(size.rawValue).tag(size)
+                            Text(LocalizedStringKey(size.rawValue)).tag(size)
                         }
                     }
                 }
@@ -856,8 +857,10 @@ private struct RemoteLibraryOptionsSheet: View {
             .navigationTitle("Streaming Library Options")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
-                ToolbarItem(placement: .confirmationAction) {
+                ToolbarItem(placement: .cancellationAction) {
                     Button("Cancel", role: .cancel) { dismiss() }
+                }
+                ToolbarItem(placement: .confirmationAction) {
                     Button("Apply") {
                         remote.grouping = draftGrouping
                         remote.sort = draftSort
@@ -1594,6 +1597,7 @@ struct RemoteArtistDetailView: View {
                 VStack(spacing: 4) {
                     if settings.focusAlbumArt {
                         RemoteArtwork(context: RemoteArtworkContext(artist), size: 360)
+                        .resonanceHeroArtworkSwipe()
                             .aspectRatio(1, contentMode: .fit)
                             .frame(maxWidth: .infinity)
                         HStack(spacing: 6) {
@@ -1623,6 +1627,7 @@ struct RemoteArtistDetailView: View {
                             context: RemoteArtworkContext(artist),
                             size: 158,
                         )
+                        .resonanceHeroArtworkSwipe()
 
                         VStack(spacing: 6) {
                             RemoteDownloadHeroMenu(scope: "Artist", tracks: allTracks)
@@ -1639,7 +1644,7 @@ struct RemoteArtistDetailView: View {
             VStack(spacing: 2) {
                 Picker("Album sort", selection: $settings.artistAlbumSort) {
                     ForEach(ArtistAlbumSort.allCases) { sort in
-                        Text(sort.rawValue).tag(sort)
+                        Text(LocalizedStringKey(sort.rawValue)).tag(sort)
                     }
                 }
                 .pickerStyle(.menu)
@@ -1780,7 +1785,7 @@ struct RemoteArtistDetailView: View {
         }
         .navigationBarTitleDisplayMode(.inline)
         .transparentDetailNavigation()
-        .resonanceDetailTabNavigation()
+        .resonanceDetailTabNavigation(artworkOnly: true)
         .toolbar {
             ToolbarItem(placement: .topBarLeading) {
                 if !layeredNavigation {
@@ -2115,8 +2120,6 @@ struct RemoteAlbumDetailView: View {
     @State private var showingAlbumOptions = false
     @State private var showingArtworkSearch = false
     @State private var artworkData: Data?
-    @State private var resolvedArtworkData: Data?
-    @State private var isAutomaticallySelectedArtwork = false
     @State private var selectedDisc: Int?
     let album: RemoteAlbum
 
@@ -2138,10 +2141,12 @@ struct RemoteAlbumDetailView: View {
                     RemoteArtwork(
                         context: RemoteArtworkContext(album),
                         size: 390,
-                        overrideData: artworkData ?? resolvedArtworkData,
-                        showWarningBorder: artworkData != nil || isAutomaticallySelectedArtwork,
+                        overrideData: artworkData,
+                        showWarningBorder: artworkData != nil,
+                        onResolved: rememberAlbumCover,
                         borderColor: settings.flacAlert && album.isFlacOnly ? Color(red: 0.95, green: 0.7, blue: 0.1) : nil
                     )
+                    .resonanceHeroArtworkSwipe()
                     .aspectRatio(1, contentMode: .fit)
                     .frame(maxWidth: .infinity)
                     HStack(spacing: 6) {
@@ -2171,10 +2176,12 @@ struct RemoteAlbumDetailView: View {
                     RemoteArtwork(
                         context: RemoteArtworkContext(album),
                         size: 176,
-                        overrideData: artworkData ?? resolvedArtworkData,
-                        showWarningBorder: artworkData != nil || isAutomaticallySelectedArtwork,
+                        overrideData: artworkData,
+                        showWarningBorder: artworkData != nil,
+                        onResolved: rememberAlbumCover,
                         borderColor: settings.flacAlert && album.isFlacOnly ? Color(red: 0.95, green: 0.7, blue: 0.1) : nil
                     )
+                    .resonanceHeroArtworkSwipe()
 
                     VStack(spacing: 10) {
                         ResonanceHeroActionButton(title: "Play Next", systemImage: "text.insert", tint: settings.accentColor, prominent: false) {
@@ -2267,7 +2274,7 @@ struct RemoteAlbumDetailView: View {
         .background { ResonanceThemeBackdrop() }
         .navigationBarTitleDisplayMode(.inline)
         .transparentDetailNavigation()
-        .resonanceDetailTabNavigation()
+        .resonanceDetailTabNavigation(artworkOnly: true)
         .toolbar {
             ToolbarItem(placement: .topBarLeading) {
                 HStack(spacing: 4) {
@@ -2402,41 +2409,12 @@ struct RemoteAlbumDetailView: View {
             RemoteDownloadOverlay()
                 .padding(.top, 52)
         }
-        .task(id: "\(album.id)|\(album.artworkURL?.absoluteString ?? "")|\(album.artworkBase64 != nil)") {
-            let hasProvidedArtwork = RemoteArtworkContext(album).hasProvidedArtwork
-            var serverArtworkByTrackID: [UUID: Data] = [:]
-            await withTaskGroup(of: (UUID, Data?).self) { group in
-                for track in album.tracks {
-                    group.addTask {
-                        (track.id, await remote.artworkData(for: track))
-                    }
-                }
-                for await (trackID, data) in group {
-                    if let data, !data.isEmpty {
-                        serverArtworkByTrackID[trackID] = data
-                    }
-                }
-            }
-            guard !Task.isCancelled else { return }
-            if !serverArtworkByTrackID.isEmpty {
-                downloads.rememberArtwork(serverArtworkByTrackID, for: album.tracks)
-                if let firstTrack = album.tracks.first,
-                   let existingArtwork = serverArtworkByTrackID[firstTrack.id]
-                    ?? serverArtworkByTrackID.values.first {
-                    resolvedArtworkData = existingArtwork
-                    isAutomaticallySelectedArtwork = false
-                }
-            } else if let automaticArtwork = await StreamingArtworkCache.shared.artwork(
-                artist: album.artist,
-                album: album.title,
-                trackQueries: streamingArtworkQueries(album.tracks)
-            ) {
-                resolvedArtworkData = automaticArtwork
-                isAutomaticallySelectedArtwork = !hasProvidedArtwork
-                if !hasProvidedArtwork {
-                    downloads.rememberArtwork(automaticArtwork, for: album.tracks)
-                }
-            }
+    }
+
+    private func rememberAlbumCover(_ data: Data, fromServer: Bool) {
+        guard artworkData == nil else { return }
+        if fromServer || !RemoteArtworkContext(album).hasProvidedArtwork {
+            downloads.rememberAlbumFallback(data, for: album.tracks)
         }
     }
 }
@@ -2897,100 +2875,32 @@ private actor RemoteArtworkLoader {
     static let shared = RemoteArtworkLoader()
 
     private let thumbnails = NSCache<NSString, RemoteArtworkImageBox>()
-    private let sourceData = NSCache<NSString, NSData>()
-    private let diskDirectory: URL
+    private var pending: [String: Task<RemoteArtworkImageBox?, Never>] = [:]
 
     init() {
         thumbnails.countLimit = 600
         thumbnails.totalCostLimit = 96 * 1024 * 1024
-        diskDirectory = FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask)[0]
-            .appendingPathComponent("ResonanceRemoteArtwork", isDirectory: true)
-        try? FileManager.default.createDirectory(at: diskDirectory, withIntermediateDirectories: true)
     }
 
-    func image(
-        data: Data?,
-        url: URL?,
-        base64: String?,
-        sourceKey: String,
-        maxPixelSize: Int
-    ) async -> RemoteArtworkImageBox? {
+    func image(data imageData: Data, maxPixelSize: Int) async -> RemoteArtworkImageBox? {
+        guard !Task.isCancelled else { return nil }
         let boundedPixelSize = min(1536, max(96, maxPixelSize))
-        let thumbnailKey = "\(sourceKey)|\(boundedPixelSize)" as NSString
+        // Different track IDs can serve identical bytes. Decode once per size.
+        let digest = Data(SHA256.hash(data: imageData)).base64EncodedString()
+        let key = "\(digest)|\(boundedPixelSize)"
+        let thumbnailKey = key as NSString
         if let cached = thumbnails.object(forKey: thumbnailKey) { return cached }
-
-        guard let imageData = await self.data(
-            data: data,
-            url: url,
-            base64: base64,
-            sourceKey: sourceKey
-        ) else { return nil }
-
-        let box = await Task.detached(priority: .utility) {
+        if let existing = pending[key] { return await existing.value }
+        let task = Task.detached(priority: .utility) {
             Self.downsample(data: imageData, maxPixelSize: boundedPixelSize)
-        }.value
+        }
+        pending[key] = task
+        let box = await task.value
+        pending[key] = nil
         guard let box else { return nil }
         let cost = max(1, box.image.bytesPerRow * box.image.height)
         thumbnails.setObject(box, forKey: thumbnailKey, cost: cost)
         return box
-    }
-
-    func data(
-        data: Data?,
-        url: URL?,
-        base64: String?,
-        sourceKey: String
-    ) async -> Data? {
-        let key = sourceKey as NSString
-        if let cached = sourceData.object(forKey: key) { return cached as Data }
-        if let cached = loadPersistedData(for: sourceKey) {
-            sourceData.setObject(cached as NSData, forKey: key, cost: cached.count)
-            return cached
-        }
-
-        let imageData: Data
-        if let data {
-            imageData = data
-        } else if let base64 {
-            guard let decoded = Data(base64Encoded: base64) else { return nil }
-            imageData = decoded
-        } else if let url {
-            do {
-                var request = URLRequest(url: url)
-                request.cachePolicy = .returnCacheDataElseLoad
-                request.timeoutInterval = 20
-                let (downloaded, response) = try await URLSession.shared.data(for: request)
-                guard let http = response as? HTTPURLResponse,
-                      (200..<300).contains(http.statusCode) else { return nil }
-                imageData = downloaded
-            } catch {
-                return nil
-            }
-        } else {
-            return nil
-        }
-        guard !imageData.isEmpty else { return nil }
-        sourceData.setObject(imageData as NSData, forKey: key, cost: imageData.count)
-        persist(imageData, for: sourceKey)
-        return imageData
-    }
-
-    private func persist(_ data: Data, for key: String) {
-        let destination = diskURL(for: key)
-        try? data.write(to: destination, options: .atomic)
-    }
-
-    private func loadPersistedData(for key: String) -> Data? {
-        let destination = diskURL(for: key)
-        guard let data = try? Data(contentsOf: destination), !data.isEmpty else { return nil }
-        return data
-    }
-
-    private func diskURL(for key: String) -> URL {
-        let digest = SHA256.hash(data: Data(key.utf8))
-            .map { String(format: "%02x", $0) }
-            .joined()
-        return diskDirectory.appendingPathComponent(digest).appendingPathExtension("artwork")
     }
 
     nonisolated private static func downsample(data: Data, maxPixelSize: Int) -> RemoteArtworkImageBox? {
@@ -3005,19 +2915,6 @@ private actor RemoteArtworkLoader {
             return nil
         }
         return RemoteArtworkImageBox(image)
-    }
-}
-
-private struct RemoteArtworkSource: Hashable {
-    let url: URL?
-    let base64: String?
-
-    var cacheKey: String {
-        if let url { return url.absoluteString }
-        if let base64 {
-            return "base64:\(base64.prefix(32)):\(base64.hashValue)"
-        }
-        return "empty"
     }
 }
 
@@ -3118,6 +3015,7 @@ private struct RemoteArtwork: View {
     let size: CGFloat
     let overrideData: Data?
     let showWarningBorder: Bool
+    let onResolved: ((Data, Bool) -> Void)?
     let borderColor: Color?
 
     init(
@@ -3125,33 +3023,24 @@ private struct RemoteArtwork: View {
         size: CGFloat,
         overrideData: Data? = nil,
         showWarningBorder: Bool = false,
+        onResolved: ((Data, Bool) -> Void)? = nil,
         borderColor: Color? = nil
     ) {
         self.context = context
         self.size = size
         self.overrideData = overrideData
         self.showWarningBorder = showWarningBorder
+        self.onResolved = onResolved
         self.borderColor = borderColor
     }
 
     @State private var image: UIImage?
     @State private var isLoading = false
     @State private var didFail = false
-    @State private var automaticallySelectedData: Data?
-
-    private var sourceKey: String {
-        if let overrideData {
-            return "override:\(overrideData.count):\(overrideData.prefix(16).base64EncodedString())"
-        }
-        if let automaticallySelectedData {
-            return "automatic:\(automaticallySelectedData.count):\(automaticallySelectedData.prefix(16).base64EncodedString())"
-        }
-        if let source = context.sources.first { return source.cacheKey }
-        return "placeholder"
-    }
+    @State private var showingAutomaticArtwork = false
 
     private var taskKey: String {
-        "\(context.sources.hashValue)|\(overrideData?.count ?? 0)|\(context.fallbackArtist ?? "")|\(context.fallbackAlbum ?? "")|\(context.fallbackTrackQueries.hashValue)|\(Int((size * displayScale).rounded(.up)))"
+        "\(context.sources.hashValue)|\(overrideData?.hashValue ?? 0)|\(context.fallbackArtist ?? "")|\(context.fallbackAlbum ?? "")|\(context.fallbackTrackQueries.hashValue)|\(Int((size * displayScale).rounded(.up)))"
     }
 
     var body: some View {
@@ -3174,7 +3063,7 @@ private struct RemoteArtwork: View {
             }
             if settings.showArtworkWarning,
                !context.hasProvidedArtwork,
-               (showWarningBorder || automaticallySelectedData != nil) {
+               (showWarningBorder || showingAutomaticArtwork) {
                 RoundedRectangle(cornerRadius: max(7, size * 0.09)).stroke(.red, lineWidth: 2)
             }
         }
@@ -3185,105 +3074,41 @@ private struct RemoteArtwork: View {
     private func loadArtwork() async {
         isLoading = true
         didFail = false
-        automaticallySelectedData = nil
+        showingAutomaticArtwork = false
         defer { isLoading = false }
-
         let pixels = Int((size * displayScale).rounded(.up))
-        var loaded: RemoteArtworkImageBox?
         if let overrideData {
-            let overrideLoadedData = await RemoteArtworkLoader.shared.data(
-                data: overrideData,
-                url: nil,
-                base64: nil,
-                sourceKey: sourceKey
-            )
-            if overrideLoadedData != nil {
-                loaded = await RemoteArtworkLoader.shared.image(
-                    data: overrideLoadedData,
-                    url: nil,
-                    base64: nil,
-                    sourceKey: sourceKey,
-                    maxPixelSize: pixels
-                )
+            let loaded = await RemoteArtworkLoader.shared.image(data: overrideData, maxPixelSize: pixels)
+            guard !Task.isCancelled else { return }
+            if let loaded {
+                image = UIImage(cgImage: loaded.image, scale: displayScale, orientation: .up)
+                return
             }
         } else {
-            // Prefer artwork supplied by the streaming server. This keeps
-            // track-specific covers intact; online search is only a fallback
-            // when the server has no usable image for this item.
             for source in context.sources {
-                let candidateData = await RemoteArtworkLoader.shared.data(
-                    data: nil,
-                    url: source.url,
-                    base64: source.base64,
-                    sourceKey: source.cacheKey
-                )
-                let candidateImage = await RemoteArtworkLoader.shared.image(
-                    data: candidateData,
-                    url: nil,
-                    base64: nil,
-                    sourceKey: source.cacheKey,
-                    maxPixelSize: pixels
-                )
-                if let candidateImage {
-                    loaded = candidateImage
-                    break
-                }
-            }
-
-            if loaded == nil, context.preferOnlineSearch {
-                let automaticData = await StreamingArtworkCache.shared.artwork(
-                    artist: context.fallbackArtist ?? "",
-                    album: context.fallbackAlbum,
-                    trackQueries: context.fallbackTrackQueries
-                )
                 guard !Task.isCancelled else { return }
-                if let automaticData {
-                    automaticallySelectedData = automaticData
-                    let automaticKey = sourceKey
-                    if let automaticImage = await RemoteArtworkLoader.shared.image(
-                        data: automaticData,
-                        url: nil,
-                        base64: nil,
-                        sourceKey: automaticKey,
-                        maxPixelSize: pixels
-                    ) {
-                        image = UIImage(cgImage: automaticImage.image, scale: displayScale, orientation: .up)
-                        return
-                    }
-                    automaticallySelectedData = nil
-                }
+                guard let bytes = await RemoteArtworkDataCache.shared.artwork(for: source),
+                      let loaded = await RemoteArtworkLoader.shared.image(data: bytes, maxPixelSize: pixels)
+                else { continue }
+                guard !Task.isCancelled else { return }
+                image = UIImage(cgImage: loaded.image, scale: displayScale, orientation: .up)
+                onResolved?(bytes, true)
+                return
             }
         }
+
         guard !Task.isCancelled else { return }
-        if let loaded {
+        if let artist = context.fallbackArtist,
+           context.preferOnlineSearch || !artist.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
+           let bytes = await StreamingArtworkCache.shared.artwork(
+               artist: artist, album: context.fallbackAlbum, trackQueries: context.fallbackTrackQueries
+           ),
+           let loaded = await RemoteArtworkLoader.shared.image(data: bytes, maxPixelSize: pixels) {
+            guard !Task.isCancelled else { return }
+            showingAutomaticArtwork = true
             image = UIImage(cgImage: loaded.image, scale: displayScale, orientation: .up)
-            return
-        }
-
-        guard let fallbackArtist = context.fallbackArtist,
-              !fallbackArtist.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
-            image = nil
-            didFail = true
-            return
-        }
-
-        let fallbackData = await StreamingArtworkCache.shared.artwork(
-            artist: fallbackArtist,
-            album: context.fallbackAlbum,
-            trackQueries: context.fallbackTrackQueries
-        )
-        guard !Task.isCancelled else { return }
-        automaticallySelectedData = fallbackData
-        if let fallbackData,
-           let fallbackImage = await RemoteArtworkLoader.shared.image(
-                data: fallbackData,
-                url: nil,
-                base64: nil,
-                sourceKey: sourceKey,
-                maxPixelSize: pixels
-           ) {
-            image = UIImage(cgImage: fallbackImage.image, scale: displayScale, orientation: .up)
-        } else {
+            onResolved?(bytes, false)
+        } else if !Task.isCancelled {
             image = nil
             didFail = true
         }

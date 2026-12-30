@@ -29,7 +29,7 @@ final class AppErrorLog: ObservableObject {
 
     func report(source: String, message: String) {
         let cleanedSource = source.trimmingCharacters(in: .whitespacesAndNewlines)
-        let cleanedMessage = message.trimmingCharacters(in: .whitespacesAndNewlines)
+        let cleanedMessage = Self.redacted(message).trimmingCharacters(in: .whitespacesAndNewlines)
         guard !cleanedMessage.isEmpty else { return }
 
         let resolvedSource = cleanedSource.isEmpty ? "Resonance" : cleanedSource
@@ -56,10 +56,18 @@ final class AppErrorLog: ObservableObject {
         persist()
     }
 
+    // Existing entries can predate redaction. Apply it again at the export boundary.
+    private static func redacted(_ text: String) -> String {
+        text.replacingOccurrences(
+            of: #"(?i)\b(?:https?|file)://[^\s]+|\b(?:password|token|authorization|api[_-]?key)\s*[:=]\s*[^\r\n]+"#,
+            with: "[redacted]", options: .regularExpression
+        )
+    }
+
     func copyText() -> String {
         let formatter = ISO8601DateFormatter()
         return entries.map { entry in
-            "[\(formatter.string(from: entry.timestamp))] \(entry.source): \(entry.message)"
+            Self.redacted("[\(formatter.string(from: entry.timestamp))] \(entry.source): \(entry.message)")
         }.joined(separator: "\n")
     }
 

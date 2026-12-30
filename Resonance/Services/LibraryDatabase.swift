@@ -158,6 +158,73 @@ actor LibraryDatabase {
         sqlite3_step(statement)
     }
 
+    /// Persist a completed download batch in one SQLite transaction. Committing
+    /// every track separately makes a full album download pay the storage sync
+    /// cost once per file and can leave the library refresh waiting for seconds.
+    func upsert(_ tracks: [Track]) -> Bool {
+        guard let db, !tracks.isEmpty else { return false }
+        guard sqlite3_exec(db, "BEGIN IMMEDIATE;", nil, nil, nil) == SQLITE_OK else { return false }
+        let sql = """
+        INSERT INTO tracks
+        (id,title,artist,album_artist,album_name,track_number,disc_number,release_year,genre,duration,file_url,artwork,artwork_embedded,date_added)
+        VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?)
+        ON CONFLICT(id) DO UPDATE SET
+          title=excluded.title,
+          artist=excluded.artist,
+          album_artist=excluded.album_artist,
+          album_name=excluded.album_name,
+          track_number=excluded.track_number,
+          disc_number=excluded.disc_number,
+          release_year=excluded.release_year,
+          genre=excluded.genre,
+          duration=excluded.duration,
+          file_url=excluded.file_url,
+          artwork=COALESCE(excluded.artwork, tracks.artwork),
+          artwork_embedded=CASE WHEN excluded.artwork IS NULL THEN tracks.artwork_embedded ELSE excluded.artwork_embedded END,
+          date_added=excluded.date_added;
+        """
+        var statement: OpaquePointer?
+        guard sqlite3_prepare_v2(db, sql, -1, &statement, nil) == SQLITE_OK else {
+            sqlite3_exec(db, "ROLLBACK;", nil, nil, nil)
+            return false
+        }
+        var batchSucceeded = true
+        for track in tracks {
+            sqlite3_reset(statement)
+            sqlite3_clear_bindings(statement)
+            bind(track.id.uuidString, 1, statement)
+            bind(track.title, 2, statement)
+            bind(track.artist, 3, statement)
+            bind(track.albumArtist, 4, statement)
+            bind(track.album, 5, statement)
+            sqlite3_bind_int(statement, 6, Int32(track.trackNumber))
+            sqlite3_bind_int(statement, 7, Int32(track.discNumber))
+            sqlite3_bind_int(statement, 8, Int32(track.releaseYear))
+            bind(track.genre, 9, statement)
+            sqlite3_bind_double(statement, 10, track.duration)
+            bind(persistedPath(for: track.fileURL), 11, statement)
+            if let data = track.artworkData {
+                _ = data.withUnsafeBytes { buffer in
+                    sqlite3_bind_blob(statement, 12, buffer.baseAddress, Int32(data.count), SQLITE_TRANSIENT)
+                }
+            } else {
+                sqlite3_bind_null(statement, 12)
+            }
+            sqlite3_bind_int(statement, 13, track.artworkIsEmbedded ? 1 : 0)
+            sqlite3_bind_double(statement, 14, track.dateAdded.timeIntervalSince1970)
+            guard sqlite3_step(statement) == SQLITE_DONE else {
+                batchSucceeded = false
+                break
+            }
+        }
+        sqlite3_finalize(statement)
+        guard batchSucceeded else {
+            sqlite3_exec(db, "ROLLBACK;", nil, nil, nil)
+            return false
+        }
+        return sqlite3_exec(db, "COMMIT;", nil, nil, nil) == SQLITE_OK
+    }
+
     func delete(ids: Set<UUID>) {
         guard let db, !ids.isEmpty else { return }
         let placeholders = Array(repeating: "?", count: ids.count).joined(separator: ",")

@@ -1,10 +1,20 @@
 # Resonance work queue
 
+## Implementation checkpoint — 2026-12-30
+
+- Read all 215 translatable Project Watch mobile entries per language. Reused shared terms and added iOS labels. Both catalogs compiled and decoded into 392 UI entries and three permission strings per language. English is the development language. Some long instructions, service statuses, dynamic counts and errors still fall back to English. Review wording and truncation on-device.
+- Release defaults to local logging off. Instrumented builds default to logging and verbose events on. Each stores separate preferences. Disabling keeps the 100 MiB file. Recent errors have their own Clear action. Save exports a copy through Files. The Cast SDK's optional discovery diagnostics are disabled independently.
+- Swift sources passed iOS 17 arm64 type-checks with and without RESONANCE_TEST_BUILD using Xcode 27.2 and SDK 27.2. Isolated logger tests passed for defaults, verbose filtering, retention after disable, deletion and common credential redaction. Both privacy manifest variants passed plist and selection checks. Swift parsing and the lyrics fixture passed. The historical regression gate refuses the Mac branch and its first project assertion expects obsolete PBX comments and later build 354. The full suite has not passed. ProjectM OpenGL and vendor deprecations remain.
+- Existing safe-area insets and alphabet spacing match across local and remote browse views. No changes to Settings navigation or system inset policy. Check the notch, home indicator, long labels, landscape, transparent headers and fading on devices. Test VoiceOver on playback, alphabet navigation, visualizer, artwork, crop actions, password concealment, Files export and hidden modules. Do not claim [accessibility support](https://developer.apple.com/help/app-store-connect/manage-app-accessibility/overview-of-accessibility-nutrition-labels/) before completing those tasks.
+- Reduced duplicate grid construction, repeated crop image preparation and visualizer preset allocations. All image sets have source references. Capture device traces before claiming runtime gains. Preserve the distribution archive and dSYMs. No archive, install or submission in this pass.
+- [Apple submission requirements](https://developer.apple.com/app-store/submitting/) are met for the SDK and deployment target, including the announced April 2027 floor. Both manifests now cover [user-selected file timestamps](https://developer.apple.com/documentation/bundleresources/app-privacy-configuration/nsprivacyaccessedapitypes/nsprivacyaccessedapitypereasons). Validate localized [purpose strings](https://developer.apple.com/help/app-review/guideline-reference/5-1-1-purpose-strings/) in real prompts.
+- Before shipping, reconcile the public privacy policy and App Store answers with Cast and other SDKs, provider retention and local export. See [privacy review](APP-PRIVACY-QUESTIONNAIRE.md). Validate the signed archive, entitlement, SDK signatures, privacy report, age-rating responses and current App Review status. No changes to the live policy, App Store Connect, credentials or tester groups.
+
 ## Mac handoff — 2026-12-30
 
 The last documented submission was MeiKyo 1.2.3 (408) on December 18, with CarPlay, audio interruption recovery and earbud battery fixes. Review status needs a fresh check. Repository defaults remain 1.2.1 (373). Do not infer the live version from source defaults or increment either number without instruction.
 
-The current 1.x pass covers diagnostic controls, language resources, VoiceOver, password visibility and a layout and performance review. Keep existing iOS Settings navigation. Android 412–414 translations still need reconciliation with Project Watch. No new release requested. The ten 2.0 items below remain planned.
+The current 1.x pass covers diagnostic controls, language resources, VoiceOver, password visibility and a layout and performance review. Keep existing iOS Settings navigation. No new release requested. The ten 2.0 items below remain planned.
 
 Update this GitHub handoff at each implementation, validation and release milestone. Record the verified source, tests, remaining checks and any unpublished Mac changes. Preserve both platforms’ roadmap updates.
 

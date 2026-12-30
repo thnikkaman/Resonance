@@ -9,6 +9,9 @@ struct NowPlayingView: View {
   @EnvironmentObject private var settings: AppSettings
   @EnvironmentObject private var lyricsStore: LyricsStore
   @EnvironmentObject private var headphoneBattery: HeadphoneBatteryMonitor
+  @Environment(\.scenePhase) private var scenePhase
+  @State private var frozenProgress: PlaybackProgress?
+  let isCurrentPage: Bool
   @EnvironmentObject private var layeredNavigationState: ResonanceLayerNavigation
   @State private var showingQueue = false
   @State private var showingBookmarks = false
@@ -22,15 +25,20 @@ struct NowPlayingView: View {
   @State private var visualizerSafetyConfirmed = false
   @AppStorage("resonance.projectmd.photosensitivityAcknowledged") private var photosensitivityAcknowledged = false
   let openLibrary: () -> Void
+  let goBack: () -> Void
   let onHorizontalTabSwipeChanged: (CGFloat, CGFloat) -> Void
   let onHorizontalTabSwipeEnded: (CGFloat, CGFloat) -> Void
 
   init(
+    isCurrentPage: Bool = true,
     openLibrary: @escaping () -> Void,
+    goBack: (() -> Void)? = nil,
     onHorizontalTabSwipeChanged: @escaping (CGFloat, CGFloat) -> Void = { _, _ in },
     onHorizontalTabSwipeEnded: @escaping (CGFloat, CGFloat) -> Void = { _, _ in }
   ) {
+    self.isCurrentPage = isCurrentPage
     self.openLibrary = openLibrary
+    self.goBack = goBack ?? openLibrary
     self.onHorizontalTabSwipeChanged = onHorizontalTabSwipeChanged
     self.onHorizontalTabSwipeEnded = onHorizontalTabSwipeEnded
   }
@@ -68,7 +76,7 @@ struct NowPlayingView: View {
 
       Spacer(minLength: 10)
 
-      NowPlayingTransportControls()
+      NowPlayingTransportControls(showBattery: monitorsHeadphones)
 
       Spacer(minLength: 10)
 
@@ -98,6 +106,25 @@ struct NowPlayingView: View {
         lyricsImportTrackID: $lyricsImportTrackID
       )
     }
+    // Offset pages stay mounted. Keep their last frame without observing
+    // the live clock. Full-screen lyrics inherit the app's live feed.
+    .environmentObject(updatesPlayerSurface ? player.progress : (frozenProgress ?? player.progress))
+    .onChange(of: updatesPlayerSurface, initial: true) { _, visible in
+      frozenProgress = visible ? nil : PlaybackProgress(elapsed: player.progress.elapsed)
+    }
+    .onChange(of: monitorsHeadphones, initial: true) { _, shouldMonitor in
+      ResonanceDiagnostics.shared.recordDeferredAlways(
+        "battery.monitor.visibility",
+        details: [
+          "visible": String(isCurrentPage),
+          "active": String(scenePhase == .active),
+          "allowed": String(shouldMonitor),
+          "sheet": String(showingQueue || showingBookmarks || showingPlaylistPicker || showingLyricsFileImporter || showingVisualizerSafetyNotice),
+          "fullScreen": String(showingProjectMFullscreen || showingFullScreenLyrics)
+        ]
+      )
+      if shouldMonitor { headphoneBattery.start() } else { headphoneBattery.stop() }
+    }
     .padding(.horizontal, 16)
     .padding(.top, settings.focusAlbumArt ? 6 : 16)
     .padding(.bottom, settings.focusAlbumArt ? 6 : 16)
@@ -113,7 +140,7 @@ struct NowPlayingView: View {
           title: "Back",
           systemImage: "chevron.left",
           width: 76,
-          action: openLibrary
+          action: goBack
         )
       }
       .resonanceHideSharedBackground()
@@ -194,6 +221,7 @@ struct NowPlayingView: View {
           isFullScreen: true
         )
         .environmentObject(player)
+        .environmentObject(player.progress)
       } else {
         Color.black.ignoresSafeArea()
       }
@@ -221,8 +249,17 @@ struct NowPlayingView: View {
         searchLocalSiblingFile: player.isCurrentAudiobook
       )
     }
-    .onAppear { headphoneBattery.start() }
-    .onDisappear { headphoneBattery.stop() }
+  }
+
+  private var updatesPlayerSurface: Bool {
+    isCurrentPage && scenePhase != .background
+      && !showingProjectMFullscreen && !showingFullScreenLyrics
+  }
+
+  private var monitorsHeadphones: Bool {
+    updatesPlayerSurface && scenePhase == .active
+      && !showingQueue && !showingBookmarks && !showingPlaylistPicker
+      && !showingLyricsFileImporter && !showingVisualizerSafetyNotice
   }
 
   private var lyricsRequestKey: String {
@@ -634,7 +671,7 @@ private struct NowPlayingSecondaryControls: View {
         Image(systemName: "shuffle")
           .foregroundStyle(player.shuffleEnabled ? settings.accentColor : secondaryColor)
       }
-      .accessibilityLabel(player.shuffleEnabled ? "Turn shuffle off" : "Turn shuffle on")
+      .accessibilityLabel(player.shuffleEnabled ? Text("Turn shuffle off") : Text("Turn shuffle on"))
       .frame(maxWidth: .infinity)
 
       Button(action: player.cycleRepeatMode) {
@@ -675,7 +712,8 @@ private struct NowPlayingSecondaryControls: View {
 private struct NowPlayingTransportControls: View {
   @EnvironmentObject private var player: PlayerController
   @EnvironmentObject private var settings: AppSettings
-  @EnvironmentObject private var headphoneBattery: HeadphoneBatteryMonitor
+  @EnvironmentObject private var batteryMonitor: HeadphoneBatteryMonitor
+  let showBattery: Bool
 
   var body: some View {
     HStack(spacing: 0) {
@@ -697,7 +735,7 @@ private struct NowPlayingTransportControls: View {
         Image(systemName: player.isPlaying ? "pause.fill" : "play.fill")
           .font(.system(size: settings.focusAlbumArt ? 34 : 42))
       }
-      .accessibilityLabel(player.isPlaying ? "Pause" : "Play")
+      .accessibilityLabel(player.isPlaying ? Text("Pause") : Text("Play"))
       .frame(maxWidth: .infinity)
 
       Button {
@@ -719,9 +757,11 @@ private struct NowPlayingTransportControls: View {
     .frame(maxWidth: 420)
     .padding(.horizontal, settings.focusAlbumArt ? 0 : 4)
     .background {
-      HeadphoneBatteryBackdrop(monitor: headphoneBattery)
-        .allowsHitTesting(false)
-        .accessibilityHidden(true)
+      if showBattery {
+        HeadphoneBatteryBackdrop(monitor: batteryMonitor)
+          .allowsHitTesting(false)
+          .accessibilityHidden(true)
+      }
     }
   }
 }
@@ -754,7 +794,7 @@ private struct NowPlayingLyricsControl: View {
         .foregroundStyle(buttonColor)
     }
     .disabled(player.currentTrack == nil)
-    .accessibilityLabel(hasReadableLyrics ? "Show lyrics" : "Add or show lyrics")
+    .accessibilityLabel(hasReadableLyrics ? Text("Show lyrics") : Text("Add or show lyrics"))
     .accessibilityHint(
       hasReadableLyrics
         ? "Tap to display lyrics. Touch and hold to choose an LRC file."
@@ -931,6 +971,7 @@ private struct NowPlayingSyncedLyricLine: View {
 }
 
 private struct NowPlayingArtworkPager: View {
+  @EnvironmentObject private var gestureCoordinator: ResonanceGestureCoordinator
   @EnvironmentObject private var player: PlayerController
   @EnvironmentObject private var settings: AppSettings
   @State private var dragOffset: CGFloat = 0
@@ -983,8 +1024,18 @@ private struct NowPlayingArtworkPager: View {
       ZStack(alignment: .leading) {
         HStack(spacing: 0) {
           artworkPage(previousTrack, pageWidth: pageWidth, pageHeight: artworkHeight)
+            .accessibilityHidden(true)
           artworkPage(currentTrack, pageWidth: pageWidth, pageHeight: artworkHeight, isCurrent: true)
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel(Text("\(currentTrack?.album ?? "") artwork"))
+            .accessibilityAction(named: Text("Previous track")) {
+              if previousTrack != nil && !isCompletingTransition { player.previousTrack() }
+            }
+            .accessibilityAction(named: Text("Next track")) {
+              if nextTrack != nil && !isCompletingTransition { player.next() }
+            }
           artworkPage(nextTrack, pageWidth: pageWidth, pageHeight: artworkHeight)
+            .accessibilityHidden(true)
         }
         .frame(width: pageWidth * 3, alignment: .leading)
         .offset(x: -pageWidth + dragOffset)
@@ -1015,12 +1066,18 @@ private struct NowPlayingArtworkPager: View {
         DragGesture(minimumDistance: 8, coordinateSpace: .local)
           .onChanged { value in
             guard !isCompletingTransition else { return }
-            guard abs(value.translation.width) > abs(value.translation.height) else { return }
+            guard abs(value.translation.width) > abs(value.translation.height) + 4 else { return }
+            guard gestureCoordinator.claimPlayerSwipe(.horizontal) else { return }
             let hasDestination = value.translation.width < 0 ? nextTrack != nil : previousTrack != nil
             dragOffset = hasDestination ? value.translation.width : value.translation.width * 0.18
           }
           .onEnded { value in
-            guard !isCompletingTransition else { return }
+            defer { gestureCoordinator.releasePlayerSwipe(.horizontal) }
+            guard !isCompletingTransition,
+                  gestureCoordinator.activePlayerSwipeAxis == .horizontal else {
+              withAnimation(.interactiveSpring(response: 0.24, dampingFraction: 0.9)) { dragOffset = 0 }
+              return
+            }
             let projected = value.predictedEndTranslation.width
             let threshold = pageWidth * 0.20
             let moveToNext = nextTrack != nil && min(value.translation.width, projected) < -threshold
@@ -1038,7 +1095,7 @@ private struct NowPlayingArtworkPager: View {
           }
       )
       .accessibilityElement(children: .contain)
-      .accessibilityHint("Swipe left for the next track or right for the previous track")
+
 
     }
     .frame(height: settings.focusAlbumArt ? min(UIScreen.main.bounds.width, 520) : 260)
@@ -1049,6 +1106,7 @@ private struct NowPlayingArtworkPager: View {
     HStack {
       Spacer(minLength: 0)
       CachedPagerArtwork(
+        source: isCurrent ? nil : track?.remoteArtworkSource,
         data: track.flatMap { player.artworkData(for: $0) },
         embedded: track.map { player.artworkIsEmbedded(for: $0) } ?? true,
         size: settings.focusAlbumArt ? min(pageWidth, pageHeight) : 252
@@ -1088,13 +1146,22 @@ private struct NowPlayingArtworkPager: View {
 }
 
 private struct CachedPagerArtwork: View {
+  let source: RemoteArtworkSource?
+  @State private var preview: (source: RemoteArtworkSource, data: Data)?
   let data: Data?
   let embedded: Bool
   let size: CGFloat
 
   var body: some View {
-    ArtworkView(data: data, embedded: embedded, size: size)
+    let cover = data ?? (preview?.source == source ? preview?.data : nil)
+    ArtworkView(data: cover, embedded: embedded || (source != nil && cover != nil), size: size)
       .frame(width: size, height: size)
+      .task(id: source) {
+        guard let source, data == nil else { return }
+        guard let bytes = await RemoteArtworkDataCache.shared.artwork(for: source),
+              !Task.isCancelled else { return }
+        preview = (source, bytes)
+      }
   }
 }
 
@@ -1389,7 +1456,8 @@ struct PlaybackQueueView: View {
 
   private func queueRow(_ track: Track, isCurrent: Bool) -> some View {
     HStack(spacing: 10) {
-      ArtworkView(
+      CachedPagerArtwork(
+        source: isCurrent ? nil : track.remoteArtworkSource,
         data: player.artworkData(for: track),
         embedded: player.artworkIsEmbedded(for: track),
         size: 44
@@ -1457,7 +1525,7 @@ struct MiniPlayerView: View {
           Image(systemName: dock == .top ? "arrow.down" : "arrow.up")
             .frame(width: 30, height: 36)
         }
-        .accessibilityLabel(dock == .top ? "Move mini player to bottom" : "Move mini player to top")
+        .accessibilityLabel(dock == .top ? Text("Move mini player to bottom") : Text("Move mini player to top"))
 
         Button(action: player.previous) {
           Image(systemName: "backward.fill")
@@ -1469,7 +1537,7 @@ struct MiniPlayerView: View {
           Image(systemName: player.isPlaying ? "pause.fill" : "play.fill")
             .frame(width: 34, height: 36)
         }
-        .accessibilityLabel(player.isPlaying ? "Pause" : "Play")
+        .accessibilityLabel(player.isPlaying ? Text("Pause") : Text("Play"))
 
         Button(action: player.next) {
           Image(systemName: "forward.fill")

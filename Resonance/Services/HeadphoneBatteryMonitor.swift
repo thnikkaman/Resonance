@@ -27,25 +27,33 @@ final class HeadphoneBatteryMonitor: ObservableObject {
   private var routeEDRAddress = ""
   private var routeAliases: [String] = []
   private var routeName = ""
+  private var displayedRouteName: String?
   private var scanTimer: Timer?
   private var batteryPollTimer: Timer?
   private var batteryQueryTimeoutTimer: Timer?
+  private var displayRouteLossTask: Task<Void, Never>?
   private var routeObserver: NSObjectProtocol?
   private var batteryObserver: NSObjectProtocol?
   private var deviceFoundObserver: NSObjectProtocol?
   private var standardBatteryBridge: BluetoothLEBatteryBridge?
+  // A late reply from a dismissed player must not restart polling or
+  // cancel a query issued after the player is opened again.
+  private var session = 0
   private var isRunning = false
   private var didLogVendorMatch = false
   private var didLogEmptyVendorScan = false
   private var nextVendorScanContinuation = Date.distantPast
   private var batteryQueryInFlight = false
+  private var batteryQueryGeneration = 0
   private var unqualifiedEarbudSide = 0
   private var nextVendorConnectionAttempt = Date.distantPast
   private var vendorConnectionDisabledForRoute = false
+  private var lastLoggedEntitySnapshots: [String: String] = [:]
 
   func start() {
     guard !isRunning else { return }
     isRunning = true
+    let sessionID = session
     ResonanceDiagnostics.shared.recordDeferred("battery.monitor.started")
     routeObserver = NotificationCenter.default.addObserver(
       forName: AVAudioSession.routeChangeNotification,
@@ -70,7 +78,7 @@ final class HeadphoneBatteryMonitor: ObservableObject {
       let caseIsCharging = Self.booleanFlag(values?["ISCHARGING_C"])
       let hasPayload = values != nil
       Task { @MainActor in
-        guard let self else { return }
+        guard let self, self.session == sessionID else { return }
         ResonanceDiagnostics.shared.recordDeferred("battery.vendor.adv_update", details: [
           "payload": hasPayload ? "present" : "missing",
           "left": left.map { String($0) } ?? "missing",
@@ -98,16 +106,20 @@ final class HeadphoneBatteryMonitor: ObservableObject {
       queue: .main
     ) { [weak self] note in
       let entity = note.object as? JL_EntityM
-      Task { @MainActor in self?.handleDiscoveredEntity(entity) }
+      Task { @MainActor in
+        guard let self, self.session == sessionID else { return }
+        self.handleDiscoveredEntity(entity)
+      }
     }
     standardBatteryBridge = BluetoothLEBatteryBridge { [weak self] name, level in
-      guard let self, self.isRunning else { return }
-      self.deviceName = name
+      guard let self, self.session == sessionID else { return }
+      if self.standardBatteryBridge?.canPoll == true { self.startBatteryPolling() }
+      if self.deviceName != name { self.deviceName = name }
       if self.isEarbudAccessory || self.isLikelyEarbudAccessory(name) {
         self.isEarbudAccessory = true
         self.headphoneLevel = nil
         self.assignUnqualifiedEarbudBattery(level)
-      } else {
+      } else if self.headphoneLevel != level {
         self.headphoneLevel = level
       }
     }
@@ -116,7 +128,15 @@ final class HeadphoneBatteryMonitor: ObservableObject {
 
   func stop() {
     guard isRunning else { return }
+    ResonanceDiagnostics.shared.recordDeferred("battery.monitor.stopped", details: [
+      "preservingAccessoryDisplay": String(isEarbudAccessory),
+      "route": displayedRouteName ?? "unknown",
+      "leftKnown": String(leftLevel != nil),
+      "rightKnown": String(rightLevel != nil)
+    ])
     isRunning = false
+    session &+= 1
+    batteryQueryInFlight = false
     scanTimer?.invalidate()
     scanTimer = nil
     batteryPollTimer?.invalidate()
@@ -133,17 +153,21 @@ final class HeadphoneBatteryMonitor: ObservableObject {
     bluetooth = nil
     activeEntity = nil
     routeName = ""
+    displayRouteLossTask?.cancel()
+    displayRouteLossTask = nil
     routeEDRAddress = ""
     routeAliases = []
     activeDeviceUUID = nil
     connectingDeviceUUID = nil
+    lastLoggedEntitySnapshots = [:]
     if let routeObserver { NotificationCenter.default.removeObserver(routeObserver) }
     if let batteryObserver { NotificationCenter.default.removeObserver(batteryObserver) }
     if let deviceFoundObserver { NotificationCenter.default.removeObserver(deviceFoundObserver) }
     routeObserver = nil
     batteryObserver = nil
     deviceFoundObserver = nil
-    clearReadings()
+    // The player may disappear briefly when iOS backgrounds the app or locks
+    // the screen. Keep the last accessory identity and readings for the UI.
   }
 
   private func refreshRoute() {
@@ -152,13 +176,35 @@ final class HeadphoneBatteryMonitor: ObservableObject {
       $0.portType == .bluetoothA2DP || $0.portType == .bluetoothHFP || $0.portType == .bluetoothLE
     }
     guard let bluetoothOutput else {
-      stopSearchingAndDisconnect()
+      stopSearchingAndDisconnect(clearDisplay: false)
+      ResonanceDiagnostics.shared.recordDeferred("battery.route.display_preserved", details: [
+        "reason": "temporary-no-bluetooth-output", "graceSeconds": "5",
+        "accessory": displayedRouteName ?? "unknown"
+      ])
+      displayRouteLossTask?.cancel()
+      displayRouteLossTask = Task { @MainActor [weak self] in
+        try? await Task.sleep(for: .seconds(5))
+        guard let self, !Task.isCancelled, self.isRunning,
+              AVAudioSession.sharedInstance().currentRoute.outputs.allSatisfy({
+                $0.portType != .bluetoothA2DP && $0.portType != .bluetoothHFP && $0.portType != .bluetoothLE
+              }) else { return }
+        ResonanceDiagnostics.shared.recordDeferred("battery.route.display_cleared", details: [
+          "reason": "bluetooth-route-absent-for-grace-period"
+        ])
+        self.displayedRouteName = nil
+        self.clearReadings()
+        self.displayRouteLossTask = nil
+      }
       return
     }
     let newRouteName = bluetoothOutput.portName
+    displayRouteLossTask?.cancel()
+    displayRouteLossTask = nil
     guard newRouteName != routeName else { return }
-    stopSearchingAndDisconnect()
+    let sameAccessory = displayedRouteName == newRouteName
+    stopSearchingAndDisconnect(clearDisplay: !sameAccessory)
     routeName = newRouteName
+    displayedRouteName = newRouteName
     vendorConnectionDisabledForRoute = false
     let edrInfo = JL_BLEMultiple.outputEdrInfo() as? [String: Any] ?? [:]
     routeEDRAddress = normalizedAddress(edrInfo["ADDRESS"] as? String ?? "")
@@ -171,13 +217,23 @@ final class HeadphoneBatteryMonitor: ObservableObject {
       "hasEDRAddress": routeEDRAddress.isEmpty ? "false" : "true",
       "hasNameAlias": routeAliases.isEmpty ? "false" : "true"
     ])
-    standardBatteryBridge?.start(routeName: newRouteName)
-
     // The vendor SDK's connection callback can abort if an unrelated
     // Bluetooth headset connects without the JieLi metadata it expects.
     // Keep CoreBluetooth's standard Battery Service fallback available for
     // other headsets, and only start JieLi scanning for likely earbud routes.
     let vendorRouteName = edrInfo["NAME"] as? String ?? ""
+    let usesJieLi = isJieLiAccessory(newRouteName) || isJieLiAccessory(vendorRouteName)
+    if usesJieLi {
+      standardBatteryBridge?.stop()
+      ResonanceDiagnostics.shared.recordDeferred("battery.ble.scan.skipped", details: [
+        "reason": "jieli-vendor-protocol", "route": newRouteName
+      ])
+    } else {
+      standardBatteryBridge?.start(routeName: newRouteName)
+    }
+    if isLikelyEarbudAccessory(newRouteName) || isLikelyEarbudAccessory(vendorRouteName) {
+      startBatteryPolling()
+    }
     guard isLikelyEarbudAccessory(newRouteName) || isLikelyEarbudAccessory(vendorRouteName) else {
       vendorConnectionDisabledForRoute = true
       ResonanceDiagnostics.shared.recordDeferred("battery.vendor.scan.skipped", details: [
@@ -193,7 +249,9 @@ final class HeadphoneBatteryMonitor: ObservableObject {
     manager.jl_BLE_RCSP_W = "AE01"
     manager.jl_BLE_RCSP_R = "AE02"
     manager.ble_FILTER_ENABLE = false
-    manager.authEnable = false
+    // Match Project Watch's RCSP setup. Without RCSP authentication enabled,
+    // JieLi can discover the earbuds while every live ADV query times out.
+    manager.authEnable = true
     manager.ble_TIMEOUT = 10
     manager.bleDeviceTypeArr = [
       NSNumber(value: 0), NSNumber(value: 1), NSNumber(value: 2),
@@ -206,6 +264,11 @@ final class HeadphoneBatteryMonitor: ObservableObject {
     nextVendorScanContinuation = Date.distantPast
     nextVendorConnectionAttempt = Date.distantPast
     ResonanceDiagnostics.shared.recordDeferred("battery.vendor.scan.started")
+    ResonanceDiagnostics.shared.recordDeferred("battery.vendor.scan.configuration", details: [
+      "service": manager.jl_BLE_SERVICE,
+      "authentication": String(manager.authEnable),
+      "deviceTypes": manager.bleDeviceTypeArr?.map(\.stringValue).joined(separator: ",") ?? "default"
+    ])
     let managerBox = BluetoothManagerBox(manager)
     scanTimer = Timer.scheduledTimer(withTimeInterval: 0.5, repeats: true) { [weak self] timer in
       guard let self else { return }
@@ -218,7 +281,8 @@ final class HeadphoneBatteryMonitor: ObservableObject {
 
   private func findMatchingDevice(using manager: JL_BLEMultiple) {
     let devices = manager.blePeripheralArr.compactMap { $0 as? JL_EntityM }
-    guard let device = devices.first(where: matchesCurrentOutput) else {
+    let matchingDevices = devices.filter(matchesCurrentOutput)
+    guard !matchingDevices.isEmpty else {
       if !devices.isEmpty, !didLogVendorMatch {
         didLogVendorMatch = true
         let candidate = devices[0]
@@ -243,6 +307,14 @@ final class HeadphoneBatteryMonitor: ObservableObject {
       }
       return
     }
+    let device = matchingDevices.first(where: { $0.mType.rawValue == 1 }) ?? matchingDevices[0]
+    if matchingDevices.count > 1 {
+      ResonanceDiagnostics.shared.recordDeferred("battery.vendor.route_candidates", details: [
+        "count": String(matchingDevices.count),
+        "types": matchingDevices.map { String($0.mType.rawValue) }.joined(separator: ","),
+        "selectedType": String(device.mType.rawValue)
+      ])
+    }
     handleDiscoveredEntity(device)
   }
 
@@ -259,6 +331,25 @@ final class HeadphoneBatteryMonitor: ObservableObject {
     let left = Self.numericLevel(NSNumber(value: device.mPower_L))
     let right = Self.numericLevel(NSNumber(value: device.mPower_R))
     let chargingCase = Self.numericLevel(NSNumber(value: device.mPower_C))
+    let snapshot = [
+      left.map(String.init) ?? "?",
+      right.map(String.init) ?? "?",
+      chargingCase.map(String.init) ?? "?",
+      String(device.isCharging_L), String(device.isCharging_R), String(device.isCharging_C)
+    ].joined(separator: ",")
+    if lastLoggedEntitySnapshots[device.mUUID] != snapshot {
+      lastLoggedEntitySnapshots[device.mUUID] = snapshot
+      ResonanceDiagnostics.shared.recordDeferred("battery.vendor.entity_snapshot", details: [
+        "type": String(device.mType.rawValue),
+        "scene": String(device.mScene),
+        "left": left.map(String.init) ?? "missing",
+        "right": right.map(String.init) ?? "missing",
+        "case": chargingCase.map(String.init) ?? "missing",
+        "chargingLeft": String(device.isCharging_L),
+        "chargingRight": String(device.isCharging_R),
+        "chargingCase": String(device.isCharging_C)
+      ])
+    }
     // Multi-component battery values identify the TWS meter even when JieLi
     // reports its charging-case entity as the route-matched device type.
     isEarbudAccessory = device.mType.rawValue == 1 || left != nil || right != nil || chargingCase != nil
@@ -283,9 +374,10 @@ final class HeadphoneBatteryMonitor: ObservableObject {
       "scene": String(device.mScene),
       "type": String(device.mType.rawValue)
     ])
-    bluetooth.connectEntity(device) { [weak self] status in
+    let sessionID = session
+    bluetooth.connectEntity(device) { [weak self, device] status in
       Task { @MainActor in
-        guard let self, self.isRunning else { return }
+        guard let self, self.session == sessionID else { return }
         guard status.rawValue == 8 else {
           ResonanceDiagnostics.shared.recordDeferred("battery.vendor.connect_status", details: ["status": String(status.rawValue)])
           self.connectingDeviceUUID = nil
@@ -297,8 +389,13 @@ final class HeadphoneBatteryMonitor: ObservableObject {
         self.connectingDeviceUUID = nil
         ResonanceDiagnostics.shared.recordDeferred("battery.vendor.connected")
         device.mCmdManager.mTwsManager.cmdHeadsetAdvEnable(true)
-        self.requestBattery(for: device)
-        self.startBatteryPolling(for: device)
+        self.startBatteryPolling()
+        Task { @MainActor [weak self, weak device] in
+          try? await Task.sleep(for: .milliseconds(350))
+          guard let self, let device, self.session == sessionID,
+                self.activeEntity?.mUUID == device.mUUID else { return }
+          self.requestBattery(for: device)
+        }
       }
     }
   }
@@ -336,39 +433,63 @@ final class HeadphoneBatteryMonitor: ObservableObject {
       .joined()
   }
 
-  private func startBatteryPolling(for entity: JL_EntityM) {
-    batteryPollTimer?.invalidate()
-    batteryPollTimer = Timer.scheduledTimer(withTimeInterval: 8, repeats: true) { [weak self] _ in
-      Task { @MainActor in
-        guard let self, self.isRunning, self.activeEntity?.mUUID == entity.mUUID else { return }
-        self.requestBattery(for: entity)
+  // One timer per player session. Notifications never reset its cadence.
+  private func startBatteryPolling() {
+    guard isRunning, batteryPollTimer == nil else { return }
+    batteryPollTimer = Timer.scheduledTimer(withTimeInterval: 5, repeats: true) { [weak self] timer in
+      MainActor.assumeIsolated {
+        guard let self, self.isRunning, self.batteryPollTimer === timer else {
+          timer.invalidate()
+          return
+        }
+        if let entity = self.activeEntity {
+          self.requestBattery(for: entity)
+        } else {
+          _ = self.standardBatteryBridge?.poll()
+          if let bluetooth = self.bluetooth {
+            bluetooth.scanContinue()
+          }
+          ResonanceDiagnostics.shared.recordDeferred("battery.poll.tick", details: [
+            "vendorConnected": "false", "route": self.routeName
+          ])
+        }
       }
     }
   }
 
   private func requestBattery(for entity: JL_EntityM) {
     guard !batteryQueryInFlight else { return }
+    let sessionID = session
+    batteryQueryGeneration &+= 1
+    let queryID = batteryQueryGeneration
     batteryQueryInFlight = true
-    ResonanceDiagnostics.shared.recordDeferred("battery.vendor.query.started")
+    ResonanceDiagnostics.shared.recordDeferred("battery.vendor.query.started", details: [
+      "query": String(queryID), "route": routeName, "flags": "all"
+    ])
     batteryQueryTimeoutTimer?.invalidate()
-    batteryQueryTimeoutTimer = Timer.scheduledTimer(withTimeInterval: 5, repeats: false) { [weak self] _ in
+    batteryQueryTimeoutTimer = Timer.scheduledTimer(withTimeInterval: 4, repeats: false) { [weak self] _ in
       Task { @MainActor in
-        guard let self, self.batteryQueryInFlight else { return }
+        guard let self, self.session == sessionID, self.batteryQueryInFlight,
+              self.batteryQueryGeneration == queryID else { return }
         self.batteryQueryInFlight = false
-        ResonanceDiagnostics.shared.recordDeferred("battery.vendor.query.timeout")
-        self.fallBackToAdvertisementUpdates()
+        ResonanceDiagnostics.shared.recordDeferred("battery.vendor.query.timeout", details: [
+          "query": String(queryID), "pollingContinues": "true"
+        ])
       }
     }
     let tws = entity.mCmdManager.mTwsManager
-    tws.cmdHeadsetGetAdvFlag(.getElectricity) { [weak self] values in
+    // Project Watch requests the complete ADV info mask (0xffffffff). Some
+    // JieLi TWS firmware does not answer the narrower electricity-only flag.
+    tws.cmdHeadsetGetAdvFlag(.all) { [weak self] values in
       let deviceID = String(entity.mUUID)
       guard let values = values as? [String: Any] else {
         Task { @MainActor in
+          guard self?.session == sessionID, self?.batteryQueryInFlight == true,
+                self?.batteryQueryGeneration == queryID else { return }
           self?.batteryQueryInFlight = false
           self?.batteryQueryTimeoutTimer?.invalidate()
           self?.batteryQueryTimeoutTimer = nil
           ResonanceDiagnostics.shared.recordDeferred("battery.vendor.response.invalid")
-          self?.fallBackToAdvertisementUpdates()
         }
         return
       }
@@ -387,6 +508,8 @@ final class HeadphoneBatteryMonitor: ObservableObject {
         "caseCharging": caseIsCharging.map { String($0) } ?? "missing"
       ])
       Task { @MainActor in
+        guard self?.session == sessionID, self?.batteryQueryInFlight == true,
+              self?.batteryQueryGeneration == queryID else { return }
         self?.batteryQueryInFlight = false
         self?.batteryQueryTimeoutTimer?.invalidate()
         self?.batteryQueryTimeoutTimer = nil
@@ -402,25 +525,6 @@ final class HeadphoneBatteryMonitor: ObservableObject {
         )
       }
     }
-  }
-
-  private func fallBackToAdvertisementUpdates() {
-    batteryPollTimer?.invalidate()
-    batteryPollTimer = nil
-    batteryQueryTimeoutTimer?.invalidate()
-    batteryQueryTimeoutTimer = nil
-    batteryQueryInFlight = false
-    connectingDeviceUUID = nil
-    activeDeviceUUID = nil
-    vendorConnectionDisabledForRoute = true
-    nextVendorScanContinuation = Date.distantPast
-    if let activeEntity, let bluetooth {
-      activeEntity.mCmdManager.mTwsManager.cmdHeadsetAdvEnable(false)
-      bluetooth.disconnectEntity(activeEntity) { _ in }
-    }
-    activeEntity = nil
-    bluetooth?.scanStart()
-    ResonanceDiagnostics.shared.recordDeferred("battery.vendor.query.fallback_to_advertisements")
   }
 
   private func applyBatteryLevels(
@@ -470,7 +574,7 @@ final class HeadphoneBatteryMonitor: ObservableObject {
     }
   }
 
-  private func stopSearchingAndDisconnect() {
+  private func stopSearchingAndDisconnect(clearDisplay: Bool = true) {
     scanTimer?.invalidate()
     scanTimer = nil
     batteryPollTimer?.invalidate()
@@ -492,7 +596,10 @@ final class HeadphoneBatteryMonitor: ObservableObject {
     routeName = ""
     routeEDRAddress = ""
     routeAliases = []
-    clearReadings()
+    if clearDisplay {
+      displayedRouteName = nil
+      clearReadings()
+    }
   }
 
   private func clearReadings() {
@@ -550,6 +657,12 @@ final class HeadphoneBatteryMonitor: ObservableObject {
       || name.contains("jlab earbud")
   }
 
+  private func isJieLiAccessory(_ name: String) -> Bool {
+    let name = name.lowercased()
+    return name.contains("jlab") || name.contains("go pop") || name.contains("go air")
+      || name.contains("epic air") || name.contains("jbuds") || name.contains("jbudd")
+  }
+
   private func normalizedName(_ value: String) -> String {
     value.lowercased()
       .replacingOccurrences(of: "bluetooth", with: "")
@@ -574,6 +687,34 @@ private final class BluetoothLEBatteryBridge: NSObject, @preconcurrency CBCentra
   private var pendingConnections: [UUID: CBPeripheral] = [:]
   private var seen = Set<UUID>()
   private var connectionTimeouts: [UUID: Timer] = [:]
+  // Select a single responding characteristic, preferring the standard
+  // read when a headset supports both protocols.
+  private var pollTarget: (peripheral: CBPeripheral, characteristic: CBCharacteristic)?
+  var canPoll: Bool { pollTarget != nil }
+
+  private func received(_ level: Int, from peripheral: CBPeripheral, via characteristic: CBCharacteristic) {
+    central?.stopScan()
+    if characteristic.properties.contains(.read), characteristic.uuid == CBUUID(string: "2A19") {
+      pollTarget = (peripheral, characteristic)
+    } else if characteristic.uuid == jblNotify, pollTarget == nil,
+              let write = characteristic.service?.characteristics?.first(where: { $0.uuid == jblWrite }) {
+      pollTarget = (peripheral, write)
+    }
+    onBattery(peripheral.name ?? routeName, level)
+  }
+
+  func poll() -> Bool {
+    guard let target = pollTarget, !routeName.isEmpty,
+          target.peripheral.state == .connected,
+          connected[target.peripheral.identifier] === target.peripheral else { return false }
+    if target.characteristic.uuid == jblWrite {
+      requestJBLBattery(target.peripheral, write: target.characteristic)
+    } else {
+      target.peripheral.readValue(for: target.characteristic)
+    }
+    return true
+  }
+
   private let jblService = CBUUID(string: "65786365-6c70-6f69-6e74-2e636f6d0000")
   private let jblNotify = CBUUID(string: "65786365-6c70-6f69-6e74-2e636f6d0001")
   private let jblWrite = CBUUID(string: "65786365-6c70-6f69-6e74-2e636f6d0002")
@@ -593,9 +734,14 @@ private final class BluetoothLEBatteryBridge: NSObject, @preconcurrency CBCentra
   }
 
   func stop() {
+    pollTarget = nil
     guard let central else { return }
     central.stopScan()
+    for peripheral in pendingConnections.values {
+      central.cancelPeripheralConnection(peripheral)
+    }
     for peripheral in connected.values {
+      peripheral.delegate = nil
       central.cancelPeripheralConnection(peripheral)
     }
     connectionTimeouts.values.forEach { $0.invalidate() }
@@ -676,6 +822,10 @@ private final class BluetoothLEBatteryBridge: NSObject, @preconcurrency CBCentra
   }
 
   func centralManager(_ central: CBCentralManager, didConnect peripheral: CBPeripheral) {
+    guard !routeName.isEmpty, pendingConnections[peripheral.identifier] === peripheral else {
+      central.cancelPeripheralConnection(peripheral)
+      return
+    }
     connectionTimeouts.removeValue(forKey: peripheral.identifier)?.invalidate()
     pendingConnections.removeValue(forKey: peripheral.identifier)
     connected[peripheral.identifier] = peripheral
@@ -699,6 +849,7 @@ private final class BluetoothLEBatteryBridge: NSObject, @preconcurrency CBCentra
   }
 
   func peripheral(_ peripheral: CBPeripheral, didDiscoverServices error: Error?) {
+    guard connected[peripheral.identifier] === peripheral else { return }
     guard error == nil else {
       ResonanceDiagnostics.shared.recordDeferred("battery.ble.service_discovery.failed")
       return
@@ -726,6 +877,7 @@ private final class BluetoothLEBatteryBridge: NSObject, @preconcurrency CBCentra
     didDiscoverCharacteristicsFor service: CBService,
     error: Error?
   ) {
+    guard connected[peripheral.identifier] === peripheral else { return }
     guard error == nil else {
       ResonanceDiagnostics.shared.recordDeferred("battery.ble.characteristic_discovery.failed")
       return
@@ -738,7 +890,7 @@ private final class BluetoothLEBatteryBridge: NSObject, @preconcurrency CBCentra
     ])
     for characteristic in service.characteristics ?? [] where characteristic.uuid == CBUUID(string: "2A19") {
       ResonanceDiagnostics.shared.recordDeferred("battery.ble.characteristic.found")
-      peripheral.readValue(for: characteristic)
+      if characteristic.properties.contains(.read) { peripheral.readValue(for: characteristic) }
       if characteristic.properties.contains(.notify) || characteristic.properties.contains(.indicate) {
         peripheral.setNotifyValue(true, for: characteristic)
       }
@@ -764,12 +916,13 @@ private final class BluetoothLEBatteryBridge: NSObject, @preconcurrency CBCentra
     didUpdateNotificationStateFor characteristic: CBCharacteristic,
     error: Error?
   ) {
+    guard connected[peripheral.identifier] === peripheral else { return }
     ResonanceDiagnostics.shared.recordDeferred("battery.ble.notify.state", details: [
       "uuid": characteristic.uuid.uuidString,
       "enabled": characteristic.isNotifying ? "true" : "false",
       "error": error.map { String(describing: $0) } ?? "none"
     ])
-    guard characteristic.uuid == jblNotify, error == nil,
+    guard characteristic.uuid == jblNotify, characteristic.isNotifying, error == nil,
           let write = peripheral.services?.first(where: { $0.uuid == jblService })?.characteristics?.first(where: { $0.uuid == jblWrite }) else {
       if error != nil { ResonanceDiagnostics.shared.recordDeferred("battery.jbl.notify.enable_failed") }
       return
@@ -778,6 +931,12 @@ private final class BluetoothLEBatteryBridge: NSObject, @preconcurrency CBCentra
     // Enable status updates, then query the battery TLV fields.
     let writeType: CBCharacteristicWriteType = write.properties.contains(.write) ? .withResponse : .withoutResponse
     peripheral.writeValue(Data([0xAA, 0x9B, 0x02, 0x01, 0x01]), for: write, type: writeType)
+    requestJBLBattery(peripheral, write: write)
+  }
+
+  private func requestJBLBattery(_ peripheral: CBPeripheral, write: CBCharacteristic) {
+    let writeType: CBCharacteristicWriteType = write.properties.contains(.write) ? .withResponse : .withoutResponse
+    guard writeType == .withResponse || peripheral.canSendWriteWithoutResponse else { return }
     // JBL Excelpoint GATT battery requests use command 0x25. Command 0x06
     // is rejected by Live 770NC with AA EE 02 06 00.
     peripheral.writeValue(Data([0xAA, 0x25, 0x01, 0x00]), for: write, type: writeType)
@@ -789,6 +948,7 @@ private final class BluetoothLEBatteryBridge: NSObject, @preconcurrency CBCentra
     didUpdateValueFor characteristic: CBCharacteristic,
     error: Error?
   ) {
+    guard connected[peripheral.identifier] === peripheral else { return }
     guard error == nil, let data = characteristic.value else {
       if error != nil { ResonanceDiagnostics.shared.recordDeferred("battery.ble.read.failed") }
       return
@@ -800,7 +960,7 @@ private final class BluetoothLEBatteryBridge: NSObject, @preconcurrency CBCentra
     ])
     if characteristic.uuid == CBUUID(string: "2A19"), let value = data.first, value <= 100 {
       ResonanceDiagnostics.shared.recordDeferred("battery.ble.reading")
-      onBattery(peripheral.name ?? routeName, Int(value))
+      received(Int(value), from: peripheral, via: characteristic)
     } else if characteristic.uuid == jblNotify {
       guard data.count >= 3, data[0] == 0xAA else { return }
       if data[1] == 0x25 {
@@ -815,7 +975,7 @@ private final class BluetoothLEBatteryBridge: NSObject, @preconcurrency CBCentra
           return
         }
         ResonanceDiagnostics.shared.recordDeferred("battery.jbl.reading", details: ["level": String(level)])
-        onBattery(peripheral.name ?? routeName, level)
+        received(level, from: peripheral, via: characteristic)
         return
       }
       guard data.count >= 5, data[1] == 0x06 else { return }
@@ -835,7 +995,7 @@ private final class BluetoothLEBatteryBridge: NSObject, @preconcurrency CBCentra
       }
       if let level = levels.first {
         ResonanceDiagnostics.shared.recordDeferred("battery.jbl.reading", details: ["level": String(level)])
-        onBattery(peripheral.name ?? routeName, level)
+        received(level, from: peripheral, via: characteristic)
       } else {
         ResonanceDiagnostics.shared.recordDeferred("battery.jbl.frame.without_level")
       }
@@ -860,6 +1020,7 @@ private final class BluetoothLEBatteryBridge: NSObject, @preconcurrency CBCentra
   ) {
     connectionTimeouts.removeValue(forKey: peripheral.identifier)?.invalidate()
     pendingConnections.removeValue(forKey: peripheral.identifier)
+    if pollTarget?.peripheral === peripheral { pollTarget = nil }
     connected.removeValue(forKey: peripheral.identifier)
     seen.remove(peripheral.identifier)
     ResonanceDiagnostics.shared.recordDeferred("battery.ble.disconnected", details: [

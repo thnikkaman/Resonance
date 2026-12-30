@@ -208,6 +208,10 @@
 			"knownRegions" = (
 				"en",
 				"Base",
+				"es",
+				"fr",
+				"ja",
+				"zh-Hans",
 			);
 			"isa" = "PBXProject";
 			"compatibilityVersion" = "Xcode 14.0";
@@ -359,6 +363,8 @@
 			"isa" = "PBXResourcesBuildPhase";
 			"buildActionMask" = "2147483647";
 			"files" = (
+				"C7C000000000000000000002",
+				"C7D000000000000000000002",
 				"575B533E50870490BCF1CADB",
 				"A0B000000000000000000008",
 			);
@@ -523,6 +529,8 @@
 				"F279894B2C0244AB14D9678A",
 				"3091E55AA65C983704253602",
 				"D792C0B955B165029150ADCE",
+				"C7C000000000000000000001",
+				"C7D000000000000000000001",
 				"715886BEA1C4326035BF2AB5",
 				"7B4730292C2435CE042E7270",
 				"F1A000000000000000000001",
@@ -681,6 +689,26 @@
 				"A0B000000000000000000009",
 				"A0B00000000000000000001C",
 			);
+		};
+			"C7C000000000000000000001" = {
+			"isa" = "PBXFileReference";
+			"lastKnownFileType" = "text.json.xcstrings";
+			"path" = "Localizable.xcstrings";
+			"sourceTree" = "<group>";
+		};
+			"C7D000000000000000000001" = {
+			"isa" = "PBXFileReference";
+			"lastKnownFileType" = "text.json.xcstrings";
+			"path" = "InfoPlist.xcstrings";
+			"sourceTree" = "<group>";
+		};
+			"C7C000000000000000000002" = {
+			"isa" = "PBXBuildFile";
+			"fileRef" = "C7C000000000000000000001";
+		};
+			"C7D000000000000000000002" = {
+			"isa" = "PBXBuildFile";
+			"fileRef" = "C7D000000000000000000001";
 		};
 			"715886BEA1C4326035BF2AB5" = {
 			"path" = "Assets.xcassets";

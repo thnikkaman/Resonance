@@ -552,7 +552,7 @@ final class RemoteDownloadManager: ObservableObject {
     private var pendingTracks: [RemoteTrackItem] = []
     private var pendingNewTracks: [RemoteTrackItem] = []
     private var artworkByAlbumKey: [String: Data] = [:]
-    private var artworkByTrackID: [UUID: Data] = [:]
+    private let serverAlbumArtwork = NSCache<NSString, NSData>()
     private weak var pendingLibrary: LibraryStore?
     private let backgroundSession = RemoteBackgroundDownloadSession.shared
     private var backgroundObservers: [NSObjectProtocol] = []
@@ -560,10 +560,16 @@ final class RemoteDownloadManager: ObservableObject {
     private var backgroundTrackIDsByTask: [Int: UUID] = [:]
     private var backgroundReplacingExisting: [UUID: Bool] = [:]
     private var backgroundFinalizing: Set<UUID> = []
-    private var deferredLibraryRefreshes: [(library: LibraryStore, url: URL, parsedTrack: Track?)] = []
+    private var deferredLibraryRefreshes: [(
+        library: LibraryStore,
+        url: URL,
+        parsedTrack: Track?,
+        catalogTrack: Track?
+    )] = []
     private let libraryRefreshBatchSize = 24
 
     init() {
+        serverAlbumArtwork.totalCostLimit = 16 * 1024 * 1024
         completedDownloadNotice = UserDefaults.standard.string(forKey: Self.completedNoticeKey)
         let center = NotificationCenter.default
         backgroundObservers = [
@@ -606,24 +612,41 @@ final class RemoteDownloadManager: ObservableObject {
         }
     }
 
-    func rememberArtwork(_ dataByTrackID: [UUID: Data], for tracks: [RemoteTrackItem]) {
-        for track in tracks {
-            guard let data = dataByTrackID[track.id], !data.isEmpty else { continue }
-            artworkByTrackID[track.id] = data
-        }
-        if let first = dataByTrackID.values.first, !first.isEmpty {
-            rememberArtwork(first, for: tracks)
+    func rememberAlbumFallback(_ data: Data, for tracks: [RemoteTrackItem]) {
+        for key in Set(tracks.map(\.albumKey)) {
+            serverAlbumArtwork.setObject(data as NSData, forKey: key as NSString, cost: data.count)
         }
     }
 
+    private func downloadArtwork(for track: RemoteTrackItem, parsed: Track?, skipped: Bool) async -> Data? {
+        guard !skipped, let parsed else { return nil }
+        if let override = artworkByAlbumKey[track.albumKey] { return override }
+        // Only an explicit user selection may replace a file's own picture.
+        guard parsed.artworkData == nil else { return nil }
+        let fallback = serverAlbumArtwork.object(forKey: track.albumKey as NSString)
+        let cover = await RemoteArtworkDataCache.shared.artwork(for: track)
+        return artworkByAlbumKey[track.albumKey] ?? cover ?? (fallback as Data?)
+    }
+
     func flushDeferredLibraryRefreshes() {
-        guard !ProjectMActivityCoordinator.shared.isActive, !deferredLibraryRefreshes.isEmpty else { return }
+        guard !deferredLibraryRefreshes.isEmpty else { return }
+        guard !ProjectMActivityCoordinator.shared.isActive else {
+            ResonanceDiagnostics.shared.recordDeferredAlways(
+                "download.library_refresh.flush_blocked",
+                details: ["reason": "projectm_active", "pendingCount": String(deferredLibraryRefreshes.count)]
+            )
+            return
+        }
         let refreshes = deferredLibraryRefreshes
         deferredLibraryRefreshes.removeAll()
+        ResonanceDiagnostics.shared.recordDeferredAlways(
+            "download.library_refresh.flush_begin",
+            details: ["trackCount": String(refreshes.count), "trigger": "projectm_finished"]
+        )
         Task { @MainActor [weak self] in
             guard self != nil else { return }
             await Self.applyLibraryRefreshBatch(refreshes)
-            ResonanceDiagnostics.shared.recordDeferred(
+            ResonanceDiagnostics.shared.recordDeferredAlways(
                 "download.library_refresh.deferred_flush",
                 details: ["trackCount": String(refreshes.count)]
             )
@@ -632,12 +655,31 @@ final class RemoteDownloadManager: ObservableObject {
 
     private func refreshLibraryAfterDownload(
         at url: URL,
+        remoteTrackID: UUID,
         parsedTrack: Track?,
+        catalogTrack: Track,
         library: LibraryStore
     ) async {
-        deferredLibraryRefreshes.append((library: library, url: url, parsedTrack: parsedTrack))
+        deferredLibraryRefreshes.append((
+            library: library,
+            url: url,
+            parsedTrack: parsedTrack,
+            catalogTrack: catalogTrack
+        ))
+        ResonanceDiagnostics.shared.recordDeferredAlways(
+            "download.library_refresh.queued",
+            details: [
+                "trackID": String(remoteTrackID.uuidString.prefix(8)),
+                "extension": url.pathExtension.lowercased(),
+                "metadataProvided": String(parsedTrack != nil),
+                "pendingCount": String(deferredLibraryRefreshes.count)
+            ]
+        )
         if ProjectMActivityCoordinator.shared.isActive {
-            ResonanceDiagnostics.shared.recordDeferred("download.library_refresh.deferred")
+            ResonanceDiagnostics.shared.recordDeferredAlways(
+                "download.library_refresh.deferred",
+                details: ["pendingCount": String(deferredLibraryRefreshes.count)]
+            )
             return
         }
         guard deferredLibraryRefreshes.count >= libraryRefreshBatchSize else { return }
@@ -645,11 +687,22 @@ final class RemoteDownloadManager: ObservableObject {
     }
 
     private func flushPendingLibraryRefreshes() async {
-        guard !ProjectMActivityCoordinator.shared.isActive, !deferredLibraryRefreshes.isEmpty else { return }
+        guard !deferredLibraryRefreshes.isEmpty else { return }
+        guard !ProjectMActivityCoordinator.shared.isActive else {
+            ResonanceDiagnostics.shared.recordDeferredAlways(
+                "download.library_refresh.flush_blocked",
+                details: ["reason": "projectm_active", "pendingCount": String(deferredLibraryRefreshes.count)]
+            )
+            return
+        }
         let refreshes = deferredLibraryRefreshes
         deferredLibraryRefreshes.removeAll()
+        ResonanceDiagnostics.shared.recordDeferredAlways(
+            "download.library_refresh.flush_begin",
+            details: ["trackCount": String(refreshes.count), "trigger": "batch_end_or_threshold"]
+        )
         await Self.applyLibraryRefreshBatch(refreshes)
-        ResonanceDiagnostics.shared.recordDeferred(
+        ResonanceDiagnostics.shared.recordDeferredAlways(
             "download.library_refresh.batch",
             details: ["trackCount": String(refreshes.count)]
         )
@@ -662,18 +715,40 @@ final class RemoteDownloadManager: ObservableObject {
 
     @MainActor
     private static func applyLibraryRefreshBatch(
-        _ refreshes: [(library: LibraryStore, url: URL, parsedTrack: Track?)]
+        _ refreshes: [(library: LibraryStore, url: URL, parsedTrack: Track?, catalogTrack: Track?)]
     ) async {
         guard let firstLibrary = refreshes.first?.library else { return }
         let sameLibrary = refreshes.allSatisfy { $0.library === firstLibrary }
+        ResonanceDiagnostics.shared.recordDeferredAlways(
+            "download.library_refresh.apply_begin",
+            details: [
+                "requestedCount": String(refreshes.count),
+                "sameLibrary": String(sameLibrary),
+                "beforeTrackCount": String(firstLibrary.tracks.count)
+            ]
+        )
         guard sameLibrary else {
             for refresh in refreshes {
-                await refresh.library.refreshDownloadedTrack(at: refresh.url, parsedTrack: refresh.parsedTrack)
+                await refresh.library.refreshDownloadedTrack(
+                    at: refresh.url,
+                    parsedTrack: refresh.parsedTrack,
+                    catalogTrack: refresh.catalogTrack
+                )
             }
+            ResonanceDiagnostics.shared.recordDeferredAlways(
+                "download.library_refresh.apply_end",
+                details: ["afterTrackCount": String(firstLibrary.tracks.count), "mode": "per_library"]
+            )
             return
         }
         await firstLibrary.refreshDownloadedTracks(
-            refreshes.map { (url: $0.url, parsedTrack: $0.parsedTrack) }
+            refreshes.map {
+                (url: $0.url, parsedTrack: $0.parsedTrack, catalogTrack: $0.catalogTrack)
+            }
+        )
+        ResonanceDiagnostics.shared.recordDeferredAlways(
+            "download.library_refresh.apply_end",
+            details: ["afterTrackCount": String(firstLibrary.tracks.count), "mode": "batch"]
         )
     }
 
@@ -698,6 +773,14 @@ final class RemoteDownloadManager: ObservableObject {
                 coordinatedAccess: library.usesPersistentMusicFolder
             ) != nil
         }
+        ResonanceDiagnostics.shared.recordDeferred(
+            "download.duplicate_detection",
+            details: [
+                "trackCount": String(tracks.count),
+                "duplicateCount": String(duplicates.count),
+                "persistentMusicFolder": String(library.usesPersistentMusicFolder)
+            ]
+        )
         if !duplicates.isEmpty {
             pendingTracks = duplicates
             pendingNewTracks = tracks.filter { track in
@@ -855,17 +938,45 @@ final class RemoteDownloadManager: ObservableObject {
     }
 
     func resumePersistedDownloads(from remoteTracks: [RemoteTrackItem], into library: LibraryStore) {
+        let records = backgroundSession.records()
+        let savedIDs = persistedQueueIDs()
+        let usesBackground = experimentalBackgroundDownloadsEnabled || !records.isEmpty
+        ResonanceDiagnostics.shared.recordDeferredAlways(
+            "download.resume.request",
+            details: [
+                "active": String(isDownloading),
+                "background": String(usesBackground),
+                "savedCount": String(savedIDs.count),
+                "backgroundRecordCount": String(records.count),
+                "remoteTrackCount": String(remoteTracks.count)
+            ]
+        )
         guard !isDownloading else { return }
-        guard !remoteTracks.isEmpty else { return }
-        if experimentalBackgroundDownloadsEnabled || !backgroundSession.records().isEmpty {
+        guard !remoteTracks.isEmpty else {
+            ResonanceDiagnostics.shared.recordDeferredAlways(
+                "download.resume.deferred",
+                details: ["reason": "remote_catalog_empty", "savedCount": String(savedIDs.count)]
+            )
+            return
+        }
+        if usesBackground {
             resumeBackgroundDownloads(from: remoteTracks, into: library)
             return
         }
-        let savedIDs = persistedQueueIDs()
         guard !savedIDs.isEmpty else { return }
         let byID = Dictionary(uniqueKeysWithValues: remoteTracks.map { ($0.id, $0) })
         let matchedTracks = savedIDs.compactMap { byID[$0] }
-        guard !matchedTracks.isEmpty else { return }
+        guard !matchedTracks.isEmpty else {
+            ResonanceDiagnostics.shared.recordDeferredAlways(
+                "download.resume.deferred",
+                details: [
+                    "reason": "no_catalog_id_match",
+                    "savedCount": String(savedIDs.count),
+                    "remoteTrackCount": String(remoteTracks.count)
+                ]
+            )
+            return
+        }
         let candidates = matchedTracks.filter {
             Self.existingDestinationURL(
                 for: $0,
@@ -873,6 +984,15 @@ final class RemoteDownloadManager: ObservableObject {
                 coordinatedAccess: library.usesPersistentMusicFolder
             ) == nil
         }
+        ResonanceDiagnostics.shared.recordDeferredAlways(
+            "download.resume.selection",
+            details: [
+                "matchedCount": String(matchedTracks.count),
+                "existingDestinationCount": String(matchedTracks.count - candidates.count),
+                "candidateCount": String(candidates.count),
+                "background": "false"
+            ]
+        )
         guard !candidates.isEmpty else {
             clearPersistedQueue()
             return
@@ -1034,7 +1154,8 @@ final class RemoteDownloadManager: ObservableObject {
                 clearLiveProgress(matching: track.id)
                 completedCount += 1
                 removeProgress(track.id)
-                let artworkData = artworkByTrackID[track.id] ?? artworkByAlbumKey[track.albumKey]
+                var fileTrack = await Self.parseDownloadedTrack(at: result.destination)
+                let artworkData = await downloadArtwork(for: track, parsed: fileTrack, skipped: result.skipped)
                 var embeddedArtwork = false
                 if let artworkData {
                     embeddedArtwork = await library.writeArtworkToFile(
@@ -1044,22 +1165,39 @@ final class RemoteDownloadManager: ObservableObject {
                     )
                 }
                 let libraryRefreshStart = CACurrentMediaTime()
-                let parsedTrack = await Self.parseDownloadedTrack(at: result.destination)
+                if embeddedArtwork {
+                    fileTrack?.artworkData = artworkData
+                    fileTrack?.artworkIsEmbedded = true
+                }
+                let catalogTrack = track.asDownloadedTrack(
+                    at: result.destination,
+                    artworkData: fileTrack?.artworkData
+                )
+                if fileTrack == nil {
+                    ResonanceDiagnostics.shared.recordDeferredAlways(
+                        "download.library_refresh.metadata_fallback",
+                        details: ["track": String(track.id.uuidString.prefix(8))]
+                    )
+                }
                 await refreshLibraryAfterDownload(
                     at: result.destination,
-                    parsedTrack: parsedTrack,
+                    remoteTrackID: track.id,
+                    parsedTrack: fileTrack,
+                    catalogTrack: catalogTrack,
                     library: library
                 )
                 if let artworkData, !embeddedArtwork {
                     library.applyArtworkToApp(for: track.id, data: artworkData)
                 }
                 removePersistedTrack(track.id)
-                ResonanceDiagnostics.shared.recordDeferred(
+                ResonanceDiagnostics.shared.recordDeferredAlways(
                     "download.track.completed",
                     details: [
+                        "trackID": String(track.id.uuidString.prefix(8)),
                         "completedCount": String(completedCount),
                         "totalCount": String(totalCount),
                         "bytes": String(result.bytes),
+                        "metadataParsed": String(fileTrack != nil),
                         "seconds": String(format: "%.2f", CACurrentMediaTime() - trackStart),
                         "bytesPerSecond": String(format: "%.0f", Double(result.bytes) / max(0.001, CACurrentMediaTime() - trackStart)),
                         "libraryRefreshSeconds": String(format: "%.3f", CACurrentMediaTime() - libraryRefreshStart)
@@ -1125,7 +1263,7 @@ final class RemoteDownloadManager: ObservableObject {
         }
         completedDownloadNotice = lastMessage
         UserDefaults.standard.set(lastMessage, forKey: Self.completedNoticeKey)
-        ResonanceDiagnostics.shared.recordDeferred(
+        ResonanceDiagnostics.shared.recordDeferredAlways(
             "download.batch.end",
             details: ["succeeded": String(succeeded), "totalCount": String(tracks.count), "cancelled": String(Task.isCancelled)]
         )
@@ -1264,12 +1402,29 @@ final class RemoteDownloadManager: ObservableObject {
         for id in savedIDs + records.map(\.trackID) where seenIDs.insert(id).inserted {
             orderedIDs.append(id)
         }
-        guard !orderedIDs.isEmpty else { return }
+        guard !orderedIDs.isEmpty else {
+            ResonanceDiagnostics.shared.recordDeferredAlways(
+                "download.resume.deferred",
+                details: ["reason": "no_saved_ids_or_records", "savedCount": String(savedIDs.count), "backgroundRecordCount": String(records.count)]
+            )
+            return
+        }
         let byID = remoteTracks.reduce(into: [UUID: RemoteTrackItem]()) { result, track in
             result[track.id] = track
         }
         let matchedTracks = orderedIDs.compactMap { byID[$0] }
-        guard !matchedTracks.isEmpty else { return }
+        guard !matchedTracks.isEmpty else {
+            ResonanceDiagnostics.shared.recordDeferredAlways(
+                "download.resume.deferred",
+                details: [
+                    "reason": "no_catalog_id_match",
+                    "savedCount": String(savedIDs.count),
+                    "backgroundRecordCount": String(records.count),
+                    "remoteTrackCount": String(remoteTracks.count)
+                ]
+            )
+            return
+        }
         let recordIDs = Set(records.map(\.trackID))
         let candidates = matchedTracks.filter {
             recordIDs.contains($0.id)
@@ -1279,6 +1434,16 @@ final class RemoteDownloadManager: ObservableObject {
                     coordinatedAccess: library.usesPersistentMusicFolder
                 ) == nil
         }
+        ResonanceDiagnostics.shared.recordDeferredAlways(
+            "download.resume.selection",
+            details: [
+                "matchedCount": String(matchedTracks.count),
+                "candidateCount": String(candidates.count),
+                "backgroundRecordCount": String(records.count),
+                "recordMatchedCount": String(matchedTracks.filter { recordIDs.contains($0.id) }.count),
+                "background": "true"
+            ]
+        )
         guard !candidates.isEmpty else {
             clearPersistedQueue()
             return
@@ -1450,7 +1615,8 @@ final class RemoteDownloadManager: ObservableObject {
             }
             backgroundSession.acknowledge(taskIdentifier: taskIdentifier)
             backgroundSession.removeInboxFile(named: inboxURL.lastPathComponent)
-            let artworkData = artworkByTrackID[track.id] ?? artworkByAlbumKey[track.albumKey]
+            var fileTrack = await Self.parseDownloadedTrack(at: destination)
+            let artworkData = await downloadArtwork(for: track, parsed: fileTrack, skipped: skipped)
             var embeddedArtwork = false
             if let artworkData {
                 embeddedArtwork = await library.writeArtworkToFile(
@@ -1459,10 +1625,25 @@ final class RemoteDownloadManager: ObservableObject {
                     data: artworkData
                 )
             }
-            let parsedTrack = await Self.parseDownloadedTrack(at: destination)
+            if embeddedArtwork {
+                fileTrack?.artworkData = artworkData
+                fileTrack?.artworkIsEmbedded = true
+            }
+            let catalogTrack = track.asDownloadedTrack(
+                at: destination,
+                artworkData: fileTrack?.artworkData
+            )
+            if fileTrack == nil {
+                ResonanceDiagnostics.shared.recordDeferredAlways(
+                    "download.library_refresh.metadata_fallback",
+                    details: ["track": String(track.id.uuidString.prefix(8))]
+                )
+            }
             await refreshLibraryAfterDownload(
                 at: destination,
-                parsedTrack: parsedTrack,
+                remoteTrackID: track.id,
+                parsedTrack: fileTrack,
+                catalogTrack: catalogTrack,
                 library: library
             )
             if let artworkData, !embeddedArtwork {
@@ -1471,12 +1652,14 @@ final class RemoteDownloadManager: ObservableObject {
             removePersistedTrack(track.id)
             completedCount += 1
             removeProgress(track.id)
-            ResonanceDiagnostics.shared.recordDeferred(
+            ResonanceDiagnostics.shared.recordDeferredAlways(
                 "download.track.completed",
                 details: [
+                    "trackID": String(track.id.uuidString.prefix(8)),
                     "completedCount": String(completedCount),
                     "totalCount": String(totalCount),
                     "background": "true",
+                    "metadataParsed": String(fileTrack != nil),
                     "skipped": String(skipped)
                 ]
             )
@@ -1556,6 +1739,7 @@ final class RemoteDownloadManager: ObservableObject {
         downloadTask = nil
         requeueRequests = [:]
         activeTracksByID = [:]
+        let libraryToRefresh = pendingLibrary
         pendingLibrary?.endDisplaySnapshotDeferral()
         pendingLibrary = nil
         backgroundTaskIdentifiers.removeAll()
@@ -1564,10 +1748,23 @@ final class RemoteDownloadManager: ObservableObject {
         lastMessage = message
         completedDownloadNotice = message
         UserDefaults.standard.set(message, forKey: Self.completedNoticeKey)
-        ResonanceDiagnostics.shared.recordDeferred(
+        ResonanceDiagnostics.shared.recordDeferredAlways(
             "download.batch.end",
             details: ["succeeded": String(max(0, totalCount - itemProgress.values.filter { $0.state == .failed || $0.state == .cancelled }.count)), "totalCount": String(totalCount), "background": "true"]
         )
+        // Background downloads are indexed as a batch, just like foreground
+        // downloads. Without this flush, completed files can remain absent
+        // from the live and cached local library until the next full scan.
+        guard libraryToRefresh != nil else {
+            ResonanceDiagnostics.shared.recordDeferredAlways(
+                "download.library_refresh.missing_library",
+                details: ["pendingRefreshCount": String(deferredLibraryRefreshes.count)]
+            )
+            return
+        }
+        Task { @MainActor [weak self] in
+            await self?.flushPendingLibraryRefreshes()
+        }
     }
 
     private func persistedQueueIDs() -> [UUID] {

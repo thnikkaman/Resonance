@@ -45,9 +45,13 @@ requests a match, MeiKyo sends the fields selected in that provider profile, com
 and rounded duration. MeiKyo receives the returned lyrics in memory for the current visualization and does not send
 the audio file to the provider. The configured provider controls its own terms, rights, network metadata, and retention.
 
+### Google Cast
+
+When you choose Cast, MeiKyo looks for receivers on your local network. The receiver you select gets the playback address, title, artist and album. For local music, the receiver reads the selected audio from your device over the local network. For streams, the receiver may use an authorized URL to request the audio directly. Only cast to devices you trust. MeiKyo disables optional Google Cast discovery diagnostics.
+
 ### Optional visualizer diagnostics
 
-If the user enables **Share anonymous visualizer diagnostics** in Settings → Visualizer, MeiKyo sends automatic
+In telemetry-enabled internal builds only, if the user enables **Share anonymous visualizer diagnostics** in Settings → Visualizer, MeiKyo sends automatic
 low-framerate banishment events to `https://music.koolkidz.us/resonance/telemetry/events`. Each event contains a stable
 event ID, bundled preset ID, ProjectM label, app build, iOS major version, measured FPS, an estimated frame gap, the
 low-framerate reason, and the event time. It does not contain track names, lyrics, credentials, configured server URLs,
@@ -79,13 +83,9 @@ processed locally and is not uploaded by MeiKyo to the publisher.
 
 ### Diagnostics
 
-MeiKyo maintains a bounded, local diagnostics log for playback, catalog, download, UI, and visualization troubleshooting.
-The intended diagnostic records contain event names, timing, sizes, and result categories rather than track names,
-audio, passwords, authenticated URLs, or private music. The user controls the optional detailed diagnostics mode and
-can delete the local diagnostics file. If the user voluntarily exports or sends a diagnostic file, the recipient can
-process that file as part of support.
+In public builds, local file logging is off by default. Instrumented test builds start with logging enabled. Settings → Errors & Diagnostics lets you change logging, include additional interface and catalog events, or delete the file. Turning logging off keeps the existing file. MeiKyo limits it to 100 MiB and separately keeps up to 30 recent errors until cleared or replaced. The file is accessible through Files. MeiKyo does not automatically upload it. If you choose to copy, share or export diagnostic information, review it first. A destination you select, including a cloud folder, may keep its own copy. Deleting the original does not remove those copies.
 
-The current build does not include advertising, behavioral analytics, crash-reporting SDKs, or cross-app tracking. The
+The Cast SDK privacy manifest lists device identifiers, product interactions and other diagnostic data for analytics and app functionality. Confirm which categories remain active in the distribution build before publishing this draft. The
 optional visualizer reports are limited to technical app-functionality diagnostics and are not used to identify or track
 users. This statement must be updated if any such service is added.
 

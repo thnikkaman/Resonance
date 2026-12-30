@@ -330,6 +330,7 @@ final class AppSettings: ObservableObject {
     @AppStorage("showVisualizerFPSCounter") var showVisualizerFPSCounter = false
     @AppStorage(VisualizerTelemetryConfiguration.enabledKey) var visualizerTelemetryEnabled = false
     @AppStorage("showLockScreenArtwork") var showLockScreenArtwork = true
+    @AppStorage("resumePlaybackAfterAudioChange") var resumePlaybackAfterAudioChange = true
     @AppStorage("preloadNextTrack") var preloadNextTrack = true
     @AppStorage("localBufferMB") var localBufferMB = 64.0
     @AppStorage("networkBufferMB") var networkBufferMB = 128.0

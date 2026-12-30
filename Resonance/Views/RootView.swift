@@ -21,7 +21,19 @@ final class ResonanceTabNavigation: ObservableObject {
 @MainActor
 final class ResonanceGestureCoordinator: ObservableObject {
   @Published private(set) var isHorizontalSwipeSuppressed = false
+  @Published private(set) var activePlayerSwipeAxis: PlayerSwipeAxis?
   private var resetTask: Task<Void, Never>?
+
+  func claimPlayerSwipe(_ axis: PlayerSwipeAxis) -> Bool {
+    if let activePlayerSwipeAxis { return activePlayerSwipeAxis == axis }
+    activePlayerSwipeAxis = axis
+    return true
+  }
+
+  func releasePlayerSwipe(_ axis: PlayerSwipeAxis) {
+    guard activePlayerSwipeAxis == axis else { return }
+    activePlayerSwipeAxis = nil
+  }
 
   func beginHorizontalSwipe() {
     resetTask?.cancel()
@@ -37,6 +49,8 @@ final class ResonanceGestureCoordinator: ObservableObject {
     }
   }
 }
+
+enum PlayerSwipeAxis { case horizontal, vertical }
 
 private struct ResonanceMiniPlayerBottomInsetKey: EnvironmentKey {
   static let defaultValue: CGFloat = 0
@@ -150,10 +164,19 @@ final class ResonanceLayerNavigation: ObservableObject {
   @Published var remoteAllAlbumsTracks: [RemoteTrackItem]?
   private var layerBeforeSettings: ResonanceLayer = .root
 
-  func showPlayer() {
+  private(set) var layerBeforePlayer: ResonanceLayer = .root
+
+  func showPlayer(returningTo destination: ResonanceLayer? = nil) {
+    guard layer != .player else { return }
+    layerBeforePlayer = destination ?? (layer == .settings ? .root : layer)
     withAnimation(.easeInOut(duration: 0.35)) {
       layer = .player
     }
+  }
+
+  func dismissPlayer() {
+    guard layer == .player else { return }
+    layer = layerBeforePlayer
   }
 
   func showAlbum() {
@@ -180,7 +203,10 @@ final class ResonanceLayerNavigation: ObservableObject {
   }
 
   func showArtist() {
-    guard localArtist != nil || remoteArtist != nil else { return }
+    guard localArtist != nil || remoteArtist != nil else {
+      showRoot()
+      return
+    }
     layer = .artist
   }
 
@@ -293,12 +319,15 @@ private struct ResonanceLayeredNavigationView: View {
         .ignoresSafeArea()
 
       GeometryReader { proxy in
+        // Pages draw behind the status bar, so move that area offscreen too.
+        let pageTravel = proxy.size.height + proxy.safeAreaInsets.top
         ZStack(alignment: .top) {
         ResonanceLayeredPlaybackCoordinator(navigation: navigation)
           .frame(width: 0, height: 0)
 
         rootSurface
-          .offset(y: offset(for: .root, height: proxy.size.height))
+          .accessibilityHidden(navigation.layer != .root)
+          .offset(y: offset(for: .root, height: pageTravel))
           .zIndex(0)
 
         if let artist = navigation.localArtist {
@@ -308,10 +337,10 @@ private struct ResonanceLayeredNavigationView: View {
           .environment(\.resonanceLayeredNavigationActive, true)
           .toolbarBackground(.hidden, for: .navigationBar)
           .background(Color.clear)
-          .layeredSurface { navigation.showRoot() }
+          .layeredSurface(topInset: proxy.safeAreaInsets.top, travel: pageTravel, artworkOnly: true) { navigation.showRoot() }
           .resonanceFrameDebug("Artist: Local")
-          .transition(.move(edge: .bottom))
-          .offset(y: offset(for: .artist, height: proxy.size.height))
+          .accessibilityHidden(navigation.layer != .artist)
+          .pageMotion(y: offset(for: .artist, height: pageTravel), travel: pageTravel, top: proxy.safeAreaInsets.top)
           .zIndex(1)
         } else if let artist = navigation.remoteArtist {
           NavigationStack {
@@ -320,10 +349,10 @@ private struct ResonanceLayeredNavigationView: View {
           .environment(\.resonanceLayeredNavigationActive, true)
           .toolbarBackground(.hidden, for: .navigationBar)
           .background(Color.clear)
-          .layeredSurface { navigation.showRoot() }
+          .layeredSurface(topInset: proxy.safeAreaInsets.top, travel: pageTravel, artworkOnly: true) { navigation.showRoot() }
           .resonanceFrameDebug("Artist: Streaming")
-          .transition(.move(edge: .bottom))
-          .offset(y: offset(for: .artist, height: proxy.size.height))
+          .accessibilityHidden(navigation.layer != .artist)
+          .pageMotion(y: offset(for: .artist, height: pageTravel), travel: pageTravel, top: proxy.safeAreaInsets.top)
           .zIndex(1)
           .animation(.easeInOut(duration: 0.35), value: navigation.layer)
           .onAppear {
@@ -342,10 +371,10 @@ private struct ResonanceLayeredNavigationView: View {
           .environment(\.resonanceLayeredNavigationActive, true)
           .toolbarBackground(.hidden, for: .navigationBar)
           .background(Color.clear)
-          .layeredSurface { navigation.showArtist() }
+          .layeredSurface(topInset: proxy.safeAreaInsets.top, travel: pageTravel) { navigation.showArtist() }
           .resonanceFrameDebug("All Albums: Local")
-          .transition(.move(edge: .bottom))
-          .offset(y: offset(for: .allAlbums, height: proxy.size.height))
+          .accessibilityHidden(navigation.layer != .allAlbums)
+          .pageMotion(y: offset(for: .allAlbums, height: pageTravel), travel: pageTravel, top: proxy.safeAreaInsets.top)
           .zIndex(2)
         } else if let artistName = navigation.remoteAllAlbumsArtistName,
                   let tracks = navigation.remoteAllAlbumsTracks {
@@ -355,10 +384,10 @@ private struct ResonanceLayeredNavigationView: View {
           .environment(\.resonanceLayeredNavigationActive, true)
           .toolbarBackground(.hidden, for: .navigationBar)
           .background(Color.clear)
-          .layeredSurface { navigation.showArtist() }
+          .layeredSurface(topInset: proxy.safeAreaInsets.top, travel: pageTravel) { navigation.showArtist() }
           .resonanceFrameDebug("All Albums: Streaming")
-          .transition(.move(edge: .bottom))
-          .offset(y: offset(for: .allAlbums, height: proxy.size.height))
+          .accessibilityHidden(navigation.layer != .allAlbums)
+          .pageMotion(y: offset(for: .allAlbums, height: pageTravel), travel: pageTravel, top: proxy.safeAreaInsets.top)
           .zIndex(2)
         }
 
@@ -369,10 +398,10 @@ private struct ResonanceLayeredNavigationView: View {
           .environment(\.resonanceLayeredNavigationActive, true)
           .toolbarBackground(.hidden, for: .navigationBar)
           .background(Color.clear)
-          .layeredSurface { navigation.showArtist() }
+          .layeredSurface(topInset: proxy.safeAreaInsets.top, travel: pageTravel, artworkOnly: true) { navigation.showArtist() }
           .resonanceFrameDebug("Album: Local")
-          .transition(.move(edge: .bottom))
-          .offset(y: offset(for: .album, height: proxy.size.height))
+          .accessibilityHidden(navigation.layer != .album)
+          .pageMotion(y: offset(for: .album, height: pageTravel), travel: pageTravel, top: proxy.safeAreaInsets.top)
           .zIndex(3)
           .animation(.easeInOut(duration: 0.35), value: navigation.layer)
         } else if let album = navigation.remoteAlbum {
@@ -382,23 +411,33 @@ private struct ResonanceLayeredNavigationView: View {
           .environment(\.resonanceLayeredNavigationActive, true)
           .toolbarBackground(.hidden, for: .navigationBar)
           .background(Color.clear)
-          .layeredSurface { navigation.showArtist() }
+          .layeredSurface(topInset: proxy.safeAreaInsets.top, travel: pageTravel, artworkOnly: true) { navigation.showArtist() }
           .resonanceFrameDebug("Album: Streaming")
-          .transition(.move(edge: .bottom))
-          .offset(y: offset(for: .album, height: proxy.size.height))
+          .accessibilityHidden(navigation.layer != .album)
+          .pageMotion(y: offset(for: .album, height: pageTravel), travel: pageTravel, top: proxy.safeAreaInsets.top)
           .zIndex(3)
           .animation(.easeInOut(duration: 0.35), value: navigation.layer)
         }
 
         NavigationStack {
-          NowPlayingView(openLibrary: navigation.showRoot)
+          NowPlayingView(
+            isCurrentPage: navigation.layer == .player,
+            openLibrary: navigation.showRoot,
+            goBack: {
+              withAnimation(.easeInOut(duration: 0.35)) { navigation.dismissPlayer() }
+            }
+          )
         }
         .environment(\.resonanceLayeredNavigationActive, true)
         .toolbarBackground(.hidden, for: .navigationBar)
         .background(Color.clear)
-        .layeredSurface { navigation.showAlbum() }
+        .layeredSurface(topInset: proxy.safeAreaInsets.top, travel: pageTravel, enabled: navigation.layer == .player) {
+          // The drag has already animated the player offscreen.
+          navigation.dismissPlayer()
+        }
         .resonanceFrameDebug("Player")
-        .offset(y: offset(for: .player, height: proxy.size.height))
+        .accessibilityHidden(navigation.layer != .player)
+        .pageMotion(y: offset(for: .player, height: pageTravel), travel: pageTravel, top: proxy.safeAreaInsets.top)
         .zIndex(4)
 
         if navigation.layer == .settings {
@@ -447,9 +486,6 @@ private struct ResonanceLayeredNavigationView: View {
             .offset(y: -29)
         }
       }
-      .onChange(of: navigation.root) { _, root in
-        navigation.showRoot()
-      }
         }
     }
     .ignoresSafeArea(edges: .bottom)
@@ -483,7 +519,11 @@ private struct ResonanceLayeredNavigationView: View {
   }
 
   private func offset(for layer: ResonanceLayer, height: CGFloat) -> CGFloat {
-    switch navigation.layer {
+    // Keep only the original browse stack underneath the moving player.
+    // A retained album must not cover the library or All Albums during a drag.
+    if navigation.layer == .player && layer == .player { return 0 }
+    let visible = navigation.layer == .player ? navigation.layerBeforePlayer : navigation.layer
+    switch visible {
     case .root:
       return layer == .root ? 0 : height
     case .artist:
@@ -491,6 +531,8 @@ private struct ResonanceLayeredNavigationView: View {
     case .allAlbums:
       return layer.rawValue <= ResonanceLayer.allAlbums.rawValue ? 0 : height
     case .album:
+      // An individual album and All Albums are sibling pages.
+      if layer == .allAlbums { return height }
       return layer.rawValue <= ResonanceLayer.album.rawValue ? 0 : height
     case .player:
       return layer.rawValue <= ResonanceLayer.player.rawValue ? 0 : height
@@ -511,14 +553,15 @@ private struct ResonanceLayeredPlaybackCoordinator: View {
     Color.clear
       .onAppear {
         synchronizeTrackPresence()
-        prepareCurrentContext()
       }
       .onChange(of: player.currentTrack?.id) { _, _ in
         synchronizeTrackPresence()
       }
       .onChange(of: player.nowPlayingPresentationRequest) { _, _ in
+        guard navigation.layer != .player else { return }
         prepareCurrentContext()
-        navigation.showPlayer()
+        let hasAlbum = navigation.localAlbum != nil || navigation.remoteAlbum != nil
+        navigation.showPlayer(returningTo: hasAlbum ? .album : .root)
       }
   }
 
@@ -581,11 +624,12 @@ private struct ResonanceLayerHeader: View {
       case .root:
         HStack {
           Button {
-            navigation.root = navigation.root == .library ? .streaming : .library
+            if navigation.root == .library { navigation.showStreamingRoot() }
+            else { navigation.showLibraryRoot() }
           } label: {
             Image(systemName: navigation.root == .library ? "arrow.right.circle" : "arrow.left.circle")
           }
-          .accessibilityLabel(navigation.root == .library ? "Open Streaming" : "Open Library")
+          .accessibilityLabel(navigation.root == .library ? Text("Open Streaming") : Text("Open Library"))
           Spacer()
           Button { navigation.showSettings() } label: {
             Image(systemName: "gearshape")
@@ -627,7 +671,7 @@ private struct ResonanceLayerHeader: View {
     Button(action: action) {
       ResonanceHierarchyNavigationLabel(title: title)
     }
-    .accessibilityLabel("(title), move up")
+    .accessibilityLabel(Text("\(String(localized: String.LocalizationValue(title))), move up"))
   }
 }
 
@@ -685,7 +729,7 @@ struct ResonanceHierarchyNavigationLabel: View {
 
   var body: some View {
     HStack(spacing: 10) {
-      Text(title)
+      Text(LocalizedStringKey(title))
       Image(systemName: systemImage)
         .font(.system(size: 16, weight: .light))
     }
@@ -773,7 +817,45 @@ private struct ResonanceFrameDiagnosticsModifier: ViewModifier {
   }
 }
 
+private func pageCornerRadius(_ top: CGFloat) -> CGFloat {
+  min(64, max(54, top * 0.95))
+}
+
+// Include the status bar in the outline without shifting the controls.
+private struct MovingPageOutline: Shape {
+  let top: CGFloat
+  let radius: CGFloat
+
+  func path(in rect: CGRect) -> Path {
+    let bounds = CGRect(x: rect.minX, y: rect.minY - top, width: rect.width, height: rect.height + top)
+    return RoundedRectangle(cornerRadius: radius, style: .continuous).path(in: bounds)
+  }
+}
+
+private struct PageMotion: ViewModifier, Animatable {
+  var y: CGFloat
+  let top: CGFloat
+  var animatableData: CGFloat {
+    get { y }
+    set { y = newValue }
+  }
+
+  func body(content: Content) -> some View {
+    content
+      .clipShape(MovingPageOutline(top: top, radius: min(pageCornerRadius(top), abs(y) * 2)))
+      .offset(y: y)
+  }
+}
+
 private extension View {
+  func pageMotion(y: CGFloat, travel: CGFloat, top: CGFloat) -> some View {
+    // Newly inserted pages use the transition. Retained pages (including
+    // Now Playing) use their changing offset when brought back onscreen.
+    modifier(PageMotion(y: y, top: top))
+      .transition(.modifier(active: PageMotion(y: travel, top: top),
+                            identity: PageMotion(y: 0, top: top)))
+  }
+
   func resonanceFrameDebug(_ label: String) -> some View {
     modifier(ResonanceFrameDiagnosticsModifier(label: label))
   }
@@ -781,25 +863,22 @@ private extension View {
   func layeredSurface() -> some View {
     self
       .frame(maxWidth: .infinity, maxHeight: .infinity)
+      // Let the navigation stack draw scrolling content into the top safe
+      // area without changing the safe-area layout of its toolbar.
       .background { ResonanceThemeBackdrop() }
-      .clipped()
   }
 
-  func layeredSurface(onDown: @escaping () -> Void) -> some View {
-    layeredSurface()
-      .simultaneousGesture(
-        DragGesture(minimumDistance: 45, coordinateSpace: .local)
-          .onEnded { value in
-            // Detail dismissal belongs to the upper hero/header region.
-            // Track and album scrolling starts below it and must remain
-            // ordinary vertical scrolling instead of navigating away.
-            guard value.startLocation.y < 340,
-                  value.translation.height > 70,
-                  value.translation.height > abs(value.translation.width) + 4
-            else { return }
-            onDown()
-          }
-      )
+  func layeredSurface(topInset: CGFloat, travel: CGFloat, enabled: Bool = true, artworkOnly: Bool = false, onDown: @escaping () -> Void) -> some View {
+    // Include the status-bar region in the moving surface while keeping
+    // the navigation stack and its controls at their normal safe-area origin.
+    self
+      .frame(maxWidth: .infinity, maxHeight: .infinity)
+      .padding(.top, topInset)
+      .background { ResonanceThemeBackdrop() }
+      .modifier(ResonanceInteractiveTopDownDismissModifier(
+        action: onDown, travel: travel, enabled: enabled, topInset: topInset, artworkOnly: artworkOnly
+      ))
+      .padding(.top, -topInset)
   }
 }
 
@@ -989,6 +1068,7 @@ struct RootView: View {
                     ZStack {
                 tabPage(.playing, width: proxy.size.width) {
                     NowPlayingView(
+                        isCurrentPage: selectedTab == .playing,
                         openLibrary: { tabNavigation.select(.library) },
                         onHorizontalTabSwipeChanged: { horizontal, vertical in
                             updateTabSwipe(horizontal, vertical: vertical)
@@ -1260,7 +1340,7 @@ struct ResonanceTabBar: View {
             VStack(spacing: 3) {
                 Image(systemName: systemImage)
                     .font(.system(size: 17, weight: .semibold))
-                Text(title)
+                Text(LocalizedStringKey(title))
                     .font(.caption2.weight(.medium))
                     .lineLimit(1)
             }
@@ -1269,12 +1349,13 @@ struct ResonanceTabBar: View {
         }
         .buttonStyle(.plain)
         .foregroundStyle(tabNavigation.selection == tab ? settings.accentColor : settings.themeSecondaryColor)
-        .accessibilityLabel(title)
+        .accessibilityLabel(LocalizedStringKey(title))
         .accessibilityAddTraits(tabNavigation.selection == tab ? .isSelected : [])
     }
 }
 
 struct ResonanceDetailTabNavigation: ViewModifier {
+    let artworkOnly: Bool
   @Environment(\.dismiss) private var dismiss
     @Environment(\.resonanceLayeredNavigationActive) private var layeredNavigation
     @EnvironmentObject private var tabNavigation: ResonanceTabNavigation
@@ -1283,10 +1364,11 @@ struct ResonanceDetailTabNavigation: ViewModifier {
 
     func body(content: Content) -> some View {
         content
-            // Keep hierarchy dismissal attached to the detail surface before
-            // the tab bar is added as a safe-area inset. The detail content
-            // follows the finger while the navigation bar remains docked.
-            .resonanceTopDownDismiss { dismiss() }
+            // Layered pages drag their entire NavigationStack. Only standalone
+            // covers need a dismissal gesture inside the stack.
+            .modifier(ResonanceInteractiveTopDownDismissModifier(
+                action: { dismiss() }, enabled: !layeredNavigation, artworkOnly: artworkOnly
+            ))
             .overlay(alignment: .leading) {
                 if !layeredNavigation, miniPlayerNavigation.dock == .leading {
                     MiniPlayerEdgeHandle(isVisible: true, edge: .leading) {
@@ -1358,8 +1440,8 @@ struct ResonanceDetailTabNavigation: ViewModifier {
 }
 
 extension View {
-    func resonanceDetailTabNavigation() -> some View {
-        modifier(ResonanceDetailTabNavigation())
+    func resonanceDetailTabNavigation(artworkOnly: Bool = false) -> some View {
+        modifier(ResonanceDetailTabNavigation(artworkOnly: artworkOnly))
     }
 }
 
@@ -1436,10 +1518,6 @@ extension View {
         }
     }
 
-    func resonanceTopDownDismiss(_ action: @escaping () -> Void) -> some View {
-        modifier(ResonanceInteractiveTopDownDismissModifier(action: action))
-    }
-
     func resonanceHierarchySwipeBack(_ action: @escaping () -> Void) -> some View {
         simultaneousGesture(
             DragGesture(minimumDistance: 45, coordinateSpace: .local)
@@ -1466,62 +1544,110 @@ private struct ResonanceBrowseBottomClearance: ViewModifier {
     }
 }
 
-private struct ResonanceInteractiveTopDownDismissModifier: ViewModifier {
-    let action: () -> Void
-    @State private var dragOffset: CGFloat = 0
-    @State private var isCompleting = false
+private struct HeroDismissGestureKey: EnvironmentKey {
+    static let defaultValue: AnyGesture<DragGesture.Value>? = nil
+}
+
+private extension EnvironmentValues {
+    var heroDismissGesture: AnyGesture<DragGesture.Value>? {
+        get { self[HeroDismissGestureKey.self] }
+        set { self[HeroDismissGestureKey.self] = newValue }
+    }
+}
+
+private struct HeroArtworkSwipe: ViewModifier {
+    @Environment(\.heroDismissGesture) private var gesture
 
     func body(content: Content) -> some View {
-        content
+        content.contentShape(Rectangle()).simultaneousGesture(gesture)
+    }
+}
+
+extension View {
+    func resonanceHeroArtworkSwipe() -> some View {
+        modifier(HeroArtworkSwipe())
+    }
+}
+
+private struct ResonanceInteractiveTopDownDismissModifier: ViewModifier {
+    @EnvironmentObject private var gestureCoordinator: ResonanceGestureCoordinator
+    let action: () -> Void
+    var travel: CGFloat? = nil
+    var enabled: Bool = true
+    var topInset: CGFloat = 0
+    var artworkOnly = false
+    @State private var dragOffset: CGFloat = 0
+    @State private var isCompleting = false
+    @GestureState private var dragging = false
+
+    func body(content: Content) -> some View {
+        // Approximate the display curve from the phone's safe area. Keep
+        // the full radius until the page finishes sliding offscreen.
+        let radius = pageCornerRadius(topInset)
+        Group {
+            if travel != nil {
+                content.compositingGroup().clipShape(RoundedRectangle(
+                    cornerRadius: min(radius, dragOffset * 2), style: .continuous
+                ))
+            } else {
+                content
+            }
+        }
             .offset(y: dragOffset)
-            // Share recognition with List/ScrollView. The location and
-            // direction guards below make this a header-only dismissal, while
-            // high-priority ownership would block every vertical list drag
-            // before the scroll view could claim it.
-            .simultaneousGesture(
-                DragGesture(minimumDistance: 5, coordinateSpace: .local)
-                    .onChanged { value in
-                        guard !isCompleting,
-                              value.startLocation.y < 150,
-                              value.translation.height >= 8,
-                              value.translation.height > abs(value.translation.width) + 4
-                        else { return }
-                        dragOffset = value.translation.height
-                    }
-                    .onEnded { value in
-                        guard !isCompleting,
-                              value.startLocation.y < 150,
-                              value.translation.height >= 8,
-                              value.translation.height > abs(value.translation.width) + 4
-                        else {
-                            cancel()
-                            return
-                        }
+            // The image owns hit testing inside its scrolling row. A disabled
+            // inner modifier must preserve the surrounding layer's gesture.
+            .transformEnvironment(\.heroDismissGesture) { gesture in
+                if enabled && artworkOnly { gesture = AnyGesture(dismissDrag) }
+            }
+            .simultaneousGesture(dismissDrag, including: enabled && !artworkOnly ? .all : .subviews)
+            .onChange(of: dragging) { _, active in
+                if !active && !isCompleting && dragOffset > 0 {
+                    gestureCoordinator.releasePlayerSwipe(.vertical)
+                    cancel()
+                }
+            }
+    }
 
-                        guard value.translation.height >= 70 else {
-                            cancel()
-                            return
-                        }
-
-                        isCompleting = true
-                        withAnimation(.easeOut(duration: 0.2)) {
-                            dragOffset = max(480, value.translation.height * 2.2)
-                        }
-                        Task { @MainActor in
-                            try? await Task.sleep(for: .milliseconds(210))
-                            guard !Task.isCancelled else { return }
-                            action()
-                            dragOffset = 0
-                            isCompleting = false
-                        }
+    private var dismissDrag: some Gesture<DragGesture.Value> {
+        DragGesture(minimumDistance: 5, coordinateSpace: .global)
+            .updating($dragging) { _, active, _ in active = true }
+            .onChanged { value in
+                guard !isCompleting else { return }
+                if !artworkOnly && value.startLocation.y >= (travel == nil ? 150 : 340) { return }
+                let delta = value.translation
+                guard delta.height > abs(delta.width) + 4 else { return }
+                guard gestureCoordinator.claimPlayerSwipe(.vertical) else { return }
+                dragOffset = max(0, delta.height)
+            }
+            .onEnded { value in
+                gestureCoordinator.releasePlayerSwipe(.vertical)
+                guard !isCompleting, dragOffset > 0 else { return }
+                let delta = value.translation
+                guard delta.height >= 70, delta.height > abs(delta.width) + 4 else {
+                    cancel()
+                    return
+                }
+                isCompleting = true
+                ResonanceDiagnostics.shared.recordDeferred("navigation.swipe.back")
+                let distance = travel ?? max(480, delta.height * 2.2)
+                withAnimation(.easeOut(duration: 0.23), completionCriteria: .removed) {
+                    dragOffset = max(distance, dragOffset)
+                } completion: {
+                    // The page has already left the screen. Commit the
+                    // navigation change without a second transition.
+                    var transaction = Transaction(animation: nil)
+                    transaction.disablesAnimations = true
+                    withTransaction(transaction) {
+                        action()
+                        dragOffset = 0
+                        isCompleting = false
                     }
-            )
+                }
+            }
     }
 
     private func cancel() {
-        withAnimation(.easeOut(duration: 0.16)) {
-            dragOffset = 0
-        }
+        withAnimation(.easeOut(duration: 0.16)) { dragOffset = 0 }
     }
 }
 
@@ -1667,7 +1793,7 @@ struct ResonanceHeroActionButton: View {
                 Image(systemName: systemImage)
                     .font(.body.weight(.semibold))
             }
-            Text(title)
+            Text(LocalizedStringKey(title))
                 .font(.caption2.weight(.semibold))
                 .multilineTextAlignment(.center)
                 .lineLimit(2)
@@ -1752,11 +1878,11 @@ struct ResonanceHeroActionButton: View {
         Button(action: action, label: { styledLabel })
         .buttonStyle(.plain)
         .tint(tint)
-        .help(title)
+        .help(LocalizedStringKey(title))
         .contextMenu {
-            Label(title, systemImage: systemImage)
+            Label(LocalizedStringKey(title), systemImage: systemImage)
         }
-        .accessibilityLabel(title)
+        .accessibilityLabel(LocalizedStringKey(title))
     }
 }
 
@@ -1773,7 +1899,7 @@ struct ResonanceHeroMenuLabel: View {
                 Image(systemName: systemImage)
                     .font(.body.weight(.semibold))
             }
-            Text(title)
+            Text(LocalizedStringKey(title))
                 .font(.caption2.weight(.semibold))
                 .multilineTextAlignment(.center)
                 .lineLimit(2)
@@ -2070,7 +2196,7 @@ struct ResonanceToolbarTextButton: View {
         Button(action: action) {
             HStack(spacing: 5) {
                 Image(systemName: systemImage)
-                Text(title)
+                Text(LocalizedStringKey(title))
             }
             .font(.caption.weight(.semibold))
             .lineLimit(1)
@@ -2080,8 +2206,8 @@ struct ResonanceToolbarTextButton: View {
             .foregroundStyle(settings.textAccentColor)
         }
         .buttonStyle(.plain)
-        .help(title)
-        .accessibilityLabel(title)
+        .help(LocalizedStringKey(title))
+        .accessibilityLabel(LocalizedStringKey(title))
     }
 }
 
