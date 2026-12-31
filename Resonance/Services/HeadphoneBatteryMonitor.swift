@@ -919,10 +919,9 @@ private final class BluetoothLEBatteryBridge: NSObject, @preconcurrency CBCentra
   private func finishQuery(_ result: String) {
     guard deadline != nil else { return }
     let readings = exchange.ordered
+    let details = exchange.diagnosticDetails(result: result)
     clearQuery()
-    ResonanceDiagnostics.shared.recordDeferredAlways("battery.xtreme.result", details: [
-      "result": result, "count": String(readings.count), "linked": String(readings.first?.linked ?? false)
-    ])
+    ResonanceDiagnostics.shared.recordDeferredAlways("battery.xtreme.result", details: details)
     onXtreme?(readings)
   }
 
@@ -1466,6 +1465,22 @@ struct XtremeBatteryExchange {
     }
     guard offset == payload.count, model == 0x24, let battery, battery <= 100 else { return }
     records[index] = Reading(level: battery, channel: channel, linked: linked)
+  }
+
+  // Bluetooth roles can swap screen positions when stereo channels are assigned.
+  func diagnosticDetails(result: String) -> [String: String] {
+    let meters = ordered
+    var details = [
+      "result": result, "count": String(meters.count),
+      "linked": String(records[0]?.linked ?? false)
+    ]
+    if let primary = records[0] { details["primaryPercent"] = String(primary.level) }
+    if let peer = records[1] { details["peerPercent"] = String(peer.level) }
+    if meters.count == 2 {
+      details["leftMeterPercent"] = String(meters[0].level)
+      details["rightMeterPercent"] = String(meters[1].level)
+    }
+    return details
   }
 
   var ordered: [Reading] {

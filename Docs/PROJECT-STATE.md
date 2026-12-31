@@ -1,5 +1,9 @@
 # Resonance verified project state
 
+## Paired Xtreme percentage diagnostics • 1.2.3 (410)
+
+Installed Debug in place and verified receipt, version and unchanged library metadata. The previous count=2 confirmed separate records but logged only the first meter's percentage on changes. Each battery.xtreme.result now reports primaryPercent and peerPercent for available validated records, plus leftMeterPercent and rightMeterPercent for pairs after stereo ordering. No meter, polling or transport changes. Device and simulator builds passed. Synthetic tests covered 75/100, reversed channels, two equal readings and missing data. Check fresh on-device results before diagnosing a charging or rendering issue. Revert this commit to remove the added fields.
+
 ## Vertical player spacing correction • 1.2.3 (410)
 
 The requested spacing was between player control rows. Supersedes 0ed1d43. Restore the two meters to the outer thirds and keep their size. The original four flexible spacers now share free height again. The background reads the transport and secondary row bounds to place the speaker artwork independently. No Bluetooth changes. The physical log confirmed repeated paired responses before this UI edit. Device and simulator compiled. Check the playback buttons, secondary buttons, volume and bottom controls on the phone with both speakers connected. Revert this commit to recover the previous layout.
