@@ -2,7 +2,7 @@
 
 ## Manual ReplayGain analysis • 2026-12-30
 
-Playback settings offer searchable local song and album selection and a missing-data pass over the unfiltered local library. Charging reminders appear before confirmation. The cancellable utility task decodes one file at a time and retains completed results across runs. No automatic scan, streaming download or music file edits. Keep MeiKyo open while analyzing. Playback still defaults to Off and embedded gain takes priority.
+Under Playback → ReplayGain Analysis, **Analyze Local Library** opens a teal and white menu in all five languages. **Analyze missing results in library** uses the unfiltered local catalog and reuses previous measurements. **Choose an album** and **Choose a song** open searchable pickers. Charging reminders appear before confirmation. The cancellable utility task decodes one file at a time and retains completed results across runs. No automatic scan, streaming download or music file edits. Keep MeiKyo open while analyzing. Playback still defaults to Off and embedded gain takes priority.
 
 The new replay_gain table in resonance.sqlite uses the file path, size, inode and modification date. Track and album measurements use K weighting, gated 400 ms blocks, a −18 LUFS target and sample peak limits. A missing album value can require measuring tagged tracks to include the whole album. Completed measurements are reused. Mono, stereo and recognized 5.1 layouts are supported. Unsupported layouts and unreadable files count as errors.
 

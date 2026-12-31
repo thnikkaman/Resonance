@@ -2434,7 +2434,7 @@ private struct GainAnalysisControls: View {
             switch self {
             case .song(let track): return track.title
             case .album(let album): return album.title
-            case .missing: return String(localized: "Analyze Missing ReplayGain")
+            case .missing: return String(localized: "Analyze missing results in library")
             }
         }
     }
@@ -2455,13 +2455,15 @@ private struct GainAnalysisControls: View {
                 Button(LocalizedStringKey(job.cancelling ? "Cancelling…" : "Cancel Analysis")) { job.cancel() }
                     .disabled(job.cancelling)
             } else {
-                Group {
-                    Button("Analyze a Song") { picker = .song }
-                    Button("Analyze an Album") { picker = .album }
-                    Button("Analyze Missing ReplayGain") {
+                MeiKyoActionMenu(actions: [
+                    .init("Analyze missing results in library", "waveform") {
                         target = .missing
                         confirm = true
-                    }
+                    },
+                    .init("Choose an album", "square.stack") { picker = .album },
+                    .init("Choose a song", "music.note") { picker = .song }
+                ]) {
+                    Text("Analyze Local Library")
                 }
                 .disabled(library.tracks.isEmpty)
                 if library.tracks.isEmpty {
@@ -2528,7 +2530,7 @@ private struct GainAnalysisPicker: View {
             }
             .buttonStyle(.plain)
             .modifier(MeiKyoMenuStyle())
-            .navigationTitle(LocalizedStringKey(scope == .song ? "Analyze a Song" : "Analyze an Album"))
+            .navigationTitle(LocalizedStringKey(scope == .song ? "Choose a song" : "Choose an album"))
             .navigationBarTitleDisplayMode(.inline)
             .searchable(text: $query)
             .toolbar {
