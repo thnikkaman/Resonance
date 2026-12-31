@@ -1,5 +1,7 @@
 # Resonance work queue
 
+[Advanced EQ and AutoEq import — iOS implementation handoff](ADVANCED-EQ.md) · Android 415 controls, five locales, import fixture and audio checks. Pending on iOS.
+
 ## Direct Pop Party request without advertising • 1.2.3 (410)
 
 On the phone, switching albums was a requested retest. Battery loss predated that navigation. When the vendor request times out, Core Bluetooth retrieves the verified peripheral by UUID, checks the connected battery and vendor services and actively requests a connection even without a discovery callback. If connected, read 180F/2A19 when offered and request a fresh JieLi read when AE00 is present. Keep a single pending request until player visibility or output changes. No background monitoring. The user explicitly chose an empty meter until a live response arrives.

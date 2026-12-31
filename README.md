@@ -1,5 +1,7 @@
 # MeiKyo 鳴響 — Project Resonance
 
+[Advanced EQ and AutoEq import — iOS implementation handoff](Docs/ADVANCED-EQ.md) · Android 415 controls, five locales, import fixture and audio checks. Pending on iOS.
+
 ## Speaker battery test • 1.2.3 (410)
 
 Installed Debug directly on iPhone and verified the receipt and library file metadata. Active speaker routes use the shared artwork, localized VoiceOver labels, bounded discovery, adaptive polling and diagnostics. A verified Pop Party product can supply a single vendor level. Standard BLE readings require a matching route and readable or notifying battery service. Renamed devices may need a recognizable alias. No live Xtreme serial channel has been established. The JBL decoder and pair layout are for validation until an independent second reading can be obtained.
