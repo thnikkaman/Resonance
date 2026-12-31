@@ -1,5 +1,13 @@
 # Resonance work queue
 
+## Direct Pop Party request without advertising • 1.2.3 (410)
+
+On the phone, switching albums was a requested retest. Battery loss predated that navigation. When the vendor request times out, Core Bluetooth retrieves the verified peripheral by UUID, checks the connected battery and vendor services and actively requests a connection even without a discovery callback. If connected, read 180F/2A19 when offered and request a fresh JieLi read when AE00 is present. Keep a single pending request until player visibility or output changes. No background monitoring. The user explicitly chose an empty meter until a live response arrives.
+
+Physical LabSync test on this build. Verified active primary identity. At 14:40:27 UTC SDK status 4, retrieved=true, systemMatch=false and battery.pop.direct.requested. No connection or battery response before the player became inactive at 14:40:44. This is a connection attempt, not evidence of a completed read. No verified live iOS battery source while linked. See [JLab Pop Party](https://help.jlab.com/pages/how-to-use-labsync-with-pop-party) and [Apple connection behavior](https://developer.apple.com/documentation/corebluetooth/cbcentralmanager/connect%28_%3Aoptions%3A%29).
+
+Signed Debug installed and checked against the receipt, same build and library file metadata. Device and simulator builds and offline identity, battery and charging fixtures passed. Revert this change to restore the prior discovery fallback.
+
 ## Renamed JLab Pop Party and LabSync • 1.2.3 (410)
 
 iOS playback. Verified direct Debug installation and library file metadata. A renamed primary had an unclassified route. Discovery now checks exact radio matches with JieLi type 2 and product 0025 independently of the display name. A bounded scan and the SDK's local connection history let the app recognize previously verified devices across relaunches. Only the identity is used for reconnect. A missing or changed SDK cache falls back to live discovery. Generic Bluetooth routes can still use name hints. Never use a previous battery reading as a fresh one.

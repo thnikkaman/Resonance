@@ -67,6 +67,7 @@ final class HeadphoneBatteryMonitor: ObservableObject {
   private var verifiedPopAddresses = Set<String>()
   private var popHistory: Task<[String: String], Never>?
   private var popReconnect: Task<Void, Never>?
+  private var routedPopID: UUID?
   private var probingPop = false
   private var probeReports = Set<String>()
   private var speakerStarted = 0.0
@@ -123,6 +124,7 @@ final class HeadphoneBatteryMonitor: ObservableObject {
     probeReports.removeAll()
     popReconnect?.cancel()
     popReconnect = nil
+    routedPopID = nil
     speakerRouteGeneration &+= 1
     speakerScanLimit?.cancel()
     speakerScanLimit = nil
@@ -435,6 +437,7 @@ final class HeadphoneBatteryMonitor: ObservableObject {
             self.bluetooth === manager, self.speakerRouteGeneration == generation,
             let uuid = history[self.routeEDRAddress] ?? history[self.reversedAddress(self.routeEDRAddress)],
             self.activeEntity == nil, self.connectingDeviceUUID == nil else { return }
+      self.routedPopID = UUID(uuidString: uuid)
       self.verifiedPopAddresses.insert(self.routeEDRAddress)
       self.rememberedSpeakerRoutes[self.routeUID] = "popParty"
       if !self.isSpeaker || self.probingPop { self.activatePop() }
@@ -458,6 +461,26 @@ final class HeadphoneBatteryMonitor: ObservableObject {
     }
   }
 
+  // Use one targeted Core Bluetooth connection request if the vendor SDK times
+  // out. iOS can complete the request later without a fresh advertisement callback.
+  private func requestPopConnection() {
+    guard isRunning, isSpeaker, let id = routedPopID, let bridge = standardBatteryBridge,
+          activeEntity == nil, connectingDeviceUUID == nil, bridge.directID != id,
+          AVAudioSession.sharedInstance().currentRoute.outputs.contains(where: { $0.uid == routeUID }) else { return }
+    let generation = speakerRouteGeneration
+    bridge.onPopReady = { [weak self] peripheralID in
+      guard let self, self.isRunning, self.speakerRouteGeneration == generation,
+            self.routedPopID == peripheralID, self.activeEntity == nil,
+            self.connectingDeviceUUID == nil, let manager = self.bluetooth,
+            let entity = manager.makeEntity(withUUID: peripheralID.uuidString),
+            self.outputMatchDetails(for: entity).address,
+            AVAudioSession.sharedInstance().currentRoute.outputs.contains(where: { $0.uid == self.routeUID }) else { return }
+      self.nextVendorConnectionAttempt = Date.distantPast
+      self.handleDiscoveredEntity(entity)
+    }
+    bridge.start(routeName: routeName, speaker: true, directID: id)
+  }
+
   private func limitSpeakerDiscovery(pop: Bool) {
     let newRouteName = routeName
     let generation = speakerRouteGeneration
@@ -479,7 +502,11 @@ final class HeadphoneBatteryMonitor: ObservableObject {
       if pop, self.activeEntity == nil {
         self.bluetooth?.scanStop()
         self.scanTimer?.invalidate()
-        self.standardBatteryBridge?.start(routeName: newRouteName, speaker: true)
+        if self.routedPopID != nil {
+          self.requestPopConnection()
+        } else {
+          self.standardBatteryBridge?.start(routeName: newRouteName, speaker: true)
+        }
         try? await Task.sleep(for: .seconds(12))
         guard !Task.isCancelled, self.speakerRouteGeneration == generation else { return }
       }
@@ -557,6 +584,7 @@ final class HeadphoneBatteryMonitor: ObservableObject {
       let verified = SpeakerBatteryPolicy.popProduct(device.mPID)
       if matchedPop {
         if !verifiedPopAddresses.contains(routeEDRAddress) { popHistory = nil }
+        routedPopID = UUID(uuidString: device.mUUID)
         verifiedPopAddresses.insert(routeEDRAddress)
         verifiedPopAddresses.insert(reversedAddress(routeEDRAddress))
         rememberedSpeakerRoutes[routeUID] = "popParty"
@@ -616,10 +644,14 @@ final class HeadphoneBatteryMonitor: ObservableObject {
     bluetooth.connectEntity(device) { [weak self, device] status in
       Task { @MainActor in
         guard let self, self.session == sessionID, self.speakerRouteGeneration == generation else { return }
+        if status.rawValue == 2 { return }
         guard status.rawValue == 8 else {
           ResonanceDiagnostics.shared.recordDeferred("battery.vendor.connect_status", details: ["status": String(status.rawValue)])
           self.connectingDeviceUUID = nil
           self.nextVendorConnectionAttempt = Date().addingTimeInterval(10)
+          if self.isSpeaker, status.rawValue == 4 || status.rawValue == 1 {
+            self.requestPopConnection()
+          }
           return
         }
         self.activeEntity = device
@@ -627,7 +659,12 @@ final class HeadphoneBatteryMonitor: ObservableObject {
         self.connectingDeviceUUID = nil
         ResonanceDiagnostics.shared.recordDeferred("battery.vendor.connected")
         if !self.isSpeaker { device.mCmdManager.mTwsManager.cmdHeadsetAdvEnable(true) }
-        else { bluetooth.scanStop(); self.scanTimer?.invalidate(); self.scanTimer = nil }
+        else {
+          bluetooth.scanStop()
+          self.scanTimer?.invalidate()
+          self.scanTimer = nil
+          self.standardBatteryBridge?.stop()
+        }
         self.startBatteryPolling()
         Task { @MainActor [weak self, weak device] in
           try? await Task.sleep(for: .milliseconds(350))
@@ -720,7 +757,14 @@ final class HeadphoneBatteryMonitor: ObservableObject {
   }
 
   private func requestBattery(for entity: JL_EntityM) {
-    guard !batteryQueryInFlight else { return }
+    guard isRunning, !batteryQueryInFlight else { return }
+    if isSpeaker, routedPopID != nil, entity.mPeripheral.state == .disconnected {
+      activeEntity = nil
+      connectingDeviceUUID = nil
+      restoreSpeakerFallback()
+      requestPopConnection()
+      return
+    }
     let sessionID = session
     batteryQueryGeneration &+= 1
     let queryID = batteryQueryGeneration
@@ -1010,6 +1054,8 @@ private final class BluetoothLEBatteryBridge: NSObject, @preconcurrency CBCentra
     super.init()
   }
 
+  private(set) var directID: UUID?
+  var onPopReady: ((UUID) -> Void)?
   var onSpeakerDisconnect: (() -> Void)?
   var onXtreme: (([XtremeBatteryExchange.Reading]) -> Void)?
   private var alias = ""
@@ -1099,7 +1145,8 @@ private final class BluetoothLEBatteryBridge: NSObject, @preconcurrency CBCentra
     retryDiscovery()
   }
 
-  func start(routeName: String, speaker: Bool = false, checkJBL: Bool = false, alias: String = "", uid: String = "") {
+  func start(routeName: String, speaker: Bool = false, checkJBL: Bool = false, alias: String = "", uid: String = "", directID: UUID? = nil) {
+    self.directID = directID
     speakerUID = uid
     self.alias = alias
     self.checkJBL = checkJBL
@@ -1113,6 +1160,8 @@ private final class BluetoothLEBatteryBridge: NSObject, @preconcurrency CBCentra
   }
 
   func stop() {
+    directID = nil
+    onPopReady = nil
     pollTarget = nil
     clearQuery()
     xtremeTarget = nil
@@ -1147,6 +1196,21 @@ private final class BluetoothLEBatteryBridge: NSObject, @preconcurrency CBCentra
 
   private func scanWhenReady() {
     guard let central, central.state == .poweredOn, !routeName.isEmpty else { return }
+    if let id = directID {
+      guard pendingConnections.isEmpty, connected.isEmpty else { return }
+      let services = [CBUUID(string: "180F"), CBUUID(string: "AE00")]
+      let system = central.retrieveConnectedPeripherals(withServices: services)
+      let current = system.first { $0.identifier == id }
+      let target = current ?? central.retrievePeripherals(withIdentifiers: [id]).first
+      ResonanceDiagnostics.shared.recordDeferredAlways("battery.pop.direct.lookup", details: [
+        "systemMatch": String(current != nil), "retrieved": String(target != nil)
+      ])
+      if let target {
+        connect(target, advertisedName: "")
+        return
+      }
+      // Only a fresh matching UUID is eligible if the OS has evicted this record.
+    }
     if checkJBL, retries == 0, let match = recentMatch, match.uid == speakerUID,
        ProcessInfo.processInfo.systemUptime - match.time < 120,
        let device = central.retrievePeripherals(withIdentifiers: [match.id]).first {
@@ -1196,7 +1260,9 @@ private final class BluetoothLEBatteryBridge: NSObject, @preconcurrency CBCentra
     guard !routeName.isEmpty else { return }
     if speaker {
       guard connected.isEmpty, pendingConnections.isEmpty else { return }
-      if checkJBL {
+      if let id = directID {
+        guard peripheral.identifier == id else { return }
+      } else if checkJBL {
         let matches = [advertisedName, peripheral.name ?? ""].contains {
           SpeakerBatteryPolicy.matchesXtreme($0, routes: [routeName, alias])
         }
@@ -1221,6 +1287,13 @@ private final class BluetoothLEBatteryBridge: NSObject, @preconcurrency CBCentra
     }
     pendingConnections[peripheral.identifier] = peripheral
     central?.connect(peripheral)
+    if directID == peripheral.identifier {
+      central?.stopScan()
+      // Keep just this request pending until it succeeds or the player leaves.
+      // stop() cancels it on route change, backgrounding and dismissal.
+      ResonanceDiagnostics.shared.recordDeferredAlways("battery.pop.direct.requested")
+      return
+    }
     connectionTimeouts[peripheral.identifier]?.invalidate()
     let peripheralID = peripheral.identifier
     connectionTimeouts[peripheralID] = Timer.scheduledTimer(withTimeInterval: 8, repeats: false) { [weak self] _ in
@@ -1253,7 +1326,12 @@ private final class BluetoothLEBatteryBridge: NSObject, @preconcurrency CBCentra
     peripheral.delegate = self
     // JBL Live-series headphones expose battery state through JBL's
     // proprietary Excelpoint GATT service, not necessarily 0x180F.
-    peripheral.discoverServices(nil)
+    if directID == peripheral.identifier {
+      ResonanceDiagnostics.shared.recordDeferredAlways("battery.pop.direct.connected")
+      peripheral.discoverServices([CBUUID(string: "180F"), CBUUID(string: "AE00")])
+    } else {
+      peripheral.discoverServices(nil)
+    }
   }
 
   func centralManager(
@@ -1278,6 +1356,15 @@ private final class BluetoothLEBatteryBridge: NSObject, @preconcurrency CBCentra
     ResonanceDiagnostics.shared.recordDeferredAlways("battery.ble.services.discovered", details: [
       "services": (peripheral.services ?? []).map { $0.uuid.uuidString }.joined(separator: ",")
     ])
+    if directID == peripheral.identifier {
+      let services = peripheral.services ?? []
+      let vendor = services.contains { $0.uuid == CBUUID(string: "AE00") }
+      let standard = services.contains { $0.uuid == CBUUID(string: "180F") }
+      ResonanceDiagnostics.shared.recordDeferredAlways("battery.pop.direct.services", details: [
+        "standard": String(standard), "vendor": String(vendor)
+      ])
+      if vendor { onPopReady?(peripheral.identifier) }
+    }
     for service in peripheral.services ?? [] {
       if service.uuid == CBUUID(string: "180F") {
         ResonanceDiagnostics.shared.recordDeferred("battery.ble.service.found")
@@ -1310,7 +1397,10 @@ private final class BluetoothLEBatteryBridge: NSObject, @preconcurrency CBCentra
     ])
     for characteristic in service.characteristics ?? [] where characteristic.uuid == CBUUID(string: "2A19") {
       ResonanceDiagnostics.shared.recordDeferredAlways("battery.ble.characteristic.found", details: ["read": String(characteristic.properties.contains(.read)), "notify": String(characteristic.properties.contains(.notify))])
-      if characteristic.properties.contains(.read) { peripheral.readValue(for: characteristic) }
+      if characteristic.properties.contains(.read) {
+        if directID == peripheral.identifier { ResonanceDiagnostics.shared.recordDeferredAlways("battery.pop.direct.read") }
+        peripheral.readValue(for: characteristic)
+      }
       if characteristic.properties.contains(.notify) || characteristic.properties.contains(.indicate) {
         peripheral.setNotifyValue(true, for: characteristic)
       }
@@ -1484,7 +1574,7 @@ private final class BluetoothLEBatteryBridge: NSObject, @preconcurrency CBCentra
     ])
     if speaker {
       onSpeakerDisconnect?()
-      retryDiscovery()
+      if directID == peripheral.identifier { scanWhenReady() } else { retryDiscovery() }
     } else { scanWhenReady() }
   }
 
