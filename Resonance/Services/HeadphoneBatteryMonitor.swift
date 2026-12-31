@@ -324,7 +324,7 @@ final class HeadphoneBatteryMonitor: ObservableObject {
       scheduleSpeakerPoll()
       if kind != "popParty" {
         standardBatteryBridge?.start(routeName: newRouteName, speaker: true,
-                                     checkJBL: kind == "xtreme" && radioHint, alias: vendorRouteName)
+                                     checkJBL: kind == "xtreme" && radioHint, alias: vendorRouteName, uid: routeUID)
       }
       let generation = speakerRouteGeneration
       speakerScanLimit = Task { @MainActor [weak self] in
@@ -878,6 +878,29 @@ private final class BluetoothLEBatteryBridge: NSObject, @preconcurrency CBCentra
   var onSpeakerDisconnect: (() -> Void)?
   var onXtreme: (([XtremeBatteryExchange.Reading]) -> Void)?
   private var alias = ""
+  private var speakerUID = ""
+  // Keep one route-bound match in memory across brief losses of A2DP.
+  private var recentMatch: (uid: String, id: UUID, time: TimeInterval)?
+  private var discoveryRetry: Task<Void, Never>?
+  private var retries = 0
+
+  private func retryDiscovery() {
+    guard checkJBL, !routeName.isEmpty, retries < 2, discoveryRetry == nil,
+          connected.isEmpty, pendingConnections.isEmpty else { return }
+    retries += 1
+    let delay = retries == 1 ? 3 : 12
+    discoveryRetry = Task { @MainActor [weak self] in
+      try? await Task.sleep(for: .seconds(delay))
+      guard let self, !Task.isCancelled, self.connected.isEmpty, self.pendingConnections.isEmpty else { return }
+      ResonanceDiagnostics.shared.recordDeferredAlways("battery.xtreme.retry", details: ["attempt": String(self.retries)])
+      self.central?.stopScan()
+      self.scanWhenReady()
+      try? await Task.sleep(for: .seconds(12))
+      guard !Task.isCancelled else { return }
+      self.discoveryRetry = nil
+      self.finishDiscovery()
+    }
+  }
   private var xtremeTarget: (device: CBPeripheral, rx: CBCharacteristic, tx: CBCharacteristic)?
   private var exchange = XtremeBatteryExchange()
   private var deadline: Task<Void, Never>?
@@ -936,9 +959,14 @@ private final class BluetoothLEBatteryBridge: NSObject, @preconcurrency CBCentra
 
   private var checkJBL = false
   private var speaker = false
-  func finishDiscovery() { central?.stopScan() }
+  func finishDiscovery() {
+    guard discoveryRetry == nil else { return }
+    central?.stopScan()
+    retryDiscovery()
+  }
 
-  func start(routeName: String, speaker: Bool = false, checkJBL: Bool = false, alias: String = "") {
+  func start(routeName: String, speaker: Bool = false, checkJBL: Bool = false, alias: String = "", uid: String = "") {
+    speakerUID = uid
     self.alias = alias
     self.checkJBL = checkJBL
     self.speaker = speaker
@@ -954,6 +982,10 @@ private final class BluetoothLEBatteryBridge: NSObject, @preconcurrency CBCentra
     pollTarget = nil
     clearQuery()
     xtremeTarget = nil
+    discoveryRetry?.cancel()
+    discoveryRetry = nil
+    retries = 0
+    speakerUID = ""
     alias = ""
     checkJBL = false
     routeName = ""
@@ -981,6 +1013,13 @@ private final class BluetoothLEBatteryBridge: NSObject, @preconcurrency CBCentra
 
   private func scanWhenReady() {
     guard let central, central.state == .poweredOn, !routeName.isEmpty else { return }
+    if checkJBL, retries == 0, let match = recentMatch, match.uid == speakerUID,
+       ProcessInfo.processInfo.systemUptime - match.time < 120,
+       let device = central.retrievePeripherals(withIdentifiers: [match.id]).first {
+      recentMatch = nil
+      ResonanceDiagnostics.shared.recordDeferredAlways("battery.xtreme.reconnect")
+      connect(device, advertisedName: routeName)
+    }
     let batteryService = CBUUID(string: "180F")
     for peripheral in central.retrieveConnectedPeripherals(withServices: checkJBL ? [batteryService, jblService] : [batteryService]) {
       connect(peripheral, advertisedName: peripheral.name ?? "")
@@ -1002,6 +1041,15 @@ private final class BluetoothLEBatteryBridge: NSObject, @preconcurrency CBCentra
   ) {
     let advertisedName = (advertisementData[CBAdvertisementDataLocalNameKey] as? String)
       ?? peripheral.name ?? ""
+    if checkJBL {
+      let canConnect = (advertisementData[CBAdvertisementDataIsConnectable] as? NSNumber)?.boolValue
+      if SpeakerBatteryPolicy.matchesXtreme(advertisedName, routes: [routeName, alias]) {
+        ResonanceDiagnostics.shared.recordDeferredAlways("battery.xtreme.advertised", details: [
+          "connectable": canConnect.map { String($0) } ?? "unknown"
+        ])
+      }
+      guard canConnect != false else { return }
+    }
     if normalizedName(advertisedName) == normalizedName(routeName) {
       ResonanceDiagnostics.shared.recordDeferred("battery.ble.advertisement.matched", details: [
         "connectable": (advertisementData[CBAdvertisementDataIsConnectable] as? NSNumber)?.stringValue ?? "unknown"
@@ -1034,6 +1082,9 @@ private final class BluetoothLEBatteryBridge: NSObject, @preconcurrency CBCentra
     guard seen.insert(peripheral.identifier).inserted else { return }
     ResonanceDiagnostics.shared.recordDeferred("battery.ble.match_found")
     ResonanceDiagnostics.shared.recordDeferred("battery.ble.connect.requested")
+    if checkJBL {
+      recentMatch = (speakerUID, peripheral.identifier, ProcessInfo.processInfo.systemUptime)
+    }
     pendingConnections[peripheral.identifier] = peripheral
     central?.connect(peripheral)
     connectionTimeouts[peripheral.identifier]?.invalidate()
@@ -1046,6 +1097,7 @@ private final class BluetoothLEBatteryBridge: NSObject, @preconcurrency CBCentra
         self.pendingConnections.removeValue(forKey: peripheralID)
         self.seen.remove(peripheralID)
         self.connectionTimeouts.removeValue(forKey: peripheralID)
+        self.retryDiscovery()
       }
     }
   }
@@ -1057,6 +1109,11 @@ private final class BluetoothLEBatteryBridge: NSObject, @preconcurrency CBCentra
     }
     connectionTimeouts.removeValue(forKey: peripheral.identifier)?.invalidate()
     pendingConnections.removeValue(forKey: peripheral.identifier)
+    if checkJBL {
+      discoveryRetry?.cancel()
+      discoveryRetry = nil
+      central.stopScan()
+    }
     connected[peripheral.identifier] = peripheral
     ResonanceDiagnostics.shared.recordDeferred("battery.ble.connected")
     peripheral.delegate = self
@@ -1075,6 +1132,7 @@ private final class BluetoothLEBatteryBridge: NSObject, @preconcurrency CBCentra
     let code = (error as? NSError)?.code ?? 0
     ResonanceDiagnostics.shared.recordDeferred("battery.ble.connect.failed", details: ["code": String(code)])
     seen.remove(peripheral.identifier)
+    retryDiscovery()
   }
 
   func peripheral(_ peripheral: CBPeripheral, didDiscoverServices error: Error?) {
@@ -1290,7 +1348,10 @@ private final class BluetoothLEBatteryBridge: NSObject, @preconcurrency CBCentra
     ResonanceDiagnostics.shared.recordDeferred("battery.ble.disconnected", details: [
       "error": error.map { String(($0 as NSError).code) } ?? "none"
     ])
-    if speaker { onSpeakerDisconnect?() } else { scanWhenReady() }
+    if speaker {
+      onSpeakerDisconnect?()
+      retryDiscovery()
+    } else { scanWhenReady() }
   }
 
   private func normalizedName(_ value: String) -> String {

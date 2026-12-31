@@ -1,5 +1,9 @@
 # Resonance verified project state
 
+## Xtreme discovery retry • 1.2.3 (410)
+
+On the phone, 75d2df9 matched the Xtreme but lost the A2DP route before BLE connected. The restored route had no match in the first scan. iOS playback now retries discovery up to twice while the player is visible, skips nonconnectable advertisements and reuses a recent match only on the same route within 120 seconds. Check battery.xtreme.advertised, reconnect, retry, query and result in order as applicable. No live pair response verified yet. Device and simulator compiled, decoder fixtures passed. Revert this follow-up to return to single discovery.
+
 ## Original JBL Xtreme pair test • 1.2.3 (410)
 
 iOS playback owner. The reconnect before this update showed a recognized Xtreme route but no reading. The earlier decoder had no live input. This test connects the JBL Connect information query to the matching BLE service on radio-hinted Xtreme routes and tries bounded reads if notifications fail. See [transport reference](https://github.com/NiceDayZc/openjbl/blob/main/docs/PROTOCOL.md). A single speaker uses twice the original artwork size. Two meters fit the outer thirds without shifting controls.
