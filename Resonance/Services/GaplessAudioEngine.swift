@@ -48,7 +48,7 @@ final class GaplessAudioEngine: @unchecked Sendable {
   typealias CompletionHandler = @Sendable (_ trackID: UUID, _ generation: Int) -> Void
 
   private let engine = AVAudioEngine()
-  private let playerNode = AVAudioPlayerNode()
+  private var playerNode = AVAudioPlayerNode()
   private let timePitch = AVAudioUnitTimePitch()
   private let equalizer = AVAudioUnitEQ(numberOfBands: PlaybackEqualizer.frequencies.count)
   private let matrixMixer: AVAudioUnit?
@@ -63,14 +63,150 @@ final class GaplessAudioEngine: @unchecked Sendable {
   private(set) var isPrepared = false
   private(set) var downmixRoutingDescription = "Automatic stereo routing"
 
+  private var spare = AVAudioPlayerNode()
+  private var primaryConverter = AVAudioMixerNode()
+  private var secondaryConverter = AVAudioMixerNode()
+  private var primaryGain = AVAudioUnitEQ(numberOfBands: 1)
+  private var secondaryGain = AVAudioUnitEQ(numberOfBands: 1)
+  private let transitionMixer = AVAudioMixerNode()
+  private let limiter = AVAudioUnitEffect(audioComponentDescription: AudioComponentDescription(
+    componentType: kAudioUnitType_Effect, componentSubType: kAudioUnitSubType_PeakLimiter,
+    componentManufacturer: kAudioUnitManufacturer_Apple, componentFlags: 0, componentFlagsMask: 0))
+  private var mixing = false
+  private var overlapping = false
+  private var promoted = false
+  private var masterVolume: Float = 1
+  private let envelopeQueue = DispatchQueue(label: "meikyo.transition", qos: .userInteractive)
+  private var envelope: DispatchSourceTimer?
+  private var spareFile: AVAudioFile?
+  private var stagedToken: UUID?
+  private var playingToken: UUID?
+
+  static func gains(_ fraction: Double) -> (Float, Float) {
+    let angle = max(0, min(1, fraction)) * .pi / 2
+    return (Float(cos(angle)), Float(sin(angle)))
+  }
+
+  private func connectSource(_ format: AVAudioFormat) {
+    guard mixing else {
+      engine.connect(playerNode, to: timePitch, format: format)
+      return
+    }
+    primaryGain.globalGain = 0
+    secondaryGain.globalGain = 0
+    equalizer.globalGain = 0
+    playerNode.volume = 1
+    spare.volume = 0
+    engine.connect(playerNode, to: primaryConverter, format: format)
+    engine.connect(primaryConverter, to: primaryGain, format: format)
+    engine.connect(primaryGain, to: transitionMixer, fromBus: 0, toBus: 0, format: format)
+    engine.connect(spare, to: secondaryConverter, format: format)
+    engine.connect(secondaryConverter, to: secondaryGain, format: format)
+    engine.connect(secondaryGain, to: transitionMixer, fromBus: 0, toBus: 1, format: format)
+    engine.connect(transitionMixer, to: timePitch, format: format)
+    transitionMixer.outputVolume = masterVolume
+  }
+
+  var canOverlap: Bool { mixing && !overlapping }
+
+  func stageOverlap(url: URL, trackID: UUID, generation: Int) throws -> ScheduledTrack? {
+    guard canOverlap else { return nil }
+    let file = try openFile(at: url)
+    let format = file.processingFormat
+    guard (format.channelCount <= 2 && configuredSourceChannels <= 2)
+            || (format.channelCount == 6 && configuredSourceChannels == 6),
+          format.sampleRate > 0 else { return nil }
+    spare.stop()
+    if !spare.outputFormat(forBus: 0).isEqual(format) {
+      engine.disconnectNodeOutput(spare)
+      engine.connect(spare, to: secondaryConverter, format: format)
+    }
+    spareFile = file
+    spare.volume = 0
+    let token = UUID()
+    stagedToken = token
+    spare.scheduleFile(file, at: nil, completionCallbackType: .dataPlayedBack) { [weak self, file] _ in
+      withExtendedLifetime(file) {}
+      DispatchQueue.main.async { [weak self] in
+        guard let self, self.playingToken == token else { return }
+        self.completionHandler?(trackID, generation)
+      }
+    }
+    spare.prepare(withFrameCount: AVAudioFrameCount(min(file.length, 8192)))
+    return ScheduledTrack(duration: Self.duration(of: file), remainingStartFrame: nil, channelCount: format.channelCount)
+  }
+
+  func beginOverlap(seconds: Double, gain: Float,
+                    event: @escaping @Sendable (Bool, Double) -> Void) -> Bool {
+    guard canOverlap, spareFile != nil, seconds > 0, playerNode.isPlaying else { return false }
+    secondaryGain.globalGain = gain
+    spareFile = nil
+    overlapping = true
+    promoted = false
+    let outgoing = playerNode, incoming = spare
+    let timer = DispatchSource.makeTimerSource(queue: envelopeQueue)
+    envelope = timer
+    timer.schedule(deadline: .now(), repeating: .milliseconds(5), leeway: .milliseconds(1))
+    // Use decoded sample position so pause and resume freeze both sides of the curve.
+    var crossed = false
+    timer.setEventHandler { [weak self, weak incoming, weak outgoing] in
+      guard self != nil, let incoming, let outgoing, incoming.isPlaying,
+            let render = incoming.lastRenderTime, render.isSampleTimeValid,
+            let clock = incoming.playerTime(forNodeTime: render),
+            clock.sampleRate > 0 else { return }
+      let time = max(0, Double(clock.sampleTime) / clock.sampleRate)
+      let fraction = time / seconds
+      let gains = Self.gains(fraction)
+      outgoing.volume = gains.0
+      incoming.volume = gains.1
+      if fraction >= 0.5 && !crossed {
+        crossed = true
+        event(false, time)
+      }
+      if fraction >= 1 {
+        self?.envelope?.cancel()
+        event(true, time)
+      }
+    }
+    spare.play()
+    timer.resume()
+    return true
+  }
+
+  func promoteOverlap() {
+    guard overlapping, !promoted else { return }
+    promoted = true
+    playingToken = stagedToken
+    stagedToken = nil
+    swap(&playerNode, &spare)
+    swap(&primaryGain, &secondaryGain)
+    swap(&primaryConverter, &secondaryConverter)
+  }
+
+  func endOverlap() {
+    envelopeQueue.sync {
+      envelope?.cancel()
+      envelope = nil
+    }
+    spare.stop()
+    spareFile = nil
+    overlapping = false
+    promoted = false
+    playerNode.volume = mixing ? 1 : masterVolume
+  }
+
   var volume: Float {
-    get { playerNode.volume }
-    set { playerNode.volume = min(max(newValue, 0), 1) }
+    get { masterVolume }
+    set {
+      masterVolume = min(max(newValue, 0), 1)
+      if mixing { transitionMixer.outputVolume = masterVolume }
+      else { playerNode.volume = masterVolume }
+    }
   }
 
   // The same stage precedes both the stereo and multichannel routes.
   func setReplayGain(_ decibels: Float) {
-    equalizer.globalGain = decibels
+    if mixing { primaryGain.globalGain = decibels } else { equalizer.globalGain = decibels }
   }
 
   var rate: Float {
@@ -99,6 +235,9 @@ final class GaplessAudioEngine: @unchecked Sendable {
     self.completionHandler = completionHandler
     self.matrixMixer = Self.instantiateMatrixMixer()
     engine.attach(playerNode)
+    for node in [spare, primaryConverter, secondaryConverter, primaryGain, secondaryGain, transitionMixer, limiter] as [AVAudioNode] {
+      engine.attach(node)
+    }
     engine.attach(timePitch)
     engine.attach(equalizer)
     if let matrixMixer {
@@ -133,6 +272,7 @@ final class GaplessAudioEngine: @unchecked Sendable {
     stop(resetEngine: true)
 
     let currentFile = try openFile(at: currentURL)
+    mixing = UserDefaults.standard.bool(forKey: "crossfade_enabled") && [1, 2, 6].contains(currentFile.processingFormat.channelCount)
     let matrixConfiguration = configureSignalPath(for: currentFile.processingFormat)
     try startEngineIfNeeded()
     if let matrixConfiguration {
@@ -283,13 +423,19 @@ final class GaplessAudioEngine: @unchecked Sendable {
     guard isPrepared else { return }
     try startEngineIfNeeded()
     playerNode.play()
+    if overlapping { spare.play() }
   }
 
   func pause() {
     playerNode.pause()
+    if overlapping { spare.pause() }
   }
 
   func stop(resetEngine: Bool = false) {
+    playingToken = nil
+    stagedToken = nil
+    if mixing { endOverlap() }
+    playerNode.volume = masterVolume
     playerNode.stop()
     retainedFiles.removeAll()
     isPrepared = false
@@ -316,6 +462,9 @@ final class GaplessAudioEngine: @unchecked Sendable {
     playerNode.stop()
     if engine.isRunning { engine.stop() }
     retainedFiles.removeAll()
+    for node in [spare, primaryConverter, secondaryConverter, primaryGain, secondaryGain, transitionMixer, limiter] as [AVAudioNode] {
+      engine.disconnectNodeOutput(node)
+    }
     engine.disconnectNodeOutput(playerNode)
     engine.disconnectNodeInput(timePitch)
     engine.disconnectNodeOutput(timePitch)
@@ -339,6 +488,9 @@ final class GaplessAudioEngine: @unchecked Sendable {
   private func configureSignalPath(
     for sourceFormat: AVAudioFormat
   ) -> (unit: AVAudioUnit, inputChannels: Int, outputChannels: Int)? {
+    for node in [spare, primaryConverter, secondaryConverter, primaryGain, secondaryGain, transitionMixer, limiter] as [AVAudioNode] {
+      engine.disconnectNodeOutput(node)
+    }
     engine.disconnectNodeOutput(playerNode)
     engine.disconnectNodeInput(timePitch)
     engine.disconnectNodeOutput(timePitch)
@@ -363,7 +515,7 @@ final class GaplessAudioEngine: @unchecked Sendable {
       standardFormatWithSampleRate: sampleRate,
       channels: outputChannelCount
     ) else {
-      engine.connect(playerNode, to: timePitch, format: sourceFormat)
+      connectSource(sourceFormat)
       engine.connect(timePitch, to: equalizer, format: sourceFormat)
       engine.connect(equalizer, to: stereoMixer, format: sourceFormat)
       downmixRoutingDescription = "System stereo routing"
@@ -376,10 +528,15 @@ final class GaplessAudioEngine: @unchecked Sendable {
     // 48 kHz matrix output can make the file render at the wrong speed while
     // still reporting a running engine and non-zero meter.
     engine.disconnectNodeOutput(stereoMixer)
-    engine.connect(stereoMixer, to: engine.mainMixerNode, format: stereoFormat)
+    if mixing {
+      engine.connect(stereoMixer, to: limiter, format: stereoFormat)
+      engine.connect(limiter, to: engine.mainMixerNode, format: stereoFormat)
+    } else {
+      engine.connect(stereoMixer, to: engine.mainMixerNode, format: stereoFormat)
+    }
 
     guard sourceFormat.channelCount > 2, let matrixMixer else {
-      engine.connect(playerNode, to: timePitch, format: sourceFormat)
+      connectSource(sourceFormat)
       engine.connect(timePitch, to: equalizer, format: sourceFormat)
       engine.connect(equalizer, to: stereoMixer, format: sourceFormat)
       stereoMixer.outputVolume = 1
@@ -389,7 +546,7 @@ final class GaplessAudioEngine: @unchecked Sendable {
       return nil
     }
 
-    engine.connect(playerNode, to: timePitch, format: sourceFormat)
+    connectSource(sourceFormat)
     engine.connect(timePitch, to: equalizer, format: sourceFormat)
     engine.connect(equalizer, to: matrixMixer, format: sourceFormat)
     engine.connect(matrixMixer, to: stereoMixer, format: stereoFormat)

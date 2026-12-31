@@ -350,10 +350,7 @@ final class PlayerController: NSObject, ObservableObject {
   }
 
   private var remoteSampleContiguousExperimentEnabled: Bool {
-    // Download adjacent same-album remote tracks, validate their decoded
-    // formats, and schedule them through one AVAudioPlayerNode. This is the
-    // current experimental remote path for both simulator and device builds.
-    true
+    crossfadeEnabled || (UserDefaults.standard.object(forKey: "streamingGaplessExperimental") as? Bool ?? true)
   }
 
   private var remoteGaplessCacheDirectory: URL {
@@ -884,6 +881,7 @@ final class PlayerController: NSObject, ObservableObject {
   func next() {
     guard !queue.isEmpty else { return }
     if let targetIndex = nextQueueIndex(after: currentQueueIndex) {
+      if beginFade(to: targetIndex, manual: true) { return }
       _ = loadAndPlay(queue[targetIndex], at: targetIndex)
     } else {
       stop()
@@ -891,7 +889,7 @@ final class PlayerController: NSObject, ObservableObject {
   }
 
   func previous() {
-    if elapsed > 3 {
+    if elapsed > 3 && !(crossfadeEnabled && UserDefaults.standard.bool(forKey: "crossfade_on_skip")) {
       seek(to: 0)
       return
     }
@@ -904,8 +902,10 @@ final class PlayerController: NSObject, ObservableObject {
     guard !queue.isEmpty else { return }
     let targetIndex = currentQueueIndex - 1
     if queue.indices.contains(targetIndex) {
+      if beginFade(to: targetIndex, manual: true) { return }
       _ = loadAndPlay(queue[targetIndex], at: targetIndex)
     } else if repeatMode == .all, let last = queue.last {
+      if beginFade(to: queue.count - 1, manual: true) { return }
       _ = loadAndPlay(last, at: queue.count - 1)
     } else {
       seek(to: 0)
@@ -1329,6 +1329,9 @@ final class PlayerController: NSObject, ObservableObject {
   /// and avoids the redundant double-reset that previously occurred before
   /// every local prepare operation.
   private func tearDownActiveBackend() {
+    overlapIndex = nil
+    overlapPromoted = false
+    stagedIndex = nil
     switch activeBackend {
     case .gapless:
       gaplessEngine.stop(resetEngine: true)
@@ -1389,7 +1392,6 @@ final class PlayerController: NSObject, ObservableObject {
 
   private func remoteGaplessCandidate(after index: Int) -> Track? {
     guard remoteSampleContiguousExperimentEnabled,
-      shouldPreloadNextTrack,
       let candidateIndex = preloadQueueIndex(after: index),
       queue.indices.contains(index),
       queue.indices.contains(candidateIndex)
@@ -1397,7 +1399,7 @@ final class PlayerController: NSObject, ObservableObject {
 
     let current = queue[index]
     let candidate = queue[candidateIndex]
-    guard isSameAlbum(current, candidate),
+    guard crossfadeEnabled || isSameAlbum(current, candidate),
       let url = candidate.fileURL,
       isRemoteURL(url)
     else { return nil }
@@ -1419,7 +1421,10 @@ final class PlayerController: NSObject, ObservableObject {
       return destination
     }
 
-    let (downloadedURL, _) = try await URLSession.shared.download(from: remoteURL)
+    let (downloadedURL, response) = try await URLSession.shared.download(from: remoteURL)
+    guard let http = response as? HTTPURLResponse, (200...299).contains(http.statusCode) else {
+      throw URLError(.badServerResponse)
+    }
     try Task.checkCancellation()
     if FileManager.default.fileExists(atPath: destination.path) {
       try FileManager.default.removeItem(at: destination)
@@ -1456,6 +1461,15 @@ final class PlayerController: NSObject, ObservableObject {
       guard let self else { return }
       do {
         let currentURL = try await self.cacheRemoteTrack(track, remoteURL: remoteURL)
+        if self.crossfadeEnabled {
+          try Task.checkCancellation()
+          guard self.playbackGeneration == generation else { return }
+          self.remoteGaplessPreparedURLs[track.id] = currentURL
+          self.remoteGaplessPreparationTask = nil
+          _ = self.loadAndPlay(track, at: targetIndex, startTime: startTime, autoPlay: autoPlay,
+                               notifyTrackStarted: notifyTrackStarted)
+          return
+        }
         let followingURL = try await self.cacheRemoteTrack(following, remoteURL: followingRemoteURL)
         try Task.checkCancellation()
         guard self.playbackGeneration == generation else { return }
@@ -1735,7 +1749,7 @@ final class PlayerController: NSObject, ObservableObject {
       )
     }
 
-    let following = preloadCandidate(after: resolvedIndex)
+    let following = crossfadeEnabled ? nil : preloadCandidate(after: resolvedIndex)
     let remoteFollowing = following == nil
       ? remoteGaplessCandidate(after: resolvedIndex)
       : nil
@@ -1830,7 +1844,9 @@ final class PlayerController: NSObject, ObservableObject {
       updateNowPlaying()
       markPlaybackRuntimeStage("Lock Screen metadata published; scheduling playback timer")
       startPlaybackTimer()
-      if let remoteFollowing,
+      if crossfadeEnabled {
+        scheduleTrackAfterCurrentBoundary()
+      } else if let remoteFollowing,
         let remoteURL = remoteFollowing.fileURL
       {
         scheduleRemoteTrackAfterCurrentBoundary(remoteFollowing, remoteURL: remoteURL)
@@ -2638,7 +2654,104 @@ final class PlayerController: NSObject, ObservableObject {
     "\(album.lowercased())\u{1F}\(albumArtist.lowercased())"
   }
 
+  private var crossfadeEnabled: Bool { UserDefaults.standard.bool(forKey: "crossfade_enabled") }
+  private var overlapIndex: Int?
+  private var stagedIndex: Int?
+  private var overlapPromoted = false
+  private var fadeSeconds: Double {
+    Double(min(15, max(1, UserDefaults.standard.object(forKey: "crossfade_duration") as? Int ?? 5)))
+  }
+
+  private func canFade(to track: Track, manual: Bool = false) -> Bool {
+    guard crossfadeEnabled, let currentTrack, currentTrack.id != track.id,
+          !isAudiobook(currentTrack), !isAudiobook(track), repeatMode != .one,
+          sleepTimerOption != .endOfTrack else { return false }
+    let defaults = UserDefaults.standard
+    if manual { return defaults.bool(forKey: "crossfade_on_skip") }
+    if !shuffleEnabled, defaults.object(forKey: "crossfade_preserve_albums") as? Bool ?? true,
+       isSameAlbum(currentTrack, track), !track.album.isEmpty, currentTrack.trackNumber > 0 {
+      if track.discNumber == currentTrack.discNumber && track.trackNumber == currentTrack.trackNumber + 1 { return false }
+      if track.discNumber == currentTrack.discNumber + 1 && track.trackNumber == 1 { return false }
+    }
+    return true
+  }
+
+  private func stageFade(_ candidate: Track, url: URL, index: Int) -> Bool {
+    guard let staged = try? gaplessEngine.stageOverlap(url: url, trackID: candidate.id, generation: playbackGeneration), staged.duration >= 1 else { return false }
+    stagedIndex = index
+    engineDurations[candidate.id] = staged.duration
+    engineChannelCounts[candidate.id] = staged.channelCount
+    preloadedTrackID = candidate.id
+    preloadedTrackTitle = candidate.title
+    preloadDetail = "Crossfade ready"
+    return true
+  }
+
+  @discardableResult
+  private func beginFade(to index: Int, manual: Bool) -> Bool {
+    guard activeBackend == .gapless, isPlaying, overlapIndex == nil,
+          queue.indices.contains(index), gaplessEngine.canOverlap else { return false }
+    let track = queue[index]
+    guard canFade(to: track, manual: manual) else { return false }
+    if manual && stagedIndex != index {
+      guard let url = playbackURL(for: track), url.isFileURL,
+            stageFade(track, url: url, index: index) else { return false }
+    }
+    guard stagedIndex == index, track.id == preloadedTrackID,
+          let length = engineDurations[track.id] else { return false }
+    let planned = min(fadeSeconds, duration * 0.45, length * 0.45)
+    let remaining = duration - elapsed
+    guard (manual || remaining <= planned), remaining > 0.2 else { return false }
+    let span = min(planned, remaining)
+    let tags = track.replayGain ?? (followingGain?.id == track.id ? followingGain?.tags : nil)
+    let gain = tags?.decibels(for: replayGainMode) ?? 0
+    let generation = playbackGeneration
+    let started = gaplessEngine.beginOverlap(seconds: span, gain: gain) {
+      [weak self] finished, position in
+      Task { @MainActor [weak self] in
+        guard let self, self.playbackGeneration == generation, self.overlapIndex == index else { return }
+        self.commitFade(at: index, position: position)
+        if finished {
+          self.gaplessEngine.endOverlap()
+          self.overlapIndex = nil
+          self.overlapPromoted = false
+          self.scheduleTrackAfterCurrentBoundary()
+        }
+      }
+    }
+    if started {
+      overlapIndex = index
+      stagedIndex = nil
+      ResonanceDiagnostics.shared.recordDeferred("playback.crossfade.begin", details: ["seconds": String(span)])
+    }
+    return started
+  }
+
+  private func commitFade(at index: Int, position: Double) {
+    guard !overlapPromoted, queue.indices.contains(index) else { return }
+    overlapPromoted = true
+    gaplessEngine.promoteOverlap()
+    let track = queue[index]
+    currentQueueIndex = index
+    currentTrack = track
+    duration = engineDurations[track.id] ?? track.duration
+    elapsed = position
+    playbackAnchorElapsed = elapsed
+    playbackAnchorDate = isPlaying ? Date() : nil
+    lastNowPlayingProgressUpdate = 0
+    preloadedTrackID = nil
+    preloadedTrackTitle = nil
+    onTrackStarted?(track)
+    updateNowPlaying()
+  }
+
+  func transitionsChanged() {
+    if activeBackend == .remote { refreshRemoteGaplessConfiguration() }
+    else { refreshPlaybackConfiguration() }
+  }
+
   private var shouldPreloadNextTrack: Bool {
+    if crossfadeEnabled { return true }
     let defaults = UserDefaults.standard
     if defaults.object(forKey: "preloadNextTrack") == nil { return true }
     return defaults.bool(forKey: "preloadNextTrack")
@@ -2768,7 +2881,7 @@ final class PlayerController: NSObject, ObservableObject {
     case .gapless:
       guard let currentTrack else { return }
       let expected = preloadCandidate(after: currentQueueIndex)?.id
-      guard expected != preloadedTrackID else { return }
+      guard crossfadeEnabled || expected != preloadedTrackID else { return }
       updateElapsedFromClock()
       let wasPlaying = isPlaying
       _ = loadAndPlay(
@@ -2785,7 +2898,7 @@ final class PlayerController: NSObject, ObservableObject {
 
   private func handleGaplessTrackFinished(trackID: UUID, generation: Int) {
     guard generation == playbackGeneration,
-      activeBackend == .gapless,
+      overlapIndex == nil, activeBackend == .gapless,
       currentTrack?.id == trackID
     else { return }
 
@@ -2824,7 +2937,7 @@ final class PlayerController: NSObject, ObservableObject {
     }
 
     let target = queue[targetIndex]
-    guard preloadedTrackID == target.id else {
+    guard stagedIndex == nil, preloadedTrackID == target.id else {
       ResonanceDiagnostics.shared.record(
         "playback.gapless.boundary.end",
         details: ["result": "fallback-load"]
@@ -2881,6 +2994,8 @@ final class PlayerController: NSObject, ObservableObject {
     if let candidate = preloadCandidate(after: currentQueueIndex),
       let url = playbackURL(for: candidate)
     {
+      if canFade(to: candidate), let index = nextQueueIndex(after: currentQueueIndex),
+         stageFade(candidate, url: url, index: index) { return }
       scheduleLocalTrackAfterCurrentBoundary(candidate, url: url)
       return
     }
@@ -2959,6 +3074,12 @@ final class PlayerController: NSObject, ObservableObject {
           self.activeBackend == .gapless
         else { return }
 
+        self.remoteGaplessPreparedURLs[candidate.id] = cachedURL
+        if self.canFade(to: candidate), let index = self.nextQueueIndex(after: self.currentQueueIndex),
+           self.stageFade(candidate, url: cachedURL, index: index) {
+          self.remoteGaplessContinuationTask = nil
+          return
+        }
         let scheduled = try self.gaplessEngine.appendPreloaded(
           trackID: candidate.id,
           url: cachedURL,
@@ -3064,6 +3185,7 @@ final class PlayerController: NSObject, ObservableObject {
 
     switch activeBackend {
     case .gapless:
+      if let stagedIndex { beginFade(to: stagedIndex, manual: false) }
       if shouldLogTick { ResonanceDiagnostics.shared.recordDeferred("playback.timer.gapless.begin") }
       meterLevel = isPlaying ? gaplessEngine.meterLevel : 0.08
       if shouldLogTick {

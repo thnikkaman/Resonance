@@ -193,6 +193,36 @@ struct SettingsView: View {
 
                 GainAnalysisControls(job: library.gainAnalysis)
 
+                Text("Track Transitions")
+                    .font(.subheadline.weight(.semibold))
+                    .foregroundStyle(settings.accentColor)
+                Toggle("Gapless playback", isOn: $settings.preloadNextTrack)
+                    .disabled(settings.crossfadeEnabled)
+                Toggle("Gapless streaming playback", isOn: $settings.streamingGaplessExperimental)
+                    .disabled(settings.crossfadeEnabled)
+                Toggle("Crossfade", isOn: $settings.crossfadeEnabled)
+                if settings.crossfadeEnabled {
+                    Text("Crossfade preloads the next track and takes priority over gapless playback.")
+                        .font(.caption).foregroundStyle(.secondary)
+                    LabeledContent("Crossfade duration") {
+                        Text(settings.crossfadeDuration == 1 ? String(localized: "1 second") : String(localized: "\(settings.crossfadeDuration) seconds"))
+                    }
+                    Slider(value: Binding(
+                        get: { Double(settings.crossfadeDuration) },
+                        set: { settings.crossfadeDuration = Int($0.rounded()) }
+                    ), in: 1...15, step: 1)
+                    .accessibilityLabel("Crossfade duration")
+                    HStack {
+                        Text("1 second")
+                        Spacer()
+                        Text("15 seconds")
+                    }.font(.caption)
+                    Toggle("Crossfade when skipping tracks", isOn: $settings.crossfadeOnSkip)
+                    Toggle("Preserve continuous albums", isOn: $settings.crossfadePreserveAlbums)
+                    Text("Audiobooks are never crossfaded.")
+                        .font(.caption).foregroundStyle(.secondary)
+                }
+
                 Toggle("Resume playback after audio change", isOn: $settings.resumePlaybackAfterAudioChange)
                 Text("Resume music that was playing before a call or voice conversation.")
                     .font(.caption)
@@ -202,7 +232,6 @@ struct SettingsView: View {
                     .font(.subheadline.weight(.semibold))
                     .foregroundStyle(settings.accentColor)
 
-                Toggle("Gapless preload next track", isOn: $settings.preloadNextTrack)
                 LabeledContent("Local preload budget", value: "\(Int(settings.localBufferMB)) MB")
                 Slider(value: $settings.localBufferMB, in: 10...250, step: 10)
 
@@ -2420,7 +2449,7 @@ private struct GainAnalysisControls: View {
     @ObservedObject var job: GainAnalysisJob
     @State private var picker: Scope?
     @State private var target: Target?
-    @State private var confirm = false
+    @State private var showingConfirmation = false
 
     enum Scope: String, Identifiable {
         case song, album
@@ -2458,7 +2487,7 @@ private struct GainAnalysisControls: View {
                 MeiKyoActionMenu(actions: [
                     .init("Analyze missing results in library", "waveform") {
                         target = .missing
-                        confirm = true
+                        showingConfirmation = true
                     },
                     .init("Choose an album", "square.stack") { picker = .album },
                     .init("Choose a song", "music.note") { picker = .song }
@@ -2478,24 +2507,32 @@ private struct GainAnalysisControls: View {
             }
         }
         .buttonStyle(.bordered)
-        .sheet(item: $picker, onDismiss: { confirm = target != nil }) { scope in
+        .sheet(item: $picker, onDismiss: { showingConfirmation = target != nil }) { scope in
             GainAnalysisPicker(scope: scope) { selection in
                 target = selection
                 picker = nil
             }
         }
-        .alert("Start ReplayGain Analysis?", isPresented: $confirm, presenting: target) { selection in
-            Button("Start Analysis") {
-                switch selection {
-                case .song(let track): library.startGainAnalysis([[track]], album: false, player: player)
-                case .album(let album): library.startGainAnalysis([album.tracks], album: true, player: player)
-                case .missing: library.startGainAnalysis(library.catalogAlbums().map(\.tracks), album: true, player: player)
+        .sheet(isPresented: $showingConfirmation, onDismiss: { target = nil }) {
+            GainAnalysisConfirmation(
+                title: target?.title ?? "",
+                onCancel: {
+                    showingConfirmation = false
+                    target = nil
+                },
+                onStart: {
+                    guard let selection = target else { return }
+                    showingConfirmation = false
+                    switch selection {
+                    case .song(let track): library.startGainAnalysis([[track]], album: false, player: player)
+                    case .album(let album): library.startGainAnalysis([album.tracks], album: true, player: player)
+                    case .missing: library.startGainAnalysis(library.catalogAlbums().map(\.tracks), album: true, player: player)
+                    }
+                    target = nil
                 }
-                target = nil
-            }
-            Button("Cancel", role: .cancel) { target = nil }
-        } message: { selection in
-            Text(verbatim: selection.title + "\n\n" + String(localized: "Plug in your phone before starting. Analysis can use significant battery power. You can continue on battery or cancel at any time."))
+            )
+            .presentationDetents([.height(360)])
+            .presentationDragIndicator(.visible)
         }
     }
 }
@@ -2547,5 +2584,39 @@ private struct GainAnalysisPicker: View {
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .contentShape(Rectangle())
+    }
+}
+
+
+private struct GainAnalysisConfirmation: View {
+    let title: String
+    let onCancel: () -> Void
+    let onStart: () -> Void
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 18) {
+            Text("Start ReplayGain Analysis?")
+                .font(.title2.bold())
+                .foregroundStyle(.white)
+            Text(verbatim: title)
+                .font(.headline)
+                .foregroundStyle(.white.opacity(0.82))
+            Text("Plug in your phone before starting. Analysis can use significant battery power. You can continue on battery or cancel at any time.")
+                .foregroundStyle(.white.opacity(0.82))
+            Spacer(minLength: 0)
+            HStack(spacing: 12) {
+                Button("Cancel", action: onCancel)
+                    .buttonStyle(.bordered)
+                    .tint(.white)
+                Button("Start Analysis", action: onStart)
+                    .buttonStyle(.borderedProminent)
+                    .tint(Color(red: 0, green: 0.4, blue: 0.6))
+            }
+            .frame(maxWidth: .infinity)
+        }
+        .padding(24)
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+        .background(MeiKyoMenuStyle.surface.ignoresSafeArea())
+        .preferredColorScheme(.dark)
     }
 }

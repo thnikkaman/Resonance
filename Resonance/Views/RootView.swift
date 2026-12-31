@@ -2338,6 +2338,9 @@ private struct PlaybackCoordinatorView: View {
                     }
                 }
             }
+            .onChange(of: [settings.crossfadeEnabled, settings.crossfadePreserveAlbums, settings.streamingGaplessExperimental]) { _, _ in
+                player.transitionsChanged()
+            }
             .onChange(of: settings.preloadNextTrack) { _, _ in
                 player.refreshPlaybackConfiguration()
             }

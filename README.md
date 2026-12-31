@@ -1,5 +1,11 @@
 # MeiKyo 鳴響 — Project Resonance
 
+## Crossfade test build • 1.2.3 (410)
+
+Direct iPhone installation verified against the new receipt. Database and catalog cache sizes and timestamps matched. Project defaults remain 1.2.1 (373). Settings → Playback → Track Transitions defaults to crossfade off, five seconds, manual skips off and continuous album preservation on. The ReplayGain confirmation now handles song and album selections through the same themed sheet.
+
+Two player nodes feed independent gain stages, a shared mixer, EQ and limiter. The existing clock triggers overlap and a dedicated 5 ms timer follows incoming player sample time. Timing is approximate. Remote playback uses the file cache and may wait for the first complete file. Mixed stereo and surround boundaries fall back to ordinary playback. Simulator renders exercised WAV, MP3, AAC, FLAC, different rates and six-channel FLAC, pause and restart, limiter and gapless scheduling after disabling. Five-second render events occurred at 2.505 and 5.005 seconds. Hardware listening, service interruptions, long queues, Navidrome, Bluetooth, vehicle metadata and battery measurements remain pending. No store upload.
+
 ## Manual ReplayGain analysis • 2026-12-30
 
 Under Playback → ReplayGain Analysis, **Analyze Local Library** opens a teal and white menu in all five languages. **Analyze missing results in library** uses the unfiltered local catalog and reuses previous measurements. **Choose an album** and **Choose a song** open searchable pickers. Charging reminders appear before confirmation. The cancellable utility task decodes one file at a time and retains completed results across runs. No automatic scan, streaming download or music file edits. Keep MeiKyo open while analyzing. Playback still defaults to Off and embedded gain takes priority.
