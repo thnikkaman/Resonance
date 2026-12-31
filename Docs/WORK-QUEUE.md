@@ -1,5 +1,13 @@
 # Resonance work queue
 
+## Renamed JLab Pop Party and LabSync • 1.2.3 (410)
+
+iOS playback. Verified direct Debug installation and library file metadata. A renamed primary had an unclassified route. Discovery now checks exact radio matches with JieLi type 2 and product 0025 independently of the display name. A bounded scan and the SDK's local connection history let the app recognize previously verified devices across relaunches. Only the identity is used for reconnect. A missing or changed SDK cache falls back to live discovery. Generic Bluetooth routes can still use name hints. Never use a previous battery reading as a fresh one.
+
+Physical phone evidence. Renamed primary alone returned 94% unplugged repeatedly. During the join, the iPhone switched audio to the other speaker (100% on power), then switched back to the primary. Verified identity lookup succeeded but its BLE connection timed out with JL_EntityM_StatusConnectTimeout (4). The standard service fallback returned no level. [JLab's Pop Party instructions](https://help.jlab.com/pages/how-to-use-labsync-with-pop-party) document app disconnection in LabSync. Live levels in LabSync remain unavailable on this setup. Do not assume the JLab app was the cause. No second meter without an independent reading.
+
+Device and simulator compiled. Swift fixtures passed for renamed hardware, missing and mismatched identities, two identical aliases, charger flags and stereo ordering. Verify linked and standalone behavior separately. Revert this change to remove identity recovery.
+
 ## Per-device charging bolts • 1.2.3 (410)
 
 iOS playback. User confirmed the JBL app shows the same percentages. Leave levels unchanged. For the original Xtreme only, the phone recorded 0xCB / 0x4B transitions at the same 75% in the cable test. Use the high bit as an external power indicator, independent of the percentage. Keep the yellow SF Symbol with its speaker after channel ordering. The bolt indicates reported power and cannot establish current flowing into the cell. JieLi speakers, earbuds and cases use explicit SDK flags. Standard level alone gives no bolt. No extra polls or layout changes.

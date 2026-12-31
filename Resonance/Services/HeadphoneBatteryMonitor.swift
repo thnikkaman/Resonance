@@ -64,6 +64,11 @@ final class HeadphoneBatteryMonitor: ObservableObject {
   }
   private var routeUID = ""
   private var rememberedSpeakerRoutes: [String: String] = [:]
+  private var verifiedPopAddresses = Set<String>()
+  private var popHistory: Task<[String: String], Never>?
+  private var popReconnect: Task<Void, Never>?
+  private var probingPop = false
+  private var probeReports = Set<String>()
   private var speakerStarted = 0.0
   private var speakerFallback: Int?
   private var speakerDirectUntil = 0.0
@@ -114,6 +119,10 @@ final class HeadphoneBatteryMonitor: ObservableObject {
   }
 
   private func resetSpeakerSession() {
+    probingPop = false
+    probeReports.removeAll()
+    popReconnect?.cancel()
+    popReconnect = nil
     speakerRouteGeneration &+= 1
     speakerScanLimit?.cancel()
     speakerScanLimit = nil
@@ -306,19 +315,18 @@ final class HeadphoneBatteryMonitor: ObservableObject {
       "hasEDRAddress": routeEDRAddress.isEmpty ? "false" : "true",
       "hasNameAlias": routeAliases.isEmpty ? "false" : "true"
     ])
-    // The vendor SDK's connection callback can abort if an unrelated
-    // Bluetooth headset connects without the JieLi metadata it expects.
-    // Keep CoreBluetooth's standard Battery Service fallback available for
-    // other headsets, and only start JieLi scanning for likely earbud routes.
+    // Route labels are user-editable. Verified hardware wins over hints,
+    // and an unknown label must never suppress the bounded product check.
     let vendorRouteName = edrInfo["NAME"] as? String ?? ""
     let names = [newRouteName, vendorRouteName]
     let knownHeadphones = names.contains(where: SpeakerBatteryPolicy.isHeadphone)
     let radioHint = !knownHeadphones && SpeakerBatteryPolicy.xtremeRadio(routeEDRAddress)
-    let kind = SpeakerBatteryPolicy.routeKind(names: names, address: routeEDRAddress,
+    let knownPop = verifiedPopAddresses.contains(routeEDRAddress)
+    let kind = SpeakerBatteryPolicy.routeKind(names: names, address: routeEDRAddress, verifiedPop: knownPop,
                                               remembered: rememberedSpeakerRoutes[bluetoothOutput.uid])
     ResonanceDiagnostics.shared.recordDeferredAlways("battery.route.classification", details: [
       "kind": kind ?? (knownHeadphones ? "headphones" : "unclassified"),
-      "originalSpeakerHint": String(radioHint)
+      "originalSpeakerHint": String(radioHint), "verifiedPop": String(knownPop)
     ])
     if let kind { rememberedSpeakerRoutes[bluetoothOutput.uid] = kind }
     isSpeaker = kind != nil
@@ -331,37 +339,27 @@ final class HeadphoneBatteryMonitor: ObservableObject {
         standardBatteryBridge?.start(routeName: newRouteName, speaker: true,
                                      checkJBL: kind == "xtreme" && radioHint, alias: vendorRouteName, uid: routeUID)
       }
-      let generation = speakerRouteGeneration
-      speakerScanLimit = Task { @MainActor [weak self] in
-        try? await Task.sleep(for: .seconds(12))
-        guard let self, !Task.isCancelled, self.speakerRouteGeneration == generation else { return }
-        if kind == "popParty", self.activeEntity == nil {
-          self.bluetooth?.scanStop()
-          self.scanTimer?.invalidate()
-          self.standardBatteryBridge?.start(routeName: newRouteName, speaker: true)
-          try? await Task.sleep(for: .seconds(12))
-          guard !Task.isCancelled, self.speakerRouteGeneration == generation else { return }
-        }
-        self.standardBatteryBridge?.finishDiscovery()
-        self.bluetooth?.scanStop()
-        self.scanTimer?.invalidate()
-        self.scanTimer = nil
-        ResonanceDiagnostics.shared.recordDeferredAlways("battery.speaker.discovery", details: [
-          "vendorConnected": String(self.activeEntity != nil), "hasLevel": String(self.speakerMeter != nil)
-        ])
+      limitSpeakerDiscovery(pop: kind == "popParty")
+      if kind != "popParty" {
+        guard !radioHint, SpeakerBatteryPolicy.validRadio(routeEDRAddress) else { return }
+        probingPop = true
       }
-      guard kind == "popParty" else { return }
     } else {
       if isJieLiAccessory(newRouteName) || isJieLiAccessory(vendorRouteName) {
         standardBatteryBridge?.stop()
       } else {
         standardBatteryBridge?.start(routeName: newRouteName)
       }
-      guard isLikelyEarbudAccessory(newRouteName) || isLikelyEarbudAccessory(vendorRouteName) else {
+      if isLikelyEarbudAccessory(newRouteName) || isLikelyEarbudAccessory(vendorRouteName) {
+        startBatteryPolling()
+      } else {
         vendorConnectionDisabledForRoute = true
-        return
+        // A renamed Pop Party may have no brand or model in either audio alias.
+        // Only look for a route-matched speaker, never connect to arbitrary headsets.
+        guard SpeakerBatteryPolicy.validRadio(routeEDRAddress) else { return }
+        probingPop = true
+        limitSpeakerDiscovery(pop: true)
       }
-      startBatteryPolling()
     }
 
     let manager = JL_BLEMultiple()
@@ -381,6 +379,9 @@ final class HeadphoneBatteryMonitor: ObservableObject {
     ]
     bluetooth = manager
     manager.scanStart()
+    if SpeakerBatteryPolicy.validRadio(routeEDRAddress) {
+      recoverPop(using: manager)
+    }
     didLogVendorMatch = false
     didLogEmptyVendorScan = false
     nextVendorScanContinuation = Date.distantPast
@@ -401,11 +402,106 @@ final class HeadphoneBatteryMonitor: ObservableObject {
     }
   }
 
+  private func activatePop() {
+    probingPop = false
+    vendorConnectionDisabledForRoute = false
+    standardBatteryBridge?.stop()
+    batteryPollTimer?.invalidate()
+    batteryPollTimer = nil
+    clearReadings()
+    deviceName = routeName
+    isSpeaker = true
+    speakerStarted = ProcessInfo.processInfo.systemUptime
+    speakerScanLimit?.cancel()
+    limitSpeakerDiscovery(pop: true)
+    scheduleSpeakerPoll()
+    ResonanceDiagnostics.shared.recordDeferredAlways("battery.speaker.recovered", details: ["kind": "popParty"])
+  }
+
+  private func recoverPop(using manager: JL_BLEMultiple) {
+    // JieLi caches successful connections in the app's Library directory.
+    // Read identity only. A historical percentage must never become a live meter.
+    if popHistory == nil {
+      popHistory = Task.detached(priority: .utility) {
+        guard let url = FileManager.default.urls(for: .libraryDirectory, in: .userDomainMask).first?
+                .appendingPathComponent("BLE_DEVICE_JSON_M.txt"),
+              let data = try? Data(contentsOf: url) else { return [:] }
+        return SpeakerBatteryPolicy.popHistory(data)
+      }
+    }
+    let generation = speakerRouteGeneration
+    popReconnect = Task { @MainActor [weak self, weak manager, popHistory] in
+      guard let history = await popHistory?.value, !Task.isCancelled, let self, let manager,
+            self.bluetooth === manager, self.speakerRouteGeneration == generation,
+            let uuid = history[self.routeEDRAddress] ?? history[self.reversedAddress(self.routeEDRAddress)],
+            self.activeEntity == nil, self.connectingDeviceUUID == nil else { return }
+      self.verifiedPopAddresses.insert(self.routeEDRAddress)
+      self.rememberedSpeakerRoutes[self.routeUID] = "popParty"
+      if !self.isSpeaker || self.probingPop { self.activatePop() }
+      ResonanceDiagnostics.shared.recordDeferredAlways("battery.speaker.history.matched")
+      // Give fresh advertisements priority, then reconnect to the verified peripheral
+      // even when LabSync or another client prevents a new discovery.
+      try? await Task.sleep(for: .milliseconds(1400))
+      guard !Task.isCancelled, self.speakerRouteGeneration == generation,
+            self.bluetooth === manager, self.activeEntity == nil, self.connectingDeviceUUID == nil,
+            AVAudioSession.sharedInstance().currentRoute.outputs.contains(where: { $0.uid == self.routeUID }) else { return }
+      let central = manager.getCenterManaer()
+      guard central.state == .poweredOn else { return }
+      let connected = central.retrieveConnectedPeripherals(withServices: [CBUUID(string: "AE00")])
+        .contains { $0.identifier.uuidString.caseInsensitiveCompare(uuid) == .orderedSame }
+      let entity = manager.makeEntity(withUUID: uuid)
+      ResonanceDiagnostics.shared.recordDeferredAlways("battery.speaker.history.lookup", details: [
+        "systemConnected": String(connected), "found": String(entity != nil)
+      ])
+      guard let entity, entity.mUUID.caseInsensitiveCompare(uuid) == .orderedSame else { return }
+      self.handleDiscoveredEntity(entity)
+    }
+  }
+
+  private func limitSpeakerDiscovery(pop: Bool) {
+    let newRouteName = routeName
+    let generation = speakerRouteGeneration
+    speakerScanLimit = Task { @MainActor [weak self] in
+      try? await Task.sleep(for: .seconds(12))
+      guard let self, !Task.isCancelled, self.speakerRouteGeneration == generation else { return }
+      if self.probingPop {
+        self.probingPop = false
+        self.bluetooth?.scanStop()
+        self.scanTimer?.invalidate()
+        self.scanTimer = nil
+        self.bluetooth = nil
+        if self.isSpeaker { self.standardBatteryBridge?.finishDiscovery() }
+        ResonanceDiagnostics.shared.recordDeferredAlways("battery.speaker.probe.expired", details: [
+          "candidateKinds": String(self.probeReports.count)
+        ])
+        return
+      }
+      if pop, self.activeEntity == nil {
+        self.bluetooth?.scanStop()
+        self.scanTimer?.invalidate()
+        self.standardBatteryBridge?.start(routeName: newRouteName, speaker: true)
+        try? await Task.sleep(for: .seconds(12))
+        guard !Task.isCancelled, self.speakerRouteGeneration == generation else { return }
+      }
+      self.standardBatteryBridge?.finishDiscovery()
+      self.bluetooth?.scanStop()
+      self.scanTimer?.invalidate()
+      self.scanTimer = nil
+      ResonanceDiagnostics.shared.recordDeferredAlways("battery.speaker.discovery", details: [
+        "vendorConnected": String(self.activeEntity != nil), "hasLevel": String(self.speakerMeter != nil)
+      ])
+    }
+  }
+
   private func findMatchingDevice(using manager: JL_BLEMultiple) {
     let devices = manager.blePeripheralArr.compactMap { $0 as? JL_EntityM }
     let matchingDevices = devices.filter(matchesCurrentOutput)
     guard !matchingDevices.isEmpty else {
-      if isSpeaker { return }
+      if probingPop, Date() >= nextVendorScanContinuation {
+        manager.scanContinue()
+        nextVendorScanContinuation = Date().addingTimeInterval(7)
+      }
+      if isSpeaker || probingPop { return }
       if !devices.isEmpty, !didLogVendorMatch {
         didLogVendorMatch = true
         let candidate = devices[0]
@@ -442,7 +538,13 @@ final class HeadphoneBatteryMonitor: ObservableObject {
   }
 
   private func handleDiscoveredEntity(_ device: JL_EntityM?) {
-    guard isRunning, let device, matchesCurrentOutput(device) else { return }
+    guard isRunning, bluetooth != nil, let device, matchesCurrentOutput(device) else { return }
+    let matchedPop = SpeakerBatteryPolicy.matchesPop(product: device.mPID, type: Int(device.mType.rawValue),
+      addressMatches: outputMatchDetails(for: device).address, address: routeEDRAddress)
+    if matchedPop, (!isSpeaker || probingPop), activeEntity == nil, connectingDeviceUUID == nil,
+       AVAudioSession.sharedInstance().currentRoute.outputs.contains(where: { $0.uid == routeUID }) {
+      activatePop()
+    }
     if !didLogVendorMatch {
       didLogVendorMatch = true
       ResonanceDiagnostics.shared.recordDeferred("battery.vendor.route_match", details: [
@@ -452,8 +554,13 @@ final class HeadphoneBatteryMonitor: ObservableObject {
     }
     if isSpeaker {
       guard activeEntity == nil, connectingDeviceUUID == nil, Date() >= nextVendorConnectionAttempt else { return }
-      let product = device.mPID.lowercased().replacingOccurrences(of: "0x", with: "")
-      let verified = Int(product, radix: 16) == 37 || product == "37"
+      let verified = SpeakerBatteryPolicy.popProduct(device.mPID)
+      if matchedPop {
+        if !verifiedPopAddresses.contains(routeEDRAddress) { popHistory = nil }
+        verifiedPopAddresses.insert(routeEDRAddress)
+        verifiedPopAddresses.insert(reversedAddress(routeEDRAddress))
+        rememberedSpeakerRoutes[routeUID] = "popParty"
+      }
       ResonanceDiagnostics.shared.recordDeferredAlways("battery.speaker.vendorMatch", details: ["productVerified": String(verified)])
       guard verified else { nextVendorConnectionAttempt = Date().addingTimeInterval(10); return }
     }
@@ -534,6 +641,24 @@ final class HeadphoneBatteryMonitor: ObservableObject {
 
   private func matchesCurrentOutput(_ candidate: JL_EntityM) -> Bool {
     let details = outputMatchDetails(for: candidate)
+    if probingPop {
+      let product = candidate.mPID
+      let validProduct = product.count <= 8 && product.allSatisfy { $0.isHexDigit || $0 == "x" }
+      let ble = normalizedAddress(candidate.mBleAddr)
+      let bleMatches = ble == routeEDRAddress || reversedAddress(ble) == routeEDRAddress
+      let code = (details.address || bleMatches) && validProduct ? product : "other"
+      let key = "\(candidate.mType.rawValue)-\(details.address)-\(bleMatches)-\(code)-\(SpeakerBatteryPolicy.popProduct(product))"
+      if probeReports.count < 8, probeReports.insert(key).inserted {
+        ResonanceDiagnostics.shared.recordDeferredAlways("battery.speaker.probe.candidate", details: [
+          "type": String(candidate.mType.rawValue), "product": code,
+          "pop": String(SpeakerBatteryPolicy.popProduct(product)), "addressMatch": String(details.address),
+          "bleMatch": String(bleMatches), "hasAddress": String(!candidate.mEdr.isEmpty),
+          "linked": String(candidate.isEdrLinked)
+        ])
+      }
+      return SpeakerBatteryPolicy.matchesPop(product: candidate.mPID, type: Int(candidate.mType.rawValue),
+        addressMatches: details.address, address: routeEDRAddress)
+    }
     if details.address { return true }
     if isSpeaker {
       let names = [candidate.mItem, candidate.mPeripheral.name ?? ""].map(normalizedName)
@@ -1376,11 +1501,48 @@ enum SpeakerBatteryPolicy {
 
   // Route evidence chooses artwork only. Battery levels require a separate
   // successful read, even if this radio family was recognized previously.
-  static func routeKind(names: [String], address: String, remembered: String?) -> String? {
+  static func routeKind(names: [String], address: String, verifiedPop: Bool = false, remembered: String?) -> String? {
+    if verifiedPop { return "popParty" }
     if names.contains(where: isHeadphone) { return nil }
     if let named = names.compactMap(kind).first { return named }
     if xtremeRadio(address) { return "xtreme" }
     return remembered
+  }
+
+  static func validRadio(_ address: String) -> Bool {
+    address.count == 12 && address.allSatisfy(\.isHexDigit)
+      && address != "000000000000" && address.uppercased() != "FFFFFFFFFFFF"
+  }
+
+  static func popHistory(_ data: Data) -> [String: String] {
+    struct Record: Decodable {
+      struct Identity: Decodable {
+        let EDR: String
+        let PID: String
+        let TYPE: Int
+      }
+      let UUID: String
+      let INFO: Identity
+    }
+    guard let records = try? JSONDecoder().decode([Record].self, from: data) else { return [:] }
+    var result = [String: String]()
+    for record in records {
+      let info = record.INFO
+      let address = info.EDR.uppercased()
+      guard validRadio(address), info.TYPE == 2, popProduct(info.PID),
+            UUID(uuidString: record.UUID) != nil else { continue }
+      result[address] = record.UUID
+    }
+    return result
+  }
+
+  static func popProduct(_ id: String) -> Bool {
+    let product = id.lowercased().replacingOccurrences(of: "0x", with: "")
+    return Int(product, radix: 16) == 37 || product == "37"
+  }
+
+  static func matchesPop(product: String, type: Int, addressMatches: Bool, address: String) -> Bool {
+    type == 2 && addressMatches && validRadio(address) && popProduct(product)
   }
 
   static func matchesXtreme(_ candidate: String, routes: [String]) -> Bool {
