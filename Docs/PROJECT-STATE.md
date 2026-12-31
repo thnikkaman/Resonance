@@ -1,5 +1,9 @@
 # Resonance verified project state
 
+## Xtreme battery byte test • 1.2.3 (410)
+
+The previous phone log showed 10 paired exchanges at 75% for each speaker. This Debug update keeps the validated tag 0x44 byte in primaryBatteryByte and peerBatteryByte alongside the existing percentages. No raw packets, names or addresses. The high bit is unverified. Compare the same speaker before, during and after connecting power. Keep the player visible. Do not infer charging from the bit alone. No display or polling changes. Device and simulator builds passed, including a separate Swift fixture sweep of all 256 byte values with opposing high bits. Installed in place, verified receipt and unchanged library metadata. Revert this commit to remove the byte fields.
+
 ## Paired Xtreme percentage diagnostics • 1.2.3 (410)
 
 Installed Debug in place and verified receipt, version and unchanged library metadata. The previous count=2 confirmed separate records but logged only the first meter's percentage on changes. Each battery.xtreme.result now reports primaryPercent and peerPercent for available validated records, plus leftMeterPercent and rightMeterPercent for pairs after stereo ordering. No meter, polling or transport changes. Device and simulator builds passed. Synthetic tests covered 75/100, reversed channels, two equal readings and missing data. Check fresh on-device results before diagnosing a charging or rendering issue. Revert this commit to remove the added fields.

@@ -1420,7 +1420,9 @@ enum SpeakerBatteryPolicy {
 // verified compatible channel. The Live headset characteristic is unrelated.
 struct XtremeBatteryExchange {
   struct Reading: Equatable {
-    let level: Int
+    // Preserve only tag 0x44. The high bit has no confirmed meaning yet.
+    let batteryByte: UInt8
+    var level: Int { Int(batteryByte & 0x7f) }
     let channel: UInt8?
     let linked: Bool
   }
@@ -1442,7 +1444,7 @@ struct XtremeBatteryExchange {
   private mutating func read(_ payload: [UInt8]) {
     guard let index = payload.first, index <= 1 else { return }
     var offset = 1
-    var model: Int?, battery: Int?, channel: UInt8?, linked = false
+    var model: Int?, battery: UInt8?, channel: UInt8?, linked = false
     while offset < payload.count {
       let tag = payload[offset]
       offset += 1
@@ -1455,7 +1457,7 @@ struct XtremeBatteryExchange {
         model = Int(value) * 256 + Int(payload[offset + 1])
         offset += 2
       case 0x43...0x47:
-        if tag == 0x44 { battery = Int(value & 0x7f) }
+        if tag == 0x44 { battery = value }
         if tag == 0x45 { linked = value > 0 }
         if tag == 0x46 { channel = value }
         offset += 1
@@ -1463,8 +1465,8 @@ struct XtremeBatteryExchange {
       default: return
       }
     }
-    guard offset == payload.count, model == 0x24, let battery, battery <= 100 else { return }
-    records[index] = Reading(level: battery, channel: channel, linked: linked)
+    guard offset == payload.count, model == 0x24, let battery, (battery & 0x7f) <= 100 else { return }
+    records[index] = Reading(batteryByte: battery, channel: channel, linked: linked)
   }
 
   // Bluetooth roles can swap screen positions when stereo channels are assigned.
@@ -1474,8 +1476,14 @@ struct XtremeBatteryExchange {
       "result": result, "count": String(meters.count),
       "linked": String(records[0]?.linked ?? false)
     ]
-    if let primary = records[0] { details["primaryPercent"] = String(primary.level) }
-    if let peer = records[1] { details["peerPercent"] = String(peer.level) }
+    if let primary = records[0] {
+      details["primaryPercent"] = String(primary.level)
+      details["primaryBatteryByte"] = String(format: "0x%02X", primary.batteryByte)
+    }
+    if let peer = records[1] {
+      details["peerPercent"] = String(peer.level)
+      details["peerBatteryByte"] = String(format: "0x%02X", peer.batteryByte)
+    }
     if meters.count == 2 {
       details["leftMeterPercent"] = String(meters[0].level)
       details["rightMeterPercent"] = String(meters[1].level)
