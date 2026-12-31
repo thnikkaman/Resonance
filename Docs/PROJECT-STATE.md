@@ -1,5 +1,11 @@
 # Resonance verified project state
 
+## Original JBL Xtreme pair test • 1.2.3 (410)
+
+iOS playback owner. The reconnect before this update showed a recognized Xtreme route but no reading. The earlier decoder had no live input. This test connects the JBL Connect information query to the matching BLE service on radio-hinted Xtreme routes and tries bounded reads if notifications fail. See [transport reference](https://github.com/NiceDayZc/openjbl/blob/main/docs/PROTOCOL.md). A single speaker uses twice the original artwork size. Two meters fit the outer thirds without shifting controls.
+
+Device and simulator builds passed. Installed Debug in place and checked receipt, version and library file metadata. Fixture checks passed for duplicates, fragments, stereo order and single speakers. Physical verification pending. Check battery.xtreme.result for count 2 while linked, then 1 on departure, then 2 on rejoin. Do not assume BLE returns both records just because Android SPP does. Revert this commit for the previous single-meter behavior.
+
 ## JBL artwork follow-up • 1.2.3 (410)
 
 The phone identified Pop Party correctly. Two JBL route events had the original Xtreme radio hint but no matching BLE service callback. The monitor now uses that hint immediately for artwork on otherwise unidentified routes, excluding known headphones. This heuristic can match other devices with the same prefix. Battery fill still requires a validated reading. Both builds and route fixtures passed. Direct installation verified against the new receipt and library file metadata. Pending live icon and charge verification.

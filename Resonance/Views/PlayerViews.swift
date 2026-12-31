@@ -1589,9 +1589,11 @@ private struct SpeakerBatteryBackdrop: View {
   var body: some View {
     if monitor.isSpeaker {
       GeometryReader { proxy in
-        let height = 1.2 * min(0.56 * rowHeight, proxy.size.width / 6)
+        let singleHeight = 2.4 * min(0.56 * rowHeight, proxy.size.width / 6)
+        let paired = monitor.linkedSpeakerLevel != nil
+        let height = paired ? min(singleHeight, proxy.size.width / 6) : singleHeight
         HStack(spacing: 0) {
-          meter(monitor.speakerLevel, name: monitor.deviceName, height: height)
+          meter(monitor.speakerLevel, name: paired ? nil : monitor.deviceName, height: height)
           if let linked = monitor.linkedSpeakerLevel {
             Color.clear.frame(width: proxy.size.width / 3)
             meter(linked, name: nil, height: height)
