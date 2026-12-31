@@ -36,6 +36,9 @@ actor LibraryDatabase {
           duration REAL, file_url TEXT UNIQUE, artwork BLOB, artwork_embedded INTEGER,
           date_added REAL DEFAULT 0
         );
+        CREATE TABLE IF NOT EXISTS replay_gain (
+          path TEXT PRIMARY KEY, stamp TEXT NOT NULL, tags TEXT NOT NULL, batch TEXT, blocks BLOB
+        );
         CREATE INDEX IF NOT EXISTS idx_artist ON tracks(artist);
         CREATE INDEX IF NOT EXISTS idx_album ON tracks(album_name);
         """
@@ -320,3 +323,84 @@ actor LibraryDatabase {
 }
 
 private let SQLITE_TRANSIENT = unsafeBitCast(-1, to: sqlite3_destructor_type.self)
+
+struct GainRecord: Sendable {
+    let url: URL
+    let stamp: String
+    var tags: ReplayGainTags
+    var measurement: GainMeasurement?
+    var albumBatch: String?
+    var cached = false
+
+    static func stamp(for url: URL) throws -> String {
+        let info = try FileManager.default.attributesOfItem(atPath: url.path)
+        guard let date = info[.modificationDate] as? Date, let size = info[.size] as? NSNumber,
+              let inode = info[.systemFileNumber] as? NSNumber else { throw CocoaError(.fileReadUnknown) }
+        return "\(size):\(inode):\(date.timeIntervalSince1970)"
+    }
+}
+
+extension LibraryDatabase {
+    func gainRecord(_ url: URL, includeBlocks: Bool) throws -> GainRecord {
+        let stamp = try GainRecord.stamp(for: url)
+        var result = GainRecord(url: url, stamp: stamp, tags: ReplayGainTags())
+        var query: OpaquePointer?
+        let fields = includeBlocks ? "tags,batch,blocks" : "tags,batch"
+        guard let db, sqlite3_prepare_v2(db, "SELECT \(fields) FROM replay_gain WHERE path=? AND stamp=?", -1, &query, nil) == SQLITE_OK else {
+            throw CocoaError(.fileReadUnknown)
+        }
+        defer { sqlite3_finalize(query) }
+        bind(persistedPath(for: url), 1, query)
+        bind(stamp, 2, query)
+        switch sqlite3_step(query) {
+        case SQLITE_ROW:
+            result.cached = true
+            result.tags = try JSONDecoder().decode(ReplayGainTags.self, from: Data(text(query, 0).utf8))
+            if sqlite3_column_type(query, 1) != SQLITE_NULL { result.albumBatch = text(query, 1) }
+            if includeBlocks, let bytes = sqlite3_column_blob(query, 2) {
+                let data = Data(bytes: bytes, count: Int(sqlite3_column_bytes(query, 2)))
+                result.measurement = try PropertyListDecoder().decode(GainMeasurement.self, from: data)
+            }
+        case SQLITE_DONE: break
+        default: throw CocoaError(.fileReadUnknown)
+        }
+        return result
+    }
+
+    func saveGain(_ record: GainRecord, albumOnly: Bool = false) throws {
+        guard let db, try GainRecord.stamp(for: record.url) == record.stamp else { throw CocoaError(.fileWriteUnknown) }
+        var query: OpaquePointer?
+        let sql = albumOnly
+            ? "UPDATE replay_gain SET tags=?,batch=? WHERE path=? AND stamp=?"
+            : "INSERT OR REPLACE INTO replay_gain(tags,batch,path,stamp,blocks) VALUES(?,?,?,?,?)"
+        guard sqlite3_prepare_v2(db, sql, -1, &query, nil) == SQLITE_OK else { throw CocoaError(.fileWriteUnknown) }
+        defer { sqlite3_finalize(query) }
+        bind(String(decoding: try JSONEncoder().encode(record.tags), as: UTF8.self), 1, query)
+        bind(record.albumBatch, 2, query)
+        bind(persistedPath(for: record.url), 3, query)
+        bind(record.stamp, 4, query)
+        if !albumOnly, let measurement = record.measurement {
+            let data = try PropertyListEncoder().encode(measurement)
+            _ = data.withUnsafeBytes { sqlite3_bind_blob(query, 5, $0.baseAddress, Int32(data.count), SQLITE_TRANSIENT) }
+        }
+        guard sqlite3_step(query) == SQLITE_DONE, sqlite3_changes(db) == 1 else { throw CocoaError(.fileWriteUnknown) }
+    }
+
+    func saveAlbumGain(_ records: [GainRecord], gain: Double, peak: Double) throws {
+        guard let db, sqlite3_exec(db, "BEGIN IMMEDIATE", nil, nil, nil) == SQLITE_OK else { throw CocoaError(.fileWriteUnknown) }
+        do {
+            let batch = "\(records.count):\(UUID())"
+            for var record in records {
+                try Task.checkCancellation()
+                record.tags.albumGain = gain
+                record.tags.albumPeak = peak
+                record.albumBatch = batch
+                try saveGain(record, albumOnly: true)
+            }
+            guard sqlite3_exec(db, "COMMIT", nil, nil, nil) == SQLITE_OK else { throw CocoaError(.fileWriteUnknown) }
+        } catch {
+            sqlite3_exec(db, "ROLLBACK", nil, nil, nil)
+            throw error
+        }
+    }
+}

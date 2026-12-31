@@ -1,5 +1,15 @@
 # Resonance work queue
 
+## Manual ReplayGain analysis • 2026-12-30
+
+Playback settings offer searchable local song and album selection and a missing-data pass over the unfiltered local library. Charging reminders appear before confirmation. The cancellable utility task decodes one file at a time and retains completed results across runs. No automatic scan, streaming download or music file edits. Keep MeiKyo open while analyzing. Playback still defaults to Off and embedded gain takes priority.
+
+The new replay_gain table in resonance.sqlite uses the file path, size, inode and modification date. Track and album measurements use K weighting, gated 400 ms blocks, a −18 LUFS target and sample peak limits. A missing album value can require measuring tagged tracks to include the whole album. Completed measurements are reused. Mono, stereo and recognized 5.1 layouts are supported. Unsupported layouts and unreadable files count as errors.
+
+Swift parse, Debug simulator and signed device builds passed. Isolated macOS and iPhone 17 simulator tests covered persistence, partial album reuse, embedded tags, repeat runs, silence, missing files, invalidation and cancellation. Synthetic stereo and surround checks matched the reference meter to 0.1 LU. The branch guard still blocks the regression script. UI, real-library battery use and audible playback remain unverified on hardware.
+
+Direct Debug install verified on iPhone at 1.2.3 (410), with diagnostics and unchanged database and cache sizes and timestamps. No version edits or Apple upload. Project defaults remain 1.2.1 (373).
+
 ## Dropdown audit — 1.2.3 (410) • 2026-12-30
 
 ReplayGain now uses the shared teal and white popover. The source audit found 14 themed selector sites, a sleep timer and five themed action menus. Seven native pickers are inline or segmented. System context menus and confirmation dialogs retain their native appearance.

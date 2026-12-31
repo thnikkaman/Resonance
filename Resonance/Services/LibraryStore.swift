@@ -162,6 +162,15 @@ final class LibraryStore: ObservableObject {
     @Published private(set) var browseRevision = 0
 
     private let database = LibraryDatabase()
+    let gainAnalysis = GainAnalysisJob()
+
+    func startGainAnalysis(_ groups: [[Track]], album: Bool, player: PlayerController) {
+        gainAnalysis.start(groups: groups, album: album, database: database, player: player)
+    }
+
+    func playbackGain(at url: URL) async -> ReplayGainTags {
+        await MetadataReader().playbackGain(at: url, database: database)
+    }
     private let reader = MetadataReader()
     private var ignoredLocalPaths: Set<String> = []
     private var knownModificationDates: [String: Date] = [:]
@@ -2419,4 +2428,160 @@ final class LibraryStore: ObservableObject {
         Track(title: "Signal Bloom", artist: "Violet Static", album: "Soft Machines", trackNumber: 2, releaseYear: 2023, duration: 247),
         Track(title: "Open Circuit", artist: "Violet Static", album: "Soft Machines", trackNumber: 3, releaseYear: 2023, duration: 230)
     ]
+}
+
+struct GainAnalysisProgress: Sendable {
+    var total = 0
+    var completed = 0
+    var measured = 0
+    var skipped = 0
+    var failed = 0
+    var albums = 0
+    var fraction = 0.0
+    var current = ""
+    var cancelled = false
+}
+
+@MainActor
+final class GainAnalysisJob: ObservableObject {
+    @Published private(set) var progress: GainAnalysisProgress?
+    @Published private(set) var running = false
+    @Published private(set) var cancelling = false
+    private var task: Task<Void, Never>?
+
+    func cancel() {
+        cancelling = true
+        task?.cancel()
+    }
+
+    func start(groups: [[Track]], album: Bool, database: LibraryDatabase, player: PlayerController) {
+        guard !running, !groups.isEmpty else { return }
+        running = true
+        cancelling = false
+        progress = GainAnalysisProgress(total: groups.reduce(0) { $0 + $1.count })
+        task = Task.detached(priority: .utility) { [weak self, weak player] in
+            let result = await Self.analyze(groups: groups, album: album, database: database) { [weak self] update in
+                self?.progress = update
+            }
+            await self?.finish(result, player: player)
+        }
+    }
+
+    private func finish(_ result: GainAnalysisProgress, player: PlayerController?) {
+        progress = result
+        running = false
+        cancelling = false
+        task = nil
+        if result.measured > 0 || result.albums > 0 { player?.reloadAnalyzedGain() }
+        ResonanceDiagnostics.shared.recordDeferred("replayGain.analysis", details: [
+            "measured": String(result.measured), "skipped": String(result.skipped),
+            "failed": String(result.failed), "albums": String(result.albums), "cancelled": String(result.cancelled)
+        ])
+    }
+
+    nonisolated static func analyze(groups: [[Track]], album: Bool, database: LibraryDatabase,
+                                    publish: @MainActor @Sendable (GainAnalysisProgress) -> Void) async -> GainAnalysisProgress {
+        var state = GainAnalysisProgress(total: groups.reduce(0) { $0 + $1.count })
+        var lastPublish = -Double.infinity
+        var seen = Set<URL>()
+        for group in groups {
+            if Task.isCancelled { break }
+            // Check stamps and existing tags before deciding whether the whole
+            // album needs measurements. A repeated pass never reads cached PCM.
+            var inputs: [(String, GainRecord, ReplayGainTags)] = []
+            var complete = true
+            for track in group {
+                if Task.isCancelled { break }
+                do {
+                    guard let url = track.fileURL, url.isFileURL else { throw CocoaError(.fileReadNoSuchFile) }
+                    guard seen.insert(url).inserted else {
+                        state.skipped += 1
+                        state.completed += 1
+                        continue
+                    }
+                    let record = try await database.gainRecord(url, includeBlocks: false)
+                    let tags: ReplayGainTags
+                    if record.cached { tags = record.tags }
+                    else { tags = await MetadataReader().replayGain(at: url) }
+                    inputs.append((track.title, record, tags))
+                } catch {
+                    if Task.isCancelled { break }
+                    complete = false
+                    state.completed += 1
+                    state.failed += 1
+                }
+            }
+            let batch = inputs.first?.1.albumBatch
+            let current = batch?.hasPrefix("\(inputs.count):") == true && inputs.allSatisfy { $0.1.albumBatch == batch }
+            let needsAlbum = album && complete && !current && inputs.contains { $0.2.albumGain == nil || $0.1.albumBatch != nil }
+            var records: [GainRecord] = []
+            var combined = GainMeasurement()
+            for (title, original, tags) in inputs {
+                if Task.isCancelled { break }
+                state.current = title
+                state.fraction = 0
+                let now = ProcessInfo.processInfo.systemUptime
+                if now - lastPublish > 0.25 {
+                    await publish(state)
+                    lastPublish = now
+                }
+                do {
+                    var record = original
+                    if record.cached {
+                        if needsAlbum {
+                            record = try await database.gainRecord(record.url, includeBlocks: true)
+                            guard record.stamp == original.stamp, record.measurement != nil else {
+                                throw CocoaError(.fileReadCorruptFile)
+                            }
+                        }
+                        state.skipped += 1
+                    } else if tags.trackGain == nil || needsAlbum {
+                        let snapshot = state
+                        let measurement = try await GainMeasurement.measure(record.url) { fraction in
+                            var updated = snapshot
+                            updated.fraction = fraction
+                            await publish(updated)
+                        }
+                        try Task.checkCancellation()
+                        record.measurement = measurement
+                        record.tags = tags
+                        if tags.trackGain == nil {
+                            record.tags.trackGain = measurement.gain
+                            record.tags.trackPeak = measurement.peak
+                        }
+                        try await database.saveGain(record)
+                        if measurement.gain == nil { state.skipped += 1 } else { state.measured += 1 }
+                    } else {
+                        state.skipped += 1
+                    }
+                    if needsAlbum, let m = record.measurement {
+                        combined.energies.append(contentsOf: m.energies)
+                        combined.peak = max(combined.peak, m.peak)
+                        record.measurement = nil
+                        records.append(record)
+                    }
+                } catch {
+                    if Task.isCancelled { break }
+                    state.failed += 1
+                    complete = false
+                    ResonanceDiagnostics.shared.recordDeferred("replayGain.analysis.fileError",
+                        details: ["code": String((error as NSError).code)])
+                }
+                state.completed += 1
+            }
+            if Task.isCancelled { break }
+            if complete && needsAlbum && records.count == inputs.count, let gain = combined.gain {
+                do {
+                    try await database.saveAlbumGain(records, gain: gain, peak: combined.peak)
+                    state.albums += 1
+                } catch {
+                    if !Task.isCancelled { state.failed += 1 }
+                }
+            }
+        }
+        state.cancelled = Task.isCancelled
+        state.fraction = 0
+        state.current = ""
+        return state
+    }
 }

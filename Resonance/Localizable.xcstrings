@@ -13756,37 +13756,527 @@
         }
       }
     },
-    "Track balances individual songs. Album preserves differences within an album and falls back to Track. Untagged music stays unchanged.": {
+    "ReplayGain Analysis": {
       "extractionState": "manual",
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Track balances individual songs. Album preserves differences within an album and falls back to Track. Untagged music stays unchanged."
+            "value": "ReplayGain Analysis"
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Pista equilibra las canciones. Álbum conserva las diferencias del álbum y usa Pista si falta el ajuste del álbum. La música sin etiquetas no cambia."
+            "value": "Análisis de ReplayGain"
           }
         },
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Piste équilibre les morceaux. Album préserve leurs écarts et utilise Piste à défaut. La musique sans balises reste inchangée."
+            "value": "Analyse ReplayGain"
           }
         },
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "曲ごとに音量を揃えます。アルバムでは曲間の音量差を保ち、アルバム情報がない場合は曲の設定を使います。タグがなければ変更しません。"
+            "value": "ReplayGain 解析"
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "曲目模式平衡各首歌的音量。专辑模式保留曲目间的音量差异，缺少专辑信息时使用曲目模式。没有标签的音乐保持原音量。"
+            "value": "ReplayGain 分析"
+          }
+        }
+      }
+    },
+    "Analyze a Song": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Analyze a Song"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Analizar una canción"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Analyser un morceau"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "曲を解析"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "分析单曲"
+          }
+        }
+      }
+    },
+    "Analyze an Album": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Analyze an Album"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Analizar un álbum"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Analyser un album"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "アルバムを解析"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "分析专辑"
+          }
+        }
+      }
+    },
+    "Analyze Missing ReplayGain": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Analyze Missing ReplayGain"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Analizar datos de ReplayGain que faltan"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Analyser les données ReplayGain manquantes"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "未解析の楽曲を一括解析"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "分析缺少 ReplayGain 的音乐"
+          }
+        }
+      }
+    },
+    "Analysis uses processor power and battery. Plug in your phone and keep MeiKyo open. Only local music is analyzed. Your audio files stay unchanged.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Analysis uses processor power and battery. Plug in your phone and keep MeiKyo open. Only local music is analyzed. Your audio files stay unchanged."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "El análisis consume batería y recursos del procesador. Conecta el teléfono a la corriente y mantén MeiKyo abierto. Solo se analiza la música local. Los archivos no se modifican."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "L’analyse sollicite le processeur et la batterie. Branchez le téléphone et gardez MeiKyo ouvert. Seule la musique locale est analysée. Vos fichiers restent intacts."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "解析には処理能力とバッテリーを使います。充電しながら MeiKyo を開いたままにしてください。端末内の音楽のみを解析し、ファイルは変更しません。"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "分析会占用处理器并消耗电量。请接通电源并保持 MeiKyo 打开。仅分析本地音乐，不会修改音频文件。"
+          }
+        }
+      }
+    },
+    "Cancelling…": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cancelling…"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cancelando…"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Annulation…"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "キャンセル中…"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "正在取消…"
+          }
+        }
+      }
+    },
+    "Cancel Analysis": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cancel Analysis"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cancelar análisis"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Annuler l’analyse"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "解析をキャンセル"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "取消分析"
+          }
+        }
+      }
+    },
+    "No local music available.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No local music available."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No hay música local disponible."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Aucune musique locale disponible."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "端末内に音楽がありません。"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "没有可用的本地音乐。"
+          }
+        }
+      }
+    },
+    "Analysis cancelled": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Analysis cancelled"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Análisis cancelado"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Analyse annulée"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "解析をキャンセルしました"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "分析已取消"
+          }
+        }
+      }
+    },
+    "Analysis finished": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Analysis finished"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Análisis finalizado"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Analyse terminée"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "解析が完了しました"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "分析已完成"
+          }
+        }
+      }
+    },
+    "Measured %lld · Skipped %lld · Albums updated %lld · Errors %lld": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Measured %lld · Skipped %lld · Albums updated %lld · Errors %lld"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Analizadas %lld · Omitidas %lld · Álbumes actualizados %lld · Errores %lld"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mesurés %lld · Ignorés %lld · Albums mis à jour %lld · Erreurs %lld"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "解析 %lld · スキップ %lld · アルバム更新 %lld · エラー %lld"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已测量 %lld · 已跳过 %lld · 已更新专辑 %lld · 错误 %lld"
+          }
+        }
+      }
+    },
+    "Start ReplayGain Analysis?": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Start ReplayGain Analysis?"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "¿Iniciar análisis de ReplayGain?"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Lancer l’analyse ReplayGain ?"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ReplayGain 解析を開始しますか？"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "开始 ReplayGain 分析？"
+          }
+        }
+      }
+    },
+    "Start Analysis": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Start Analysis"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Iniciar análisis"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Lancer l’analyse"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "解析を開始"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "开始分析"
+          }
+        }
+      }
+    },
+    "Plug in your phone before starting. Analysis can use significant battery power. You can continue on battery or cancel at any time.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Plug in your phone before starting. Analysis can use significant battery power. You can continue on battery or cancel at any time."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Conecta el teléfono a la corriente antes de empezar. El análisis puede consumir mucha batería. Puedes continuar sin conectar el teléfono o cancelar en cualquier momento."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Branchez le téléphone avant de commencer. L’analyse peut consommer beaucoup d’énergie. Vous pouvez continuer sur batterie ou annuler à tout moment."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "開始前に充電器に接続してください。解析はバッテリーを多く消費します。バッテリーでも続行でき、いつでもキャンセルできます。"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "请在开始前接通电源。分析可能大量耗电。也可使用电池继续，随时可以取消。"
+          }
+        }
+      }
+    },
+    "Track balances individual songs. Album preserves differences within an album and falls back to Track. Embedded tags take priority over analysis.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Track balances individual songs. Album preserves differences within an album and falls back to Track. Embedded tags take priority over analysis."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pista equilibra las canciones. Álbum conserva las diferencias entre pistas y usa el valor de pista si falta el del álbum. Las etiquetas del archivo tienen prioridad."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Piste équilibre les morceaux. Album préserve leurs écarts et utilise la valeur de piste à défaut. Les balises intégrées ont priorité sur l’analyse."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "トラックは曲ごとの音量を揃えます。アルバムは曲間の音量差を保ち、値がない場合はトラックを使います。埋め込みタグを優先します。"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "单曲模式平衡各曲音量。专辑模式保留曲目间的音量差异，缺少专辑数据时使用单曲值。优先使用内嵌标签。"
           }
         }
       }

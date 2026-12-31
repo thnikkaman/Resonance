@@ -187,9 +187,11 @@ struct SettingsView: View {
                     "ReplayGain", selection: $settings.replayGainMode,
                     options: [("Off", .off), ("Track", .track), ("Album", .album)]
                 )
-                Text("Track balances individual songs. Album preserves differences within an album and falls back to Track. Untagged music stays unchanged.")
+                Text("Track balances individual songs. Album preserves differences within an album and falls back to Track. Embedded tags take priority over analysis.")
                     .font(.caption)
                     .foregroundStyle(.secondary)
+
+                GainAnalysisControls(job: library.gainAnalysis)
 
                 Toggle("Resume playback after audio change", isOn: $settings.resumePlaybackAfterAudioChange)
                 Text("Resume music that was playing before a call or voice conversation.")
@@ -2410,4 +2412,138 @@ private struct DiagnosticsFileExport: UIViewControllerRepresentable {
     }
 
     func updateUIViewController(_ controller: UIDocumentPickerViewController, context: Context) {}
+}
+
+private struct GainAnalysisControls: View {
+    @EnvironmentObject private var library: LibraryStore
+    @EnvironmentObject private var player: PlayerController
+    @ObservedObject var job: GainAnalysisJob
+    @State private var picker: Scope?
+    @State private var target: Target?
+    @State private var confirm = false
+
+    enum Scope: String, Identifiable {
+        case song, album
+        var id: String { rawValue }
+    }
+
+    enum Target {
+        case song(Track), album(Album), missing
+
+        var title: String {
+            switch self {
+            case .song(let track): return track.title
+            case .album(let album): return album.title
+            case .missing: return String(localized: "Analyze Missing ReplayGain")
+            }
+        }
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            Text("ReplayGain Analysis").font(.headline)
+            Text("Analysis uses processor power and battery. Plug in your phone and keep MeiKyo open. Only local music is analyzed. Your audio files stay unchanged.")
+                .font(.caption)
+                .foregroundStyle(.secondary)
+            if job.running {
+                if let p = job.progress {
+                    ProgressView(value: min(Double(p.total), Double(p.completed) + p.fraction),
+                                 total: Double(max(1, p.total)))
+                    Text(verbatim: "\(p.completed) / \(p.total)  ·  \(p.current)")
+                        .font(.caption).lineLimit(2)
+                }
+                Button(LocalizedStringKey(job.cancelling ? "Cancelling…" : "Cancel Analysis")) { job.cancel() }
+                    .disabled(job.cancelling)
+            } else {
+                Group {
+                    Button("Analyze a Song") { picker = .song }
+                    Button("Analyze an Album") { picker = .album }
+                    Button("Analyze Missing ReplayGain") {
+                        target = .missing
+                        confirm = true
+                    }
+                }
+                .disabled(library.tracks.isEmpty)
+                if library.tracks.isEmpty {
+                    Text("No local music available.").font(.caption)
+                }
+                if let p = job.progress {
+                    Text(LocalizedStringKey(p.cancelled ? "Analysis cancelled" : "Analysis finished")).font(.subheadline.bold())
+                    Text(String(format: String(localized: "Measured %lld · Skipped %lld · Albums updated %lld · Errors %lld"),
+                                Int64(p.measured), Int64(p.skipped), Int64(p.albums), Int64(p.failed)))
+                        .font(.caption)
+                }
+            }
+        }
+        .buttonStyle(.bordered)
+        .sheet(item: $picker, onDismiss: { confirm = target != nil }) { scope in
+            GainAnalysisPicker(scope: scope) { selection in
+                target = selection
+                picker = nil
+            }
+        }
+        .alert("Start ReplayGain Analysis?", isPresented: $confirm, presenting: target) { selection in
+            Button("Start Analysis") {
+                switch selection {
+                case .song(let track): library.startGainAnalysis([[track]], album: false, player: player)
+                case .album(let album): library.startGainAnalysis([album.tracks], album: true, player: player)
+                case .missing: library.startGainAnalysis(library.catalogAlbums().map(\.tracks), album: true, player: player)
+                }
+                target = nil
+            }
+            Button("Cancel", role: .cancel) { target = nil }
+        } message: { selection in
+            Text(verbatim: selection.title + "\n\n" + String(localized: "Plug in your phone before starting. Analysis can use significant battery power. You can continue on battery or cancel at any time."))
+        }
+    }
+}
+
+private struct GainAnalysisPicker: View {
+    @EnvironmentObject private var library: LibraryStore
+    @Environment(\.dismiss) private var dismiss
+    let scope: GainAnalysisControls.Scope
+    let choose: (GainAnalysisControls.Target) -> Void
+    @State private var query = ""
+
+    private func matches(_ fields: String...) -> Bool {
+        query.isEmpty || fields.contains { $0.localizedCaseInsensitiveContains(query) }
+    }
+
+    var body: some View {
+        NavigationStack {
+            List {
+                if scope == .song {
+                    ForEach(library.tracks.filter { matches($0.title, $0.artist, $0.album) }) { track in
+                        Button { choose(.song(track)) } label: {
+                            row(track.title, "\(track.artist) · \(track.album)")
+                        }
+                    }
+                    .listRowBackground(MeiKyoMenuStyle.row)
+                } else {
+                    ForEach(library.catalogAlbums().filter { matches($0.title, $0.artist) }) { album in
+                        Button { choose(.album(album)) } label: { row(album.title, album.artist) }
+                    }
+                    .listRowBackground(MeiKyoMenuStyle.row)
+                }
+            }
+            .buttonStyle(.plain)
+            .modifier(MeiKyoMenuStyle())
+            .navigationTitle(LocalizedStringKey(scope == .song ? "Analyze a Song" : "Analyze an Album"))
+            .navigationBarTitleDisplayMode(.inline)
+            .searchable(text: $query)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
+            }
+        }
+        .preferredColorScheme(.dark)
+    }
+
+    private func row(_ title: String, _ subtitle: String) -> some View {
+        VStack(alignment: .leading) {
+            Text(verbatim: title)
+            Text(verbatim: subtitle).font(.caption).foregroundStyle(.secondary)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .contentShape(Rectangle())
+    }
 }

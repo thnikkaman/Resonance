@@ -129,6 +129,18 @@ final class PlayerController: NSObject, ObservableObject {
   @Published private(set) var currentQueueIndex = 0
   @Published var shuffleEnabled = false
   @Published var repeatMode: RepeatMode = .off
+  var fetchLocalGain: (@MainActor (URL) async -> ReplayGainTags)?
+
+  func reloadAnalyzedGain() {
+    guard replayGainMode != .off else { return }
+    followingGain = nil
+    prepareFollowingGain()
+    if let track = currentTrack, playbackURL(for: track)?.isFileURL == true {
+      resolvedGain = nil
+      refreshReplayGain()
+    }
+  }
+
   var fetchRemoteGain: (@MainActor (Track) async -> ReplayGainTags?)?
   var replayGainMode: ReplayGainMode = .off {
     didSet {
@@ -156,8 +168,11 @@ final class PlayerController: NSObject, ObservableObject {
     }
     if followingGain?.id == id && followingGain?.url == url { return }
     followingGain = nil
+    let local = fetchLocalGain
     followingGainTask = Task { [weak self] in
-      let tags = await MetadataReader().replayGain(at: url)
+      let tags: ReplayGainTags
+      if let local { tags = await local(url) }
+      else { tags = await MetadataReader().replayGain(at: url) }
       guard !Task.isCancelled, self?.preloadedTrackID == id else { return }
       self?.followingGain = (id, url, tags)
     }
@@ -186,11 +201,13 @@ final class PlayerController: NSObject, ObservableObject {
       return
     }
     applyReplayGain(0)
+    let local = fetchLocalGain
     let fetch = fetchRemoteGain
     gainLookup = Task { [weak self] in
       let tags: ReplayGainTags?
       if let url, url.isFileURL {
-        tags = await MetadataReader().replayGain(at: url)
+        if let local { tags = await local(url) }
+        else { tags = await MetadataReader().replayGain(at: url) }
       } else {
         tags = await fetch?(track)
       }

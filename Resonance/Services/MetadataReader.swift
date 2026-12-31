@@ -1,3 +1,4 @@
+import Accelerate
 import AVFoundation
 import AudioToolbox
 import Foundation
@@ -718,5 +719,123 @@ enum MetadataTagWriter {
             UInt8((value >> 7) & 0x7F),
             UInt8(value & 0x7F)
         ])
+    }
+}
+
+// ReplayGain 2 loudness measurement. Keep gated block energies, not PCM, so an
+// album can be gated as one program without re-decoding completed tracks.
+struct GainMeasurement: Codable, Sendable {
+    var peak = 0.0
+    var energies: [Float] = []
+
+    var gain: Double? {
+        guard !energies.isEmpty else { return nil }
+        let threshold = energies.reduce(0.0) { $0 + Double($1) } / Double(energies.count) / 10
+        var total = 0.0, count = 0.0
+        for energy in energies where Double(energy) > threshold {
+            total += Double(energy)
+            count += 1
+        }
+        guard count > 0 else { return nil }
+        return -18 - (-0.691 + 10 * log10(total / count))
+    }
+
+    static func measure(_ url: URL, progress: (Double) async -> Void) async throws -> Self {
+        let file = try AVAudioFile(forReading: url, commonFormat: .pcmFormatFloat32, interleaved: false)
+        let format = file.processingFormat
+        let rate = format.sampleRate
+        let channels = Int(format.channelCount)
+        let hop = Int((rate / 10).rounded())
+        guard rate >= 8000, rate <= 384000, file.length > 0,
+              let buffer = AVAudioPCMBuffer(pcmFormat: format, frameCapacity: AVAudioFrameCount(hop)),
+              let samples = buffer.floatChannelData else { throw CocoaError(.fileReadCorruptFile) }
+        let weights: [Double]
+        switch channels {
+        case 1, 2: weights = Array(repeating: 1, count: channels)
+        case 6:
+            switch format.channelLayout?.layoutTag {
+            case kAudioChannelLayoutTag_MPEG_5_1_A, kAudioChannelLayoutTag_WAVE_5_1_B:
+                weights = [1, 1, 1, 0, 1.41, 1.41]
+            case kAudioChannelLayoutTag_MPEG_5_1_B: weights = [1, 1, 1.41, 1.41, 1, 0]
+            case kAudioChannelLayoutTag_MPEG_5_1_C: weights = [1, 1, 1, 1.41, 1.41, 0]
+            case kAudioChannelLayoutTag_MPEG_5_1_D: weights = [1, 1, 1, 1.41, 1.41, 0]
+            default: throw CocoaError(.fileReadUnsupportedScheme)
+            }
+        default: throw CocoaError(.fileReadUnsupportedScheme)
+        }
+
+        // BS.1770 K-weighting shelf and high-pass, adapted to the source rate.
+        func section(_ frequency: Double, _ q: Double, shelf: Bool) -> [Double] {
+            let k = tan(.pi * frequency / rate)
+            let h = pow(10.0, 3.999843853973347 / 20)
+            let b = pow(h, 0.4996667741545416)
+            let d = 1 + k / q + k * k
+            let numerator = shelf
+                ? [(h + b * k / q + k * k) / d, 2 * (k * k - h) / d, (h - b * k / q + k * k) / d]
+                : [1.0, -2.0, 1.0]
+            return numerator + [2 * (k * k - 1) / d, (1 - k / q + k * k) / d]
+        }
+        let coefficients = section(1681.974450955533, 0.7071752369554196, shelf: true)
+            + section(38.13547087602444, 0.5003270373238773, shelf: false)
+        guard let filter = vDSP_biquad_CreateSetup(coefficients, 2) else { throw CocoaError(.fileReadUnknown) }
+        defer { vDSP_biquad_DestroySetup(filter) }
+        var delays = Array(repeating: [Float](repeating: 0, count: 6), count: channels)
+        var filtered = [Float](repeating: 0, count: hop)
+        var window = [Double](repeating: 0, count: 4)
+        var result = Self()
+        var step = 0
+        let length = file.length
+        let gate = pow(10.0, (-70 + 0.691) / 10)
+        var lastUpdate = ProcessInfo.processInfo.systemUptime
+        while file.framePosition < length {
+            try Task.checkCancellation()
+            try file.read(into: buffer, frameCount: AVAudioFrameCount(hop))
+            let n = vDSP_Length(buffer.frameLength)
+            guard n > 0 else { break }
+            var energy = 0.0
+            for channel in 0..<channels {
+                var peak: Float = 0
+                vDSP_maxmgv(samples[channel], 1, &peak, n)
+                result.peak = max(result.peak, Double(peak))
+                if weights[channel] == 0 { continue }
+                vDSP_biquad(filter, &delays[channel], samples[channel], 1, &filtered, 1, n)
+                var sum: Float = 0
+                vDSP_svesq(filtered, 1, &sum, n)
+                energy += weights[channel] * Double(sum)
+            }
+            guard energy.isFinite, result.peak.isFinite else { throw CocoaError(.fileReadCorruptFile) }
+            if n == hop {
+                window[step % 4] = energy / Double(hop)
+                step += 1
+                if step >= 4 {
+                    let mean = window.reduce(0, +) / 4
+                    if mean > gate { result.energies.append(Float(mean)) }
+                }
+            }
+            let now = ProcessInfo.processInfo.systemUptime
+            if now - lastUpdate >= 0.4 {
+                await progress(Double(file.framePosition) / Double(length))
+                lastUpdate = now
+            }
+        }
+        guard step >= 4 else { throw CocoaError(.fileReadCorruptFile) }
+        return result
+    }
+}
+
+extension MetadataReader {
+    func playbackGain(at url: URL, database: LibraryDatabase?) async -> ReplayGainTags {
+        var tags = await replayGain(at: url)
+        guard tags.trackGain == nil || tags.albumGain == nil,
+              let cached = try? await database?.gainRecord(url, includeBlocks: false).tags else { return tags }
+        if tags.trackGain == nil {
+            tags.trackGain = cached.trackGain
+            tags.trackPeak = cached.trackPeak
+        }
+        if tags.albumGain == nil {
+            tags.albumGain = cached.albumGain
+            tags.albumPeak = cached.albumPeak
+        }
+        return tags
     }
 }

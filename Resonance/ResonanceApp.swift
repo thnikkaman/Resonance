@@ -24,6 +24,10 @@ struct ResonanceApp: App {
         _settings = StateObject(wrappedValue: settings)
         let remoteLibrary = RemoteLibraryStore()
         _remoteLibrary = StateObject(wrappedValue: remoteLibrary)
+        player.fetchLocalGain = { [weak library] url in
+            guard let library else { return ReplayGainTags() }
+            return await library.playbackGain(at: url)
+        }
         player.fetchRemoteGain = { [weak remoteLibrary, weak settings] track in
             guard let settings else { return nil }
             return await remoteLibrary?.replayGain(for: track, using: settings)
