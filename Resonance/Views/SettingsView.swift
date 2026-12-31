@@ -2484,18 +2484,47 @@ private struct GainAnalysisControls: View {
                 picker = nil
             }
         }
-        .alert("Start ReplayGain Analysis?", isPresented: $confirm, presenting: target) { selection in
-            Button("Start Analysis") {
-                switch selection {
-                case .song(let track): library.startGainAnalysis([[track]], album: false, player: player)
-                case .album(let album): library.startGainAnalysis([album.tracks], album: true, player: player)
-                case .missing: library.startGainAnalysis(library.catalogAlbums().map(\.tracks), album: true, player: player)
+        .sheet(isPresented: $confirm, onDismiss: { target = nil }) {
+            if let selection = target {
+                VStack(alignment: .leading, spacing: 16) {
+                    Text("Start ReplayGain Analysis?")
+                        .font(.headline)
+                        .accessibilityAddTraits(.isHeader)
+                    Text(verbatim: selection.title)
+                        .font(.subheadline.weight(.semibold))
+                    Text("Plug in your phone before starting. Analysis can use significant battery power. You can continue on battery or cancel at any time.")
+                        .font(.body)
+                    Button {
+                        confirm = false
+                        switch selection {
+                        case .song(let track): library.startGainAnalysis([[track]], album: false, player: player)
+                        case .album(let album): library.startGainAnalysis([album.tracks], album: true, player: player)
+                        case .missing: library.startGainAnalysis(library.catalogAlbums().map(\.tracks), album: true, player: player)
+                        }
+                    } label: {
+                        Text("Start Analysis")
+                            .frame(maxWidth: .infinity, minHeight: 44)
+                            .background(MeiKyoMenuStyle.row, in: RoundedRectangle(cornerRadius: 10))
+                            .overlay(RoundedRectangle(cornerRadius: 10).strokeBorder(Color.white, lineWidth: 1))
+                    }
+                    Button {
+                        confirm = false
+                    } label: {
+                        Text("Cancel")
+                            .frame(maxWidth: .infinity, minHeight: 44)
+                            .background(MeiKyoMenuStyle.row, in: RoundedRectangle(cornerRadius: 10))
+                            .overlay(RoundedRectangle(cornerRadius: 10).strokeBorder(Color.white, lineWidth: 1))
+                    }
                 }
-                target = nil
+                .buttonStyle(.plain)
+                .padding(24)
+                .foregroundStyle(Color.white)
+                .tint(.white)
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                .presentationBackground(MeiKyoMenuStyle.surface)
+                .presentationDetents([.medium, .large])
+                .preferredColorScheme(.dark)
             }
-            Button("Cancel", role: .cancel) { target = nil }
-        } message: { selection in
-            Text(verbatim: selection.title + "\n\n" + String(localized: "Plug in your phone before starting. Analysis can use significant battery power. You can continue on battery or cancel at any time."))
         }
     }
 }
