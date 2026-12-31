@@ -1,5 +1,9 @@
 # Resonance work queue
 
+## JBL artwork follow-up • 1.2.3 (410)
+
+The phone identified Pop Party correctly. Two JBL route events had the original Xtreme radio hint but no matching BLE service callback. The monitor now uses that hint immediately for artwork on otherwise unidentified routes, excluding known headphones. This heuristic can match other devices with the same prefix. Battery fill still requires a validated reading. Both builds and route fixtures passed. Direct installation verified against the new receipt and library file metadata. Pending live icon and charge verification.
+
 ## Renamed JBL routes • 1.2.3 (410)
 
 Phone logs showed two A2DP connections that took the headset path. Both exposed Excelpoint, lacked standard battery service and failed notification setup with error 10. The revised monitor checks the original Xtreme radio hint in either byte order and requires a matching JBL service before switching an unidentified device to speaker artwork. Named headphones are excluded. No device identifiers are logged. This adds classification only. A live JBL Connect battery transport remains unverified.
