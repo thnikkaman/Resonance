@@ -32,6 +32,8 @@ Use these exact examples with a localized integer in place of 50. Prefix a verif
 
 ## JBL Connect • original Xtreme
 
+The owner observed that two linked original JBL Xtremes report charge in steps of 25%, 50%, 75% and 100%. During playback on external power, 100% rarely appears, if ever. Phone logs confirmed two separate 75% readings and a changing power flag. The thresholds between steps have not been verified. Preserve the reported percentages and show external power independently. A 75% reading alone does not establish a battery fault or justify rescaling.
+
 Two original Xtremes, firmware 7.7.0.0, in stereo. Android’s normal battery API returned −1. A single read-only serial connection to the active primary returned both speakers, twice, including their distinct names and levels. The linked speaker had no direct phone audio connection. Both meters were subsequently visible on the Samsung. A former 60-second poll delayed detection. Verify timing and geometry again on iPhone. Do not generalize this framing to later Xtreme, PartyBoost, Auracast or headphone models.
 
 - On a confirmed compatible transport request speaker information with bytes `AA 11 00`. Read `AA 12 LL` then exactly LL payload bytes. Handle fragmented and concatenated frames. Skip unrelated frame types. Android bounds the read to 32 iterations and closes the socket after the exchange. Do not send configuration commands.

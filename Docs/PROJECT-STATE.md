@@ -1,5 +1,9 @@
 # Resonance verified project state
 
+## Linked JBL Xtreme battery readings
+
+The owner observed that two linked original JBL Xtremes report charge in steps of 25%, 50%, 75% and 100%. During playback on external power, 100% rarely appears, if ever. Phone logs confirmed two separate 75% readings and a changing power flag. The thresholds between steps have not been verified. Preserve the reported percentages and show external power independently. A 75% reading alone does not establish a battery fault or justify rescaling.
+
 ## Direct Pop Party request without advertising • 1.2.3 (410)
 
 On the phone, switching albums was a requested retest. Battery loss predated that navigation. When the vendor request times out, Core Bluetooth retrieves the verified peripheral by UUID, checks the connected battery and vendor services and actively requests a connection even without a discovery callback. If connected, read 180F/2A19 when offered and request a fresh JieLi read when AE00 is present. Keep a single pending request until player visibility or output changes. No background monitoring. The user explicitly chose an empty meter until a live response arrives.
