@@ -1,5 +1,9 @@
 # Resonance verified project state
 
+## Paired JBL spacing • 1.2.3 (410)
+
+The owner confirmed two live Xtreme battery levels on e262995. The iPhone screenshot showed both meters near the outer edges. iOS playback now centers the pair under the two 15-second buttons. Meter size, single-speaker placement, controls and Bluetooth behavior stay unchanged. Device and simulator builds passed. Checked alignment and non-overlap at six widths in both artwork modes. Verify the updated spacing with both speakers linked. Revert this layout commit to restore outer-third placement.
+
 ## Xtreme discovery retry • 1.2.3 (410)
 
 On the phone, 75d2df9 matched the Xtreme but lost the A2DP route before BLE connected. The restored route had no match in the first scan. iOS playback now retries discovery up to twice while the player is visible, skips nonconnectable advertisements and reuses a recent match only on the same route within 120 seconds. Check battery.xtreme.advertised, reconnect, retry, query and result in order as applicable. No live pair response verified yet. Device and simulator compiled, decoder fixtures passed. Revert this follow-up to return to single discovery.

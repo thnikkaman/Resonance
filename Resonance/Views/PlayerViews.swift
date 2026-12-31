@@ -1583,6 +1583,7 @@ struct MiniPlayerView: View {
 }
 
 private struct SpeakerBatteryBackdrop: View {
+  @EnvironmentObject private var settings: AppSettings
   @ObservedObject var monitor: HeadphoneBatteryMonitor
   let rowHeight: CGFloat
 
@@ -1592,14 +1593,17 @@ private struct SpeakerBatteryBackdrop: View {
         let singleHeight = 2.4 * min(0.56 * rowHeight, proxy.size.width / 6)
         let paired = monitor.linkedSpeakerLevel != nil
         let height = paired ? min(singleHeight, proxy.size.width / 6) : singleHeight
+        // Match columns two and four of the five-button transport row.
+        let inset: CGFloat = settings.focusAlbumArt ? 0 : 4
+        let column = min(420, proxy.size.width - 2 * inset) / 5
         HStack(spacing: 0) {
           meter(monitor.speakerLevel, name: paired ? nil : monitor.deviceName, height: height)
           if let linked = monitor.linkedSpeakerLevel {
-            Color.clear.frame(width: proxy.size.width / 3)
             meter(linked, name: nil, height: height)
           }
         }
-        .frame(width: proxy.size.width, height: proxy.size.height)
+        .frame(width: paired ? 4 * column : proxy.size.width, height: proxy.size.height)
+        .frame(width: proxy.size.width)
         .opacity(0.3)
         .accessibilityElement(children: .contain)
       }
