@@ -8,6 +8,7 @@ struct NowPlayingView: View {
   @EnvironmentObject private var remote: RemoteLibraryStore
   @EnvironmentObject private var settings: AppSettings
   @EnvironmentObject private var lyricsStore: LyricsStore
+  @State private var transportHeight: CGFloat = 48
   @EnvironmentObject private var headphoneBattery: HeadphoneBatteryMonitor
   @Environment(\.scenePhase) private var scenePhase
   @State private var frozenProgress: PlaybackProgress?
@@ -77,8 +78,15 @@ struct NowPlayingView: View {
       Spacer(minLength: 10)
 
       NowPlayingTransportControls(showBattery: monitorsHeadphones)
+        .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { transportHeight = $0 }
 
       Spacer(minLength: 10)
+        .frame(maxWidth: .infinity)
+        .overlay {
+          if monitorsHeadphones {
+            SpeakerBatteryBackdrop(monitor: headphoneBattery, rowHeight: transportHeight)
+          }
+        }
 
       NowPlayingSecondaryControls(
         showingBookmarks: $showingBookmarks,
@@ -1574,11 +1582,47 @@ struct MiniPlayerView: View {
   }
 }
 
+private struct SpeakerBatteryBackdrop: View {
+  @ObservedObject var monitor: HeadphoneBatteryMonitor
+  let rowHeight: CGFloat
+
+  var body: some View {
+    if monitor.isSpeaker {
+      GeometryReader { proxy in
+        let height = 1.2 * min(0.56 * rowHeight, proxy.size.width / 6)
+        HStack(spacing: 0) {
+          meter(monitor.speakerLevel, name: monitor.deviceName, height: height)
+          if let linked = monitor.linkedSpeakerLevel {
+            Color.clear.frame(width: proxy.size.width / 3)
+            meter(linked, name: nil, height: height)
+          }
+        }
+        .frame(width: proxy.size.width, height: proxy.size.height)
+        .opacity(0.3)
+        .accessibilityElement(children: .contain)
+      }
+      .frame(maxWidth: 420)
+      .allowsHitTesting(false)
+    }
+  }
+
+  private func meter(_ level: Int?, name: String?, height: CGFloat) -> some View {
+    let value = level.map { String(format: String(localized: "Speaker battery %lld%%"), Int64($0)) }
+      ?? String(localized: "Speaker battery level unavailable")
+    let prefix = name.map { $0 + " · " } ?? ""
+    return BatterySilhouette(image: "BatterySpeaker", level: level)
+      .frame(width: height * 2, height: height)
+      .frame(maxWidth: .infinity)
+      .accessibilityElement(children: .ignore)
+      .accessibilityLabel(Text(verbatim: prefix + value))
+  }
+}
+
 private struct HeadphoneBatteryBackdrop: View {
   @ObservedObject var monitor: HeadphoneBatteryMonitor
 
   var body: some View {
-    if monitor.deviceName != nil {
+    if monitor.deviceName != nil && !monitor.isSpeaker {
       let leftPresent = monitor.leftLevel.map { $0 > 0 } ?? true
       let rightPresent = monitor.rightLevel.map { $0 > 0 } ?? true
       if !monitor.isEarbudAccessory {
@@ -1621,6 +1665,28 @@ private struct HeadphoneBatteryBackdrop: View {
 }
 
 private struct BatterySilhouette: View {
+  // Cache the white grille mask once. The original bitmap draws the outlines.
+  private static let speakerMask: UIImage? = {
+    guard let image = UIImage(named: "BatterySpeaker")?.cgImage else { return nil }
+    let width = image.width, height = image.height
+    guard let context = CGContext(data: nil, width: width, height: height,
+                                  bitsPerComponent: 8, bytesPerRow: width * 4,
+                                  space: CGColorSpaceCreateDeviceRGB(),
+                                  bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue | CGBitmapInfo.byteOrder32Big.rawValue),
+          let bytes = context.data?.assumingMemoryBound(to: UInt8.self) else { return nil }
+    context.draw(image, in: CGRect(x: 0, y: 0, width: width, height: height))
+    for i in stride(from: 0, to: width * height * 4, by: 4) {
+      let threshold = 220 * Int(bytes[i + 3])
+      if Int(min(bytes[i], bytes[i + 1], bytes[i + 2])) * 255 <= threshold {
+        bytes[i] = 0
+        bytes[i + 1] = 0
+        bytes[i + 2] = 0
+        bytes[i + 3] = 0
+      }
+    }
+    return context.makeImage().map { UIImage(cgImage: $0) }
+  }()
+
   let image: String
   let level: Int?
   var storedMasks: [String] = []
@@ -1633,7 +1699,8 @@ private struct BatterySilhouette: View {
           .scaledToFit()
 
         if let level {
-          let fillHeight = geometry.size.height * CGFloat(level) / 100
+          let fraction = image == "BatterySpeaker" ? SpeakerBatteryPolicy.fill(level) : Double(level) / 100
+          let fillHeight = geometry.size.height * CGFloat(fraction)
           Rectangle()
             .fill(Color(red: 0, green: 1, blue: 0))
             // Keep the battery mask in the icon's full coordinate space,
@@ -1641,11 +1708,15 @@ private struct BatterySilhouette: View {
             // scales the source art into that short area (the nested-case bug).
             .frame(width: geometry.size.width, height: geometry.size.height)
             .mask {
-              Image(image)
-                .resizable()
-                .scaledToFit()
-                .frame(width: geometry.size.width, height: geometry.size.height)
-                .luminanceToAlpha()
+              if image == "BatterySpeaker", let mask = Self.speakerMask {
+                Image(uiImage: mask).resizable().scaledToFit()
+              } else {
+                Image(image)
+                  .resizable()
+                  .scaledToFit()
+                  .frame(width: geometry.size.width, height: geometry.size.height)
+                  .luminanceToAlpha()
+              }
             }
             .mask(alignment: .bottom) {
               Rectangle()

@@ -1,5 +1,11 @@
 # Resonance verified project state
 
+## Speaker battery test • 1.2.3 (410)
+
+Installed Debug directly on iPhone and verified the receipt and library file metadata. Active speaker routes use the shared artwork, localized VoiceOver labels, bounded discovery, adaptive polling and diagnostics. A verified Pop Party product can supply a single vendor level. Standard BLE readings require a matching route and readable or notifying battery service. Renamed devices may need a recognizable alias. No live Xtreme serial channel has been established. The JBL decoder and pair layout are for validation until an independent second reading can be obtained.
+
+Both builds passed. Offline Mac and simulator fixtures passed for Xtreme framing, pairing, channel reversal, missing or invalid records, fill levels and 5/30 second cadence. Pre-install phone diagnostics showed JBL headphone events only. Pending physical tests include Now Playing layout, Pop Party, both original Xtremes, reconnection and headset regressions. Refer to Docs/SPEAKER-BATTERY.md for the test matrix.
+
 ## Crossfade test build • 1.2.3 (410)
 
 Direct iPhone installation verified against the new receipt. Database and catalog cache sizes and timestamps matched. Project defaults remain 1.2.1 (373). Settings → Playback → Track Transitions defaults to crossfade off, five seconds, manual skips off and continuous album preservation on. The ReplayGain confirmation now handles song and album selections through the same themed sheet.

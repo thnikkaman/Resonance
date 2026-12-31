@@ -1,5 +1,11 @@
 # Resonance work queue
 
+## Speaker battery test • 1.2.3 (410)
+
+Installed Debug directly on iPhone and verified the receipt and library file metadata. Active speaker routes use the shared artwork, localized VoiceOver labels, bounded discovery, adaptive polling and diagnostics. A verified Pop Party product can supply a single vendor level. Standard BLE readings require a matching route and readable or notifying battery service. Renamed devices may need a recognizable alias. No live Xtreme serial channel has been established. The JBL decoder and pair layout are for validation until an independent second reading can be obtained.
+
+Both builds passed. Offline Mac and simulator fixtures passed for Xtreme framing, pairing, channel reversal, missing or invalid records, fill levels and 5/30 second cadence. Pre-install phone diagnostics showed JBL headphone events only. Pending physical tests include Now Playing layout, Pop Party, both original Xtremes, reconnection and headset regressions. Refer to Docs/SPEAKER-BATTERY.md for the test matrix.
+
 ## Speaker battery parity • 2026-12-30 • ready for iOS investigation
 
 Read the [speaker battery implementation handoff](SPEAKER-BATTERY.md) and use the [shared transparent speaker artwork](SpeakerBattery.png). Start with a physical iPhone transport check in HeadphoneBatteryMonitor. Original JBL Xtreme can report both members over one Android control connection. JLab Pop Party reports one precise local percentage across three mirrored fields. Classify the speaker before broad JLab earbud matching. PlayerViews owns the meter layout. The handoff includes read-only queries, test packets, placement, timing, translations, fallback and hardware checks. iOS support remains unverified. No app build or release change.
