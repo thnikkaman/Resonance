@@ -1606,17 +1606,16 @@ private struct SpeakerBatteryBackdrop: View {
     if monitor.isSpeaker {
       GeometryReader { proxy in
         let singleHeight = 2.4 * min(0.56 * rowHeight, proxy.size.width / 6)
-        let paired = monitor.linkedSpeakerLevel != nil
+        let paired = monitor.linkedSpeakerMeter != nil
         let height = paired ? min(singleHeight, proxy.size.width / 6) : singleHeight
         HStack(spacing: 0) {
-          meter(monitor.speakerLevel, name: paired ? nil : monitor.deviceName, height: height)
-          if let linked = monitor.linkedSpeakerLevel {
+          meter(monitor.speakerMeter, name: paired ? nil : monitor.deviceName, height: height)
+          if let linked = monitor.linkedSpeakerMeter {
             Color.clear.frame(width: proxy.size.width / 3)
             meter(linked, name: nil, height: height)
           }
         }
         .frame(width: proxy.size.width, height: proxy.size.height)
-        .opacity(0.3)
         .accessibilityElement(children: .contain)
       }
       .frame(maxWidth: 420)
@@ -1624,15 +1623,34 @@ private struct SpeakerBatteryBackdrop: View {
     }
   }
 
-  private func meter(_ level: Int?, name: String?, height: CGFloat) -> some View {
+  private func meter(_ reading: HeadphoneBatteryMonitor.SpeakerMeter?, name: String?, height: CGFloat) -> some View {
+    let level = reading?.level
+    let charging = reading?.charging == true
     let value = level.map { String(format: String(localized: "Speaker battery %lld%%"), Int64($0)) }
       ?? String(localized: "Speaker battery level unavailable")
     let prefix = name.map { $0 + " · " } ?? ""
     return BatterySilhouette(image: "BatterySpeaker", level: level)
       .frame(width: height * 2, height: height)
+      .opacity(0.3)
+      .overlay {
+        if charging { BatteryChargingBolt(size: min(18, height * 0.3)) }
+      }
       .frame(maxWidth: .infinity)
       .accessibilityElement(children: .ignore)
-      .accessibilityLabel(Text(verbatim: prefix + value))
+      .accessibilityLabel(Text(verbatim: prefix + value + (charging ? ", " + String(localized: "Charging") : "")))
+  }
+}
+
+private struct BatteryChargingBolt: View {
+  let size: CGFloat
+
+  var body: some View {
+    Image(systemName: "bolt.fill")
+      .font(.system(size: size, weight: .bold))
+      .foregroundStyle(.yellow)
+      .shadow(color: .black, radius: 1)
+      .allowsHitTesting(false)
+      .accessibilityHidden(true)
   }
 }
 
@@ -1656,6 +1674,10 @@ private struct HeadphoneBatteryBackdrop: View {
           if leftPresent {
             BatterySilhouette(image: "BatteryEarbudLeft", level: monitor.leftLevel)
               .frame(width: 128, height: 104)
+              .opacity(0.3)
+              .overlay(alignment: .top) {
+                if monitor.leftCharging { BatteryChargingBolt(size: 15).padding(.top, 8) }
+              }
           } else {
             Color.clear.frame(width: 128, height: 104)
           }
@@ -1666,17 +1688,26 @@ private struct HeadphoneBatteryBackdrop: View {
             storedMasks: storedMask.map { [$0] } ?? []
           )
           .frame(width: 148, height: 104)
+          .opacity(0.3)
+          .overlay(alignment: .bottom) {
+            if monitor.caseCharging, monitor.caseLevel != nil {
+              BatteryChargingBolt(size: 15).padding(.bottom, 8)
+            }
+          }
 
           if rightPresent {
             BatterySilhouette(image: "BatteryEarbudRight", level: monitor.rightLevel)
               .frame(width: 128, height: 104)
+              .opacity(0.3)
+              .overlay(alignment: .top) {
+                if monitor.rightCharging { BatteryChargingBolt(size: 15).padding(.top, 8) }
+              }
           } else {
             Color.clear.frame(width: 128, height: 104)
           }
         }
         .frame(maxWidth: 440)
         .frame(height: 108)
-        .opacity(0.3)
       }
     }
   }

@@ -51,8 +51,17 @@ final class HeadphoneBatteryMonitor: ObservableObject {
   private var lastLoggedEntitySnapshots: [String: String] = [:]
 
   @Published private(set) var isSpeaker = false
-  @Published private(set) var speakerLevel: Int?
-  @Published private(set) var linkedSpeakerLevel: Int?
+  struct SpeakerMeter: Equatable {
+    let level: Int
+    let charging: Bool
+  }
+  @Published private(set) var speakerMeter: SpeakerMeter?
+  @Published private(set) var linkedSpeakerMeter: SpeakerMeter?
+  private func restoreSpeakerFallback() {
+    speakerDirectUntil = 0
+    linkedSpeakerMeter = nil
+    speakerMeter = speakerFallback.map { SpeakerMeter(level: $0, charging: false) }
+  }
   private var routeUID = ""
   private var rememberedSpeakerRoutes: [String: String] = [:]
   private var speakerStarted = 0.0
@@ -61,7 +70,7 @@ final class HeadphoneBatteryMonitor: ObservableObject {
   private var speakerScanLimit: Task<Void, Never>?
   private var speakerRouteGeneration = 0
 
-  private func speakerReading(_ level: Int, direct: Bool, source: String = "jieli") {
+  private func speakerReading(_ level: Int, direct: Bool, charging: Bool = false, source: String = "jieli") {
     guard isRunning, isSpeaker, !routeUID.isEmpty, (0...100).contains(level),
           AVAudioSession.sharedInstance().currentRoute.outputs.contains(where: { $0.uid == routeUID }) else { return }
     let now = ProcessInfo.processInfo.systemUptime
@@ -71,12 +80,14 @@ final class HeadphoneBatteryMonitor: ObservableObject {
       speakerFallback = level
       guard now >= speakerDirectUntil else { return }
     }
-    if speakerLevel != level {
+    let meter = SpeakerMeter(level: level, charging: charging)
+    if !direct { linkedSpeakerMeter = nil }
+    if speakerMeter != meter {
       ResonanceDiagnostics.shared.recordDeferredAlways("battery.speaker.reading", details: [
-        "source": direct ? source : "standard", "level": String(level),
+        "source": direct ? source : "standard", "level": String(level), "charging": String(charging),
         "elapsedSeconds": String(Int(now - speakerStarted))
       ])
-      speakerLevel = level
+      speakerMeter = meter
     }
   }
 
@@ -90,9 +101,7 @@ final class HeadphoneBatteryMonitor: ObservableObject {
         self.batteryPollTimer = nil
         let now = ProcessInfo.processInfo.systemUptime
         if self.speakerDirectUntil > 0 && now >= self.speakerDirectUntil {
-          self.speakerDirectUntil = 0
-          self.linkedSpeakerLevel = nil
-          self.speakerLevel = self.speakerFallback
+          self.restoreSpeakerFallback()
         }
         if let entity = self.activeEntity {
           self.requestBattery(for: entity)
@@ -110,9 +119,7 @@ final class HeadphoneBatteryMonitor: ObservableObject {
     speakerScanLimit = nil
     routeUID = ""
     speakerFallback = nil
-    speakerDirectUntil = 0
-    speakerLevel = nil
-    linkedSpeakerLevel = nil
+    restoreSpeakerFallback()
   }
 
   func start() {
@@ -192,20 +199,18 @@ final class HeadphoneBatteryMonitor: ObservableObject {
     standardBatteryBridge?.onXtreme = { [weak self] readings in
       guard let self, self.session == sessionID, self.isRunning, self.isSpeaker,
             AVAudioSession.sharedInstance().currentRoute.outputs.contains(where: { $0.uid == self.routeUID }) else { return }
-      self.linkedSpeakerLevel = readings.dropFirst().first?.level
+      let peer = readings.dropFirst().first.map { SpeakerMeter(level: $0.level, charging: $0.charging) }
+      if self.linkedSpeakerMeter != peer { self.linkedSpeakerMeter = peer }
       if let first = readings.first {
-        self.speakerReading(first.level, direct: true, source: "xtreme")
+        self.speakerReading(first.level, direct: true, charging: first.charging, source: "xtreme")
       } else {
-        self.speakerDirectUntil = 0
-        self.speakerLevel = self.speakerFallback
+        self.restoreSpeakerFallback()
       }
     }
     standardBatteryBridge?.onSpeakerDisconnect = { [weak self] in
       guard let self, self.session == sessionID, self.isSpeaker else { return }
       self.speakerFallback = nil
-      self.linkedSpeakerLevel = nil
-      self.speakerDirectUntil = 0
-      self.speakerLevel = nil
+      self.restoreSpeakerFallback()
     }
     refreshRoute()
   }
@@ -342,7 +347,7 @@ final class HeadphoneBatteryMonitor: ObservableObject {
         self.scanTimer?.invalidate()
         self.scanTimer = nil
         ResonanceDiagnostics.shared.recordDeferredAlways("battery.speaker.discovery", details: [
-          "vendorConnected": String(self.activeEntity != nil), "hasLevel": String(self.speakerLevel != nil)
+          "vendorConnected": String(self.activeEntity != nil), "hasLevel": String(self.speakerMeter != nil)
         ])
       }
       guard kind == "popParty" else { return }
@@ -610,8 +615,7 @@ final class HeadphoneBatteryMonitor: ObservableObject {
               self.batteryQueryGeneration == queryID else { return }
         self.batteryQueryInFlight = false
         if self.isSpeaker {
-          self.speakerLevel = self.speakerFallback
-          self.speakerDirectUntil = 0
+          self.restoreSpeakerFallback()
           ResonanceDiagnostics.shared.recordDeferredAlways("battery.speaker.timeout")
         }
         ResonanceDiagnostics.shared.recordDeferred("battery.vendor.query.timeout", details: [
@@ -657,7 +661,7 @@ final class HeadphoneBatteryMonitor: ObservableObject {
         self?.batteryQueryTimeoutTimer = nil
         if self?.isSpeaker == true {
           guard self?.activeEntity?.mUUID == deviceID, let left else { return }
-          self?.speakerReading(left, direct: true)
+          self?.speakerReading(left, direct: true, charging: leftIsCharging == true)
           return
         }
         self?.applyBatteryLevels(
@@ -693,9 +697,15 @@ final class HeadphoneBatteryMonitor: ObservableObject {
       ResonanceDiagnostics.shared.recordDeferred("battery.vendor.reading.dropped", details: ["reason": "device_mismatch"])
       return
     }
-    if let leftCharging { self.leftCharging = leftCharging }
-    if let rightCharging { self.rightCharging = rightCharging }
-    if let caseCharging { self.caseCharging = caseCharging }
+    if replaceMissingValues {
+      self.leftCharging = leftCharging ?? false
+      self.rightCharging = rightCharging ?? false
+      self.caseCharging = caseCharging ?? false
+    } else {
+      if let leftCharging { self.leftCharging = leftCharging }
+      if let rightCharging { self.rightCharging = rightCharging }
+      if let caseCharging { self.caseCharging = caseCharging }
+    }
     if isEarbudAccessory || right != nil || chargingCase != nil || replaceMissingValues {
       let previous = (leftLevel, rightLevel, caseLevel)
       isEarbudAccessory = true
@@ -1420,9 +1430,10 @@ enum SpeakerBatteryPolicy {
 // verified compatible channel. The Live headset characteristic is unrelated.
 struct XtremeBatteryExchange {
   struct Reading: Equatable {
-    // Preserve only tag 0x44. The high bit has no confirmed meaning yet.
+    // Original Xtreme tag 0x44 reports external power independently of level.
     let batteryByte: UInt8
     var level: Int { Int(batteryByte & 0x7f) }
+    var charging: Bool { batteryByte & 0x80 != 0 }
     let channel: UInt8?
     let linked: Bool
   }

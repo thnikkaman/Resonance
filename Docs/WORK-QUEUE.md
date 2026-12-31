@@ -1,5 +1,11 @@
 # Resonance work queue
 
+## Per-device charging bolts • 1.2.3 (410)
+
+iOS playback. User confirmed the JBL app shows the same percentages. Leave levels unchanged. For the original Xtreme only, the phone recorded 0xCB / 0x4B transitions at the same 75% in the cable test. Use the high bit as an external power indicator, independent of the percentage. Keep the yellow SF Symbol with its speaker after channel ordering. The bolt indicates reported power and cannot establish current flowing into the cell. JieLi speakers, earbuds and cases use explicit SDK flags. Standard level alone gives no bolt. No extra polls or layout changes.
+
+Device and simulator builds passed. Swift fixtures covered all byte values, all four paired flag states with equal levels, stereo reversal, solo and full. Installed Debug in place and verified receipt, version and unchanged library metadata. Check bolt visibility on physical hardware. Revert this commit to restore the percentage-only UI.
+
 ## Xtreme battery byte test • 1.2.3 (410)
 
 The previous phone log showed 10 paired exchanges at 75% for each speaker. This Debug update keeps the validated tag 0x44 byte in primaryBatteryByte and peerBatteryByte alongside the existing percentages. No raw packets, names or addresses. The high bit is unverified. Compare the same speaker before, during and after connecting power. Keep the player visible. Do not infer charging from the bit alone. No display or polling changes. Device and simulator builds passed, including a separate Swift fixture sweep of all 256 byte values with opposing high bits. Installed in place, verified receipt and unchanged library metadata. Revert this commit to remove the byte fields.
