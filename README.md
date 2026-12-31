@@ -1,6 +1,10 @@
 # MeiKyo 鳴響 — Project Resonance
 
-[Advanced EQ and AutoEq import — iOS implementation handoff](Docs/ADVANCED-EQ.md) · Android 415 controls, five locales, import fixture and audio checks. Pending on iOS.
+## Advanced EQ • Android 415 parity
+
+Settings → Playback → Equalizer now offers Basic and Advanced before ReplayGain. Basic stays the default and retains User settings. Advanced stores one ten-band profile with shared preamp. AutoEq import stages a local file for confirmation. Only Replace commits. The engine applies the profile per deck during overlap and once on the single path. AVPlayer prefers the actual audio track and keeps ReplayGain on player volume until the tap prepares supported PCM. Cast and legacy AVAudioPlayer remain outside the DSP path.
+
+[Advanced EQ and AutoEq import — iOS implementation handoff](Docs/ADVANCED-EQ.md) · Android 415 controls, five locales, import fixture and audio checks. Implemented for iOS testing.
 
 ## Speaker battery test • 1.2.3 (410)
 

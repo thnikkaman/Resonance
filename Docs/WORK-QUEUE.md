@@ -1,6 +1,18 @@
 # Resonance work queue
 
-[Advanced EQ and AutoEq import — iOS implementation handoff](ADVANCED-EQ.md) · Android 415 controls, five locales, import fixture and audio checks. Pending on iOS.
+## Advanced EQ • Android 415 parity
+
+Settings → Playback → Equalizer now offers Basic and Advanced before ReplayGain. Basic stays the default and retains User settings. Advanced stores one ten-band profile with shared preamp. AutoEq import stages a local file for confirmation. Only Replace commits. The engine applies the profile per deck during overlap and once on the single path. AVPlayer prefers the actual audio track and keeps ReplayGain on player volume until the tap prepares supported PCM. Cast and legacy AVAudioPlayer remain outside the DSP path.
+
+Run the command at the top of Tools/AdvancedEQFixture.swift on macOS. All Android PCM targets passed within 0.08 dB. Two simultaneous decks measured −6.00002 dB. AVAssetReader with the real track ID measured −9.00000 dB for −3 dB ReplayGain and −6 dB EQ. A generic mix ID yielded unity on the same fixture. Verified isolation, live ramps, bypass, discontinuity, Nyquist, fine steps, profile persistence, malformed imports and Basic restoration.
+
+Isolated probes exercised both cancel handlers and Replace, and measured the editor at 288 and 358 points in light and dark across five locales. Device and simulator Debug builds passed signature verification with existing 1.2.3 (410) overrides. Project defaults remain 1.2.1 (373). No install or release. Still check real network streams, physical routes, listening, Files presentation and spoken VoiceOver. Repository gates remain blocked by the historical branch requirement and a missing RemoteLibraryStore.swift in Sources text match in RegressionChecks.sh when run separately.
+
+## Advanced EQ baseline
+
+Advanced EQ baseline 1733fb1. PlaybackEqualizer owns the global profile, import validation and coefficients. PlayerController routes it to the engine and remote tap. SettingsView owns selection, cancellation and accessibility. Preserve Basic presets, master state, navigation, ReplayGain and crossfade. Compare rendered PCM to Docs/ADVANCED-EQ.md within 0.08 dB. Revert the feature commit for rollback. ProjectStateCheck --source-only rejects detached main because it requires agent/alpha-3.7.4-source. Project defaults 1.2.1 (373), test overrides 1.2.3 (410).
+
+[Advanced EQ and AutoEq import — iOS implementation handoff](ADVANCED-EQ.md) · Android 415 controls, five locales, import fixture and audio checks. Implemented for iOS testing.
 
 ## Direct Pop Party request without advertising • 1.2.3 (410)
 

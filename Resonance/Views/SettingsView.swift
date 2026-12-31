@@ -1,3 +1,4 @@
+import UniformTypeIdentifiers
 import SwiftUI
 import UIKit
 import AVFoundation
@@ -2340,60 +2341,379 @@ private struct EqualizerSettingsSection: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
             Text("Equalizer").font(.subheadline.weight(.semibold)).foregroundStyle(accentColor)
-            Toggle("Enable system equalizer", isOn: $equalizer.isEnabled)
-            EqualizerGraph(gains: equalizer.activeGainsDecibels, accentColor: accentColor)
-                .frame(height: 178)
-                .animation(.easeInOut(duration: 0.36), value: equalizer.activeGainsDecibels)
-            HStack(spacing: 5) {
-                ForEach(PlaybackEqualizerPreset.allCases) { preset in
-                    Button {
-                        if preset == .user {
-                            if equalizer.preset == .user {
-                                userBandsExpanded.toggle()
-                            } else {
-                                equalizer.select(.user)
-                                userBandsExpanded = true
-                            }
-                        } else {
-                            equalizer.select(preset)
-                            userBandsExpanded = false
-                        }
-                    } label: {
-                        Text(preset.rawValue)
-                            .font(.caption.weight(.semibold))
-                            .frame(maxWidth: .infinity, minHeight: 34)
-                            .background(equalizer.preset == preset ? accentColor.opacity(0.2) : Color.secondary.opacity(0.1))
-                            .clipShape(RoundedRectangle(cornerRadius: 7))
-                    }
-                    .buttonStyle(.plain)
-                    .foregroundStyle(equalizer.preset == preset ? accentColor : .primary)
+            Toggle("Enable equalizer", isOn: $equalizer.isEnabled)
+            HStack(spacing: 8) {
+                EQOption(title: String(localized: "Basic"), selected: equalizer.mode == .basic, accent: accentColor) {
+                    equalizer.mode = .basic
+                }
+                EQOption(title: String(localized: "Advanced"), selected: equalizer.mode == .advanced, accent: accentColor) {
+                    equalizer.mode = .advanced
                 }
             }
+            if equalizer.mode == .advanced {
+                AdvancedEQEditor(equalizer: equalizer, accent: accentColor)
+            } else {
+                basic
+            }
+        }
+    }
 
-            if equalizer.preset == .user && userBandsExpanded {
-                ForEach(PlaybackEqualizer.frequencies.indices, id: \.self) { index in
-                    let frequency = PlaybackEqualizer.frequencies[index]
-                    let gain = Double(equalizer.userGainsMilliBel[index])
-                    VStack(alignment: .leading, spacing: 2) {
-                        HStack {
-                            Text(frequency >= 1_000 ? "\(frequency / 1_000) kHz" : "\(frequency) Hz")
-                            Spacer()
-                            Text("\(equalizer.userGainsMilliBel[index]) mB")
-                                .monospacedDigit().foregroundStyle(.secondary)
+    @ViewBuilder private var basic: some View {
+        EqualizerGraph(gains: equalizer.activeGainsDecibels, accentColor: accentColor)
+            .frame(height: 178)
+            .animation(.easeInOut(duration: 0.36), value: equalizer.activeGainsDecibels)
+        HStack(spacing: 5) {
+            ForEach(PlaybackEqualizerPreset.allCases) { preset in
+                Button {
+                    if preset == .user {
+                        if equalizer.preset == .user {
+                            userBandsExpanded.toggle()
+                        } else {
+                            equalizer.select(.user)
+                            userBandsExpanded = true
                         }
-                        Slider(value: Binding(
-                            get: { gain },
-                            set: { equalizer.setUserGain(Int($0.rounded()), at: index) }
-                        ), in: Double(PlaybackEqualizer.minimumGainMilliBel)...Double(PlaybackEqualizer.maximumGainMilliBel), step: 10)
-                        .tint(accentColor)
+                    } else {
+                        equalizer.select(preset)
+                        userBandsExpanded = false
+                    }
+                } label: {
+                    Text(preset.rawValue)
+                        .font(.caption.weight(.semibold))
+                        .frame(maxWidth: .infinity, minHeight: 34)
+                        .background(equalizer.preset == preset ? accentColor.opacity(0.2) : Color.secondary.opacity(0.1))
+                        .clipShape(RoundedRectangle(cornerRadius: 7))
+                }
+                .buttonStyle(.plain)
+                .foregroundStyle(equalizer.preset == preset ? accentColor : .primary)
+            }
+        }
+
+        if equalizer.preset == .user && userBandsExpanded {
+            ForEach(PlaybackEqualizer.frequencies.indices, id: \.self) { index in
+                let frequency = PlaybackEqualizer.frequencies[index]
+                let gain = Double(equalizer.userGainsMilliBel[index])
+                VStack(alignment: .leading, spacing: 2) {
+                    HStack {
+                        Text(frequency >= 1_000 ? "\(frequency / 1_000) kHz" : "\(frequency) Hz")
+                        Spacer()
+                        Text("\(equalizer.userGainsMilliBel[index]) mB")
+                            .monospacedDigit().foregroundStyle(.secondary)
+                    }
+                    Slider(value: Binding(
+                        get: { gain },
+                        set: { equalizer.setUserGain(Int($0.rounded()), at: index) }
+                    ), in: Double(PlaybackEqualizer.minimumGainMilliBel)...Double(PlaybackEqualizer.maximumGainMilliBel), step: 10)
+                    .tint(accentColor)
+                }
+            }
+        }
+        Text("Applies to phone and wired or Bluetooth output. Cast receivers use their own audio processing.")
+            .font(.caption).foregroundStyle(.secondary)
+    }
+}
+
+private struct EQOption: View {
+    let title: String
+    let selected: Bool
+    let accent: Color
+    var spoken: String? = nil
+    var enabledBand: Bool? = nil
+    let action: () -> Void
+
+    var body: some View {
+        Button(action: action) {
+            Text(verbatim: title)
+                .font(.subheadline.weight(.semibold))
+                .multilineTextAlignment(.center)
+                .foregroundStyle(selected ? accent : Color.primary)
+                .padding(.horizontal, 3)
+                .padding(.vertical, 6)
+                .frame(maxWidth: .infinity, minHeight: 44)
+                .background(selected ? accent.opacity(0.17) : Color.secondary.opacity(0.08))
+                .clipShape(RoundedRectangle(cornerRadius: 8))
+                .overlay {
+                    RoundedRectangle(cornerRadius: 8).stroke(selected ? accent : .clear, lineWidth: 1.5)
+                }
+                .overlay(alignment: .bottom) {
+                    if let enabledBand {
+                        Circle().strokeBorder(accent, lineWidth: 1)
+                            .background(Circle().fill(enabledBand ? accent : Color.clear))
+                            .frame(width: 6, height: 6).padding(.bottom, 4)
+                    }
+                }
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(Text(verbatim: spoken ?? title))
+        .accessibilityAddTraits(selected ? .isSelected : [])
+    }
+}
+
+private struct AdvancedEQEditor: View {
+    @ObservedObject var equalizer: PlaybackEqualizer
+    let accent: Color
+    @State private var index = 0
+    @State private var choosing = false
+    @State private var pending: ParametricEQ.Import?
+    @State private var invalid = false
+    @State private var reader: Task<Void, Never>?
+    private var band: ParametricEQ.Band { equalizer.profile.bands[index] }
+
+    private func edit(_ change: (inout ParametricEQ.Band) -> Void) {
+        var copy = equalizer.profile
+        change(&copy.bands[index])
+        equalizer.replace(copy)
+    }
+
+    private func typeTitle(_ type: ParametricEQ.Shape) -> String {
+        switch type {
+        case .peak: return String(localized: "Peak")
+        case .low: return String(localized: "Low shelf")
+        case .high: return String(localized: "High shelf")
+        }
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            EQResponseGraph(profile: equalizer.profile, accent: accent).equatable()
+            VStack(spacing: 6) {
+                ForEach(0..<2, id: \.self) { row in
+                    HStack(spacing: 6) {
+                        ForEach(0..<5, id: \.self) { column in
+                            bandButton(row * 5 + column)
+                        }
                     }
                 }
             }
-            Text("Applies to phone and wired or Bluetooth output. Cast receivers use their own audio processing.")
+            Toggle("Enable band", isOn: Binding(
+                get: { band.enabled }, set: { value in edit { $0.enabled = value } }
+            )).tint(accent)
+            HStack(spacing: 6) {
+                ForEach(ParametricEQ.Shape.allCases, id: \.self) { type in
+                    EQOption(title: typeTitle(type), selected: band.shape == type, accent: accent) {
+                        edit { $0.shape = type }
+                    }
+                }
+            }
+            controls
+            Button {
+                var copy = equalizer.profile
+                copy.reset(index)
+                equalizer.replace(copy)
+            } label: {
+                Text("Reset band").frame(maxWidth: .infinity, minHeight: 44)
+                    .overlay(RoundedRectangle(cornerRadius: 9).stroke(accent))
+                    .contentShape(Rectangle())
+            }.buttonStyle(.plain).foregroundStyle(accent)
+            Text("Higher Q narrows a peak or steepens a shelf. Cast uses its own EQ.")
                 .font(.caption).foregroundStyle(.secondary)
+            Button { choosing = true } label: {
+                Text("Import AutoEq").fontWeight(.semibold)
+                    .frame(maxWidth: .infinity, minHeight: 44)
+                    .foregroundStyle(Color(uiColor: .systemBackground))
+                    .background(accent, in: RoundedRectangle(cornerRadius: 9))
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .disabled(reader != nil)
+        }
+        .fileImporter(isPresented: $choosing, allowedContentTypes: [.text, .data]) { result in
+            switch result {
+            case .success(let url):
+                reader = Task { @MainActor in
+                    let imported = await Task.detached(priority: .userInitiated) {
+                        try? ParametricEQ.read(url)
+                    }.value
+                    guard !Task.isCancelled else { return }
+                    reader = nil
+                    if let imported { pending = imported } else { invalid = true }
+                }
+            case .failure(let error):
+                if (error as? CocoaError)?.code != .userCancelled { invalid = true }
+            }
+        }
+        .onDisappear { reader?.cancel(); reader = nil }
+        .sheet(item: $pending) { candidate in
+            EQReplaceSheet(count: candidate.count, cancel: { pending = nil }) {
+                equalizer.replace(candidate.profile)
+                index = 0
+                pending = nil
+            }
+            .presentationDetents([.medium, .large])
+        }
+        .alert("Import AutoEq", isPresented: $invalid) {
+            Button("Cancel", role: .cancel) {}
+        } message: {
+            Text("Cannot read this profile. Choose a supported AutoEq ParametricEQ.txt file with a preamp and up to 10 filters.")
+        }
+    }
+
+    private func bandButton(_ slot: Int) -> some View {
+        EQOption(title: (slot+1).formatted(), selected: index == slot, accent: accent,
+                 spoken: String(format: String(localized: "Band %lld"), locale: .current, Int64(slot+1)),
+                 enabledBand: equalizer.profile.bands[slot].enabled) {
+            index = slot
+        }
+    }
+
+    private var controls: some View {
+        VStack(spacing: 8) {
+            EQControl(title: String(localized: "Frequency"), value: Double(band.frequency),
+                      range: 20...20000, step: 1, accent: accent) { value in
+                edit { $0.frequency = Int(value) }
+            }
+            EQControl(title: String(localized: "Gain"), value: band.gain,
+                      range: -12...12, step: 0.1, accent: accent) { value in edit { $0.gain = value } }
+            EQControl(title: String(localized: "Q"), value: band.q,
+                      range: 0.3...10, step: 0.01, accent: accent) { value in edit { $0.q = value } }
+            EQControl(title: String(localized: "Preamp"), value: equalizer.profile.preamp,
+                      range: -24...6, step: 0.1, accent: accent) { value in
+                var copy = equalizer.profile
+                copy.preamp = value
+                equalizer.replace(copy)
+            }
         }
     }
 }
+
+private struct EQControl: View {
+    let title: String
+    let value: Double
+    let range: ClosedRange<Double>
+    let step: Double
+    let accent: Color
+    let change: (Double) -> Void
+    private var frequency: Bool { step == 1 }
+    private var display: String {
+        if frequency { return Int(value).formatted() + " Hz" }
+        return String(format: step == 0.01 ? "%.2f" : "%+.1f dB", locale: .current, value)
+    }
+    private func set(_ proposed: Double) {
+        change(ParametricEQ.stepped(proposed, range: range, step: step))
+    }
+    private func fine(_ up: Bool) -> some View {
+        Button { set(value + (up ? step : -step)) } label: {
+            Image(systemName: up ? "plus" : "minus")
+                .frame(width: 44, height: 44).contentShape(Rectangle())
+        }
+        .buttonStyle(.plain).foregroundStyle(accent)
+        .disabled(up ? value >= range.upperBound : value <= range.lowerBound)
+        .accessibilityLabel(Text(verbatim: String(format: up ? String(localized: "Increase %@")
+                                                  : String(localized: "Decrease %@"), title)))
+    }
+    var body: some View {
+        VStack(spacing: 0) {
+            HStack {
+                Text(verbatim: title)
+                Spacer()
+                Text(verbatim: display).monospacedDigit()
+            }.font(.subheadline).accessibilityHidden(true)
+            HStack(spacing: 5) {
+                fine(false)
+                Slider(value: Binding(
+                    get: { frequency ? log(value / 20) / log(1000) : value },
+                    set: { set(frequency ? Double(ParametricEQ.frequency($0)) : $0) }
+                ), in: frequency ? 0...1 : range)
+                .tint(accent)
+                .accessibilityLabel(Text(verbatim: title))
+                .accessibilityValue(Text(verbatim: display))
+                .accessibilityAdjustableAction { direction in
+                    switch direction {
+                    case .increment: set(value + step)
+                    case .decrement: set(value - step)
+                    @unknown default: break
+                    }
+                }
+                fine(true)
+            }
+        }
+    }
+}
+
+private struct EQResponseGraph: View, Equatable {
+    let profile: ParametricEQ
+    let accent: Color
+
+    var body: some View {
+        let curve = profile.preview()
+        let caption = String(format: String(localized: "Response at 48 kHz · maximum %+.1f dB"),
+                             locale: .current, curve.maximum)
+        VStack(alignment: .leading, spacing: 4) {
+            Canvas { context, size in
+                let inset: CGFloat = 20
+                let width = max(1, size.width - inset*2)
+                let height = size.height - 24
+                for i in 0...6 {
+                    let y = height * CGFloat(i) / 6 + 2
+                    var line = Path()
+                    line.move(to: CGPoint(x: inset, y: y))
+                    line.addLine(to: CGPoint(x: width + inset, y: y))
+                    context.stroke(line, with: .color(.secondary.opacity(i == 3 ? 0.65 : 0.23)))
+                }
+                for (index, label) in ["20 Hz", "200", "2k", "20k"].enumerated() {
+                    let x = inset + width * CGFloat(index) / 3
+                    var line = Path()
+                    line.move(to: CGPoint(x: x, y: 2))
+                    line.addLine(to: CGPoint(x: x, y: height + 2))
+                    context.stroke(line, with: .color(.secondary.opacity(0.3)))
+                    context.draw(Text(verbatim: label).font(.caption2), at: CGPoint(x: x, y: height + 14))
+                }
+                var path = Path()
+                for (i, db) in curve.points.enumerated() {
+                    let point = CGPoint(x: inset + width * CGFloat(i) / 300,
+                                        y: 2 + height * CGFloat(15 - min(15, max(-15, db))) / 30)
+                    if i == 0 { path.move(to: point) } else { path.addLine(to: point) }
+                }
+                context.stroke(path, with: .color(accent), lineWidth: 2.5)
+            }
+            .frame(height: 178).accessibilityHidden(true)
+            Text(verbatim: caption).font(.caption)
+            if let reduction = curve.reduction {
+                Text(verbatim: String(format: String(localized: "Possible clipping. Lower the preamp by about %.1f dB."),
+                                      locale: .current, reduction))
+                    .font(.caption.weight(.semibold)).foregroundStyle(.orange)
+            }
+        }
+    }
+}
+
+private struct EQReplaceSheet: View {
+    let count: Int
+    let cancel: () -> Void
+    let replace: () -> Void
+    private let teal = Color(red: 0, green: 0.4, blue: 0.6)
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 18) {
+            ScrollView {
+                VStack(alignment: .leading, spacing: 16) {
+                    Text("Import AutoEq").font(.title2.bold())
+                    Text(verbatim: String(format: String(localized: "Replace the advanced bands and preamp with this profile (Filters: %lld)? This applies to all playback devices."),
+                                          locale: .current, Int64(count)))
+                }.frame(maxWidth: .infinity, alignment: .leading)
+            }
+            HStack(spacing: 12) {
+                Button(role: .cancel, action: cancel) {
+                    Text("Cancel").frame(maxWidth: .infinity, minHeight: 46)
+                        .overlay(RoundedRectangle(cornerRadius: 9).stroke(.white))
+                        .contentShape(Rectangle())
+                }
+                Button(action: replace) {
+                    Text("Replace").foregroundStyle(teal).frame(maxWidth: .infinity, minHeight: 46)
+                        .background(.white, in: RoundedRectangle(cornerRadius: 9))
+                        .contentShape(Rectangle())
+                }
+            }.buttonStyle(.plain).fontWeight(.semibold)
+        }
+        .foregroundStyle(.white)
+        .padding(24)
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .background(teal.ignoresSafeArea())
+        .presentationBackground(teal)
+        .preferredColorScheme(.dark)
+    }
+}
+
 
 private struct EqualizerGraph: View {
     let gains: [Double]

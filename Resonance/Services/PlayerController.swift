@@ -233,8 +233,13 @@ final class PlayerController: NSObject, ObservableObject {
     switch activeBackend {
     case .gapless: gaplessEngine.volume = clamped
     case .legacy: audioPlayer?.volume = adjusted
-    // AVPlayer may bypass audio mix taps on network streams.
-    case .remote: activeRemotePlayer?.volume = adjusted
+    case .remote:
+      if let item = activeRemotePlayer?.currentItem, let tap = remoteEqualizerTaps[ObjectIdentifier(item)], tap.prepared {
+        tap.setReplayGain(replayDecibels)
+        activeRemotePlayer?.volume = clamped
+      } else {
+        activeRemotePlayer?.volume = adjusted
+      }
     case .none: break
     }
   }
@@ -387,10 +392,11 @@ final class PlayerController: NSObject, ObservableObject {
     )
     audiobookBookmarks = Self.loadAudiobookBookmarks()
     super.init()
-    equalizer.onConfigurationChanged = { [weak self] enabled, gains in
+    equalizer.onConfigurationChanged = { [weak self] config in
+      let enabled = config.enabled, gains = config.gains
       if let self {
-        self.gaplessEngine.setEqualizer(enabled: enabled, gainsDecibels: gains)
-        self.remoteEqualizerTaps.values.forEach { $0.update(enabled: enabled, gainsDecibels: gains) }
+        self.gaplessEngine.setEqualizer(config)
+        self.remoteEqualizerTaps.values.forEach { $0.update(config) }
       }
       ResonanceDiagnostics.shared.recordDeferred(
         "playback.equalizer.changed",
@@ -1166,6 +1172,7 @@ final class PlayerController: NSObject, ObservableObject {
       playbackAnchorDate = isPlaying ? Date() : nil
       updateNowPlayingProgress()
       let generation = playbackGeneration
+      if let item = activeRemotePlayer.currentItem { remoteEqualizerTaps[ObjectIdentifier(item)]?.reset() }
       activeRemotePlayer.seek(to: target, toleranceBefore: .zero, toleranceAfter: .zero) {
         [weak self, weak activeRemotePlayer] finished in
         Task { @MainActor [weak self, weak activeRemotePlayer] in
@@ -1546,10 +1553,7 @@ final class PlayerController: NSObject, ObservableObject {
         )
       }
 
-      gaplessEngine.setEqualizer(
-        enabled: equalizer.isEnabled,
-        gainsDecibels: equalizer.activeGainsDecibels
-      )
+      gaplessEngine.setEqualizer(equalizer.configuration)
       let prepared = try gaplessEngine.prepare(
         currentTrackID: track.id,
         currentURL: currentURL,
@@ -1756,10 +1760,7 @@ final class PlayerController: NSObject, ObservableObject {
     do {
       markPlaybackStartupStage("Preparing local audio engine")
       let preparationStartedAt = Date()
-      gaplessEngine.setEqualizer(
-        enabled: equalizer.isEnabled,
-        gainsDecibels: equalizer.activeGainsDecibels
-      )
+      gaplessEngine.setEqualizer(equalizer.configuration)
       let prepared = try gaplessEngine.prepare(
         currentTrackID: track.id,
         currentURL: url,
@@ -2126,14 +2127,23 @@ final class PlayerController: NSObject, ObservableObject {
     let item = AVPlayerItem(asset: asset)
     item.preferredForwardBufferDuration = remoteForwardBufferDuration(for: track)
     item.canUseNetworkResourcesForLiveStreamingWhilePaused = true
-    let tap = RemotePlaybackEqualizerTap(
-      enabled: equalizer.isEnabled,
-      gainsDecibels: equalizer.activeGainsDecibels
-    )
-    if let mix = tap.makeAudioMix() {
-      item.audioMix = mix
-      remoteEqualizerTaps[ObjectIdentifier(item)] = tap
-      ResonanceDiagnostics.shared.recordDeferred("playback.equalizer.remoteTap.mixAttached")
+    let tap = RemotePlaybackEqualizerTap(equalizer.configuration)
+    let key = ObjectIdentifier(item)
+    remoteEqualizerTaps[key] = tap
+    tap.onPreparationChanged = { [weak self, weak item] in
+      guard let self, let item, self.activeRemotePlayer?.currentItem === item else { return }
+      self.updatePlaybackVolume()
+    }
+    // An output-mix tap may be ignored for file-backed streams. Prefer the
+    // actual audio track and reject results from replaced or discarded items.
+    Task { @MainActor [weak self, weak item, weak tap] in
+      let track = try? await asset.loadTracks(withMediaType: .audio).first
+      guard let item, let tap, self?.remoteEqualizerTaps[key] === tap else { return }
+      if let track {
+        item.audioMix = tap.makeAudioMix(trackID: track.trackID)
+      } else if #available(iOS 27.0, *) {
+        item.audioMix = tap.makeAudioMix(trackID: 0)
+      }
     }
     return item
   }
@@ -2143,6 +2153,7 @@ final class PlayerController: NSObject, ObservableObject {
     remotePreloadTask = nil
     remotePreloadPlayer?.cancelPendingPrerolls()
     remotePreloadPlayer?.pause()
+    if let item = remotePreloadItem { remoteEqualizerTaps.removeValue(forKey: ObjectIdentifier(item)) }
     remotePreloadPlayer?.replaceCurrentItem(with: nil)
     remotePreloadPlayer = nil
     remotePreloadItem = nil
@@ -2355,6 +2366,7 @@ final class PlayerController: NSObject, ObservableObject {
     remoteObserver.observe(targetItem)
     oldPlayer?.pause()
     oldPlayer?.cancelPendingPrerolls()
+    if let item = oldPlayer?.currentItem { remoteEqualizerTaps.removeValue(forKey: ObjectIdentifier(item)) }
     oldPlayer?.replaceCurrentItem(with: nil)
     targetPlayer.volume = Float(min(max(volume, 0), 1))
 

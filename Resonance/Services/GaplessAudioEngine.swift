@@ -72,6 +72,10 @@ final class GaplessAudioEngine: @unchecked Sendable {
   private let limiter = AVAudioUnitEffect(audioComponentDescription: AudioComponentDescription(
     componentType: kAudioUnitType_Effect, componentSubType: kAudioUnitSubType_PeakLimiter,
     componentManufacturer: kAudioUnitManufacturer_Apple, componentFlags: 0, componentFlagsMask: 0))
+  private lazy var singleDSP = DeckEqualizer(equalizer)
+  private lazy var primaryDSP = DeckEqualizer(primaryGain)
+  private lazy var secondaryDSP = DeckEqualizer(secondaryGain)
+  private var advancedProfile: ParametricEQ?
   private var mixing = false
   private var overlapping = false
   private var promoted = false
@@ -117,6 +121,7 @@ final class GaplessAudioEngine: @unchecked Sendable {
             || (format.channelCount == 6 && configuredSourceChannels == 6),
           format.sampleRate > 0 else { return nil }
     spare.stop()
+    secondaryDSP.processor.reset()
     if !spare.outputFormat(forBus: 0).isEqual(format) {
       engine.disconnectNodeOutput(spare)
       engine.connect(spare, to: secondaryConverter, format: format)
@@ -180,6 +185,7 @@ final class GaplessAudioEngine: @unchecked Sendable {
     stagedToken = nil
     swap(&playerNode, &spare)
     swap(&primaryGain, &secondaryGain)
+    swap(&primaryDSP, &secondaryDSP)
     swap(&primaryConverter, &secondaryConverter)
   }
 
@@ -219,7 +225,11 @@ final class GaplessAudioEngine: @unchecked Sendable {
   var meterLevel: Double { meterState.value }
   var outputChannelCount: AVAudioChannelCount { 2 }
 
-  func setEqualizer(enabled: Bool, gainsDecibels: [Double]) {
+  func setEqualizer(_ config: EQConfiguration) {
+    advancedProfile = config.advanced
+    applyAdvanced()
+    let enabled = config.basicEnabled
+    let gainsDecibels = config.gains
     for (index, frequency) in PlaybackEqualizer.frequencies.enumerated() {
       guard equalizer.bands.indices.contains(index) else { continue }
       let band = equalizer.bands[index]
@@ -229,6 +239,13 @@ final class GaplessAudioEngine: @unchecked Sendable {
       band.gain = Float(gainsDecibels.indices.contains(index) ? gainsDecibels[index] : 0)
       band.bypass = !enabled
     }
+  }
+
+  private func applyAdvanced() {
+    // The common EQ stays dry in overlap mode. Each gain unit feeds its own state.
+    singleDSP.processor.update(mixing ? nil : advancedProfile)
+    primaryDSP.processor.update(mixing ? advancedProfile : nil)
+    secondaryDSP.processor.update(mixing ? advancedProfile : nil)
   }
 
   init(completionHandler: CompletionHandler? = nil) {
@@ -274,6 +291,11 @@ final class GaplessAudioEngine: @unchecked Sendable {
     let currentFile = try openFile(at: currentURL)
     mixing = UserDefaults.standard.bool(forKey: "crossfade_enabled") && [1, 2, 6].contains(currentFile.processingFormat.channelCount)
     let matrixConfiguration = configureSignalPath(for: currentFile.processingFormat)
+    applyAdvanced()
+    for deck in [singleDSP, primaryDSP, secondaryDSP] {
+      deck.processor.prepare(rate: currentFile.processingFormat.sampleRate,
+                             channels: Int(currentFile.processingFormat.channelCount))
+    }
     try startEngineIfNeeded()
     if let matrixConfiguration {
       try configureExplicitDownmixMatrix(
