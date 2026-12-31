@@ -1,5 +1,9 @@
 # Resonance work queue
 
+## Speaker battery parity • 2026-12-30 • ready for iOS investigation
+
+Read the [speaker battery implementation handoff](SPEAKER-BATTERY.md) and use the [shared transparent speaker artwork](SpeakerBattery.png). Start with a physical iPhone transport check in HeadphoneBatteryMonitor. Original JBL Xtreme can report both members over one Android control connection. JLab Pop Party reports one precise local percentage across three mirrored fields. Classify the speaker before broad JLab earbud matching. PlayerViews owns the meter layout. The handoff includes read-only queries, test packets, placement, timing, translations, fallback and hardware checks. iOS support remains unverified. No app build or release change.
+
 ## Crossfade test build • 1.2.3 (410)
 
 Direct iPhone installation verified against the new receipt. Database and catalog cache sizes and timestamps matched. Project defaults remain 1.2.1 (373). Settings → Playback → Track Transitions defaults to crossfade off, five seconds, manual skips off and continuous album preservation on. The ReplayGain confirmation now handles song and album selections through the same themed sheet.

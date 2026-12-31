@@ -1,5 +1,7 @@
 # MeiKyo 鳴響 — Project Resonance
 
+[Speaker battery handoff for iOS](Docs/SPEAKER-BATTERY.md) · Android findings and artwork for the next implementation.
+
 ## Crossfade test build • 1.2.3 (410)
 
 Direct iPhone installation verified against the new receipt. Database and catalog cache sizes and timestamps matched. Project defaults remain 1.2.1 (373). Settings → Playback → Track Transitions defaults to crossfade off, five seconds, manual skips off and continuous album preservation on. The ReplayGain confirmation now handles song and album selections through the same themed sheet.
