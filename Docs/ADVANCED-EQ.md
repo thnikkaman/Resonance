@@ -1,5 +1,7 @@
 # Advanced EQ • iOS implementation handoff
 
+Follow-up after dd1239d: [AutoEq profile library](AUTOEQ-LIBRARY.md) supersedes the single-profile limit and replaces the file confirmation flow.
+
 Android reference is MeiKyo Test 415. iOS baseline 74c1510 still has the Basic controls. This is a specification, not a new iOS build. Preserve the existing user preset, master state, audio routes and crossfade behavior. Keep Basic as the rollback path.
 
 ## Layout and behavior

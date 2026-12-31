@@ -1,5 +1,7 @@
 # MeiKyo 鳴響 — Project Resonance
 
+[AutoEq profile library handoff](Docs/AUTOEQ-LIBRARY.md) · Next iOS step after Advanced EQ. Search, preview, saved presets and optional Bluetooth assignments.
+
 ## Advanced EQ • Android 415 parity
 
 Settings → Playback → Equalizer now offers Basic and Advanced before ReplayGain. Basic stays the default and retains User settings. Advanced stores one ten-band profile with shared preamp. AutoEq import stages a local file for confirmation. Only Replace commits. The engine applies the profile per deck during overlap and once on the single path. AVPlayer prefers the actual audio track and keeps ReplayGain on player volume until the tap prepares supported PCM. Cast and legacy AVAudioPlayer remain outside the DSP path.
