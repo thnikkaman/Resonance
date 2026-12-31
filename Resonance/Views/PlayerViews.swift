@@ -8,7 +8,6 @@ struct NowPlayingView: View {
   @EnvironmentObject private var remote: RemoteLibraryStore
   @EnvironmentObject private var settings: AppSettings
   @EnvironmentObject private var lyricsStore: LyricsStore
-  @State private var transportHeight: CGFloat = 48
   @EnvironmentObject private var headphoneBattery: HeadphoneBatteryMonitor
   @Environment(\.scenePhase) private var scenePhase
   @State private var frozenProgress: PlaybackProgress?
@@ -78,20 +77,15 @@ struct NowPlayingView: View {
       Spacer(minLength: 10)
 
       NowPlayingTransportControls(showBattery: monitorsHeadphones)
-        .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { transportHeight = $0 }
+        .anchorPreference(key: PlayerRowBounds.self, value: .bounds) { [.transport: $0] }
 
       Spacer(minLength: 10)
-        .frame(maxWidth: .infinity)
-        .overlay {
-          if monitorsHeadphones {
-            SpeakerBatteryBackdrop(monitor: headphoneBattery, rowHeight: transportHeight)
-          }
-        }
 
       NowPlayingSecondaryControls(
         showingBookmarks: $showingBookmarks,
         showingPlaylistPicker: $showingPlaylistPicker
       )
+      .anchorPreference(key: PlayerRowBounds.self, value: .bounds) { [.secondary: $0] }
 
       Spacer(minLength: 10)
 
@@ -113,6 +107,20 @@ struct NowPlayingView: View {
         showingLyricsFileImporter: $showingLyricsFileImporter,
         lyricsImportTrackID: $lyricsImportTrackID
       )
+    }
+    // Leave all spacers identical. The speaker artwork follows the controls
+    // without taking part in the stack's allocation of vertical space.
+    .backgroundPreferenceValue(PlayerRowBounds.self) { rows in
+      if monitorsHeadphones, let upper = rows[.transport], let lower = rows[.secondary] {
+        GeometryReader { proxy in
+          let transport = proxy[upper]
+          let secondary = proxy[lower]
+          SpeakerBatteryBackdrop(monitor: headphoneBattery, rowHeight: transport.height)
+            .frame(width: proxy.size.width, height: max(0, secondary.minY - transport.maxY))
+            .position(x: proxy.size.width / 2, y: (transport.maxY + secondary.minY) / 2)
+        }
+        .allowsHitTesting(false)
+      }
     }
     // Offset pages stay mounted. Keep their last frame without observing
     // the live clock. Full-screen lyrics inherit the app's live feed.
@@ -1582,8 +1590,15 @@ struct MiniPlayerView: View {
   }
 }
 
+private enum PlayerRowBounds: PreferenceKey {
+  enum Row { case transport, secondary }
+  static var defaultValue: [Row: Anchor<CGRect>] { [:] }
+  static func reduce(value: inout [Row: Anchor<CGRect>], nextValue: () -> [Row: Anchor<CGRect>]) {
+    value.merge(nextValue(), uniquingKeysWith: { _, new in new })
+  }
+}
+
 private struct SpeakerBatteryBackdrop: View {
-  @EnvironmentObject private var settings: AppSettings
   @ObservedObject var monitor: HeadphoneBatteryMonitor
   let rowHeight: CGFloat
 
@@ -1593,17 +1608,14 @@ private struct SpeakerBatteryBackdrop: View {
         let singleHeight = 2.4 * min(0.56 * rowHeight, proxy.size.width / 6)
         let paired = monitor.linkedSpeakerLevel != nil
         let height = paired ? min(singleHeight, proxy.size.width / 6) : singleHeight
-        // Match columns two and four of the five-button transport row.
-        let inset: CGFloat = settings.focusAlbumArt ? 0 : 4
-        let column = min(420, proxy.size.width - 2 * inset) / 5
         HStack(spacing: 0) {
           meter(monitor.speakerLevel, name: paired ? nil : monitor.deviceName, height: height)
           if let linked = monitor.linkedSpeakerLevel {
+            Color.clear.frame(width: proxy.size.width / 3)
             meter(linked, name: nil, height: height)
           }
         }
-        .frame(width: paired ? 4 * column : proxy.size.width, height: proxy.size.height)
-        .frame(width: proxy.size.width)
+        .frame(width: proxy.size.width, height: proxy.size.height)
         .opacity(0.3)
         .accessibilityElement(children: .contain)
       }

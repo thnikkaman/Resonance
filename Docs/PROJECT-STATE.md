@@ -1,5 +1,9 @@
 # Resonance verified project state
 
+## Vertical player spacing correction • 1.2.3 (410)
+
+The requested spacing was between player control rows. Supersedes 0ed1d43. Restore the two meters to the outer thirds and keep their size. The original four flexible spacers now share free height again. The background reads the transport and secondary row bounds to place the speaker artwork independently. No Bluetooth changes. The physical log confirmed repeated paired responses before this UI edit. Device and simulator compiled. Check the playback buttons, secondary buttons, volume and bottom controls on the phone with both speakers connected. Revert this commit to recover the previous layout.
+
 ## Paired JBL spacing • 1.2.3 (410)
 
 The owner confirmed two live Xtreme battery levels on e262995. The iPhone screenshot showed both meters near the outer edges. iOS playback now centers the pair under the two 15-second buttons. Meter size, single-speaker placement, controls and Bluetooth behavior stay unchanged. Device and simulator builds passed. Checked alignment and non-overlap at six widths in both artwork modes. Verify the updated spacing with both speakers linked. Revert this layout commit to restore outer-third placement.
