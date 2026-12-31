@@ -1,5 +1,11 @@
 # Resonance work queue
 
+## Renamed JBL routes • 1.2.3 (410)
+
+Phone logs showed two A2DP connections that took the headset path. Both exposed Excelpoint, lacked standard battery service and failed notification setup with error 10. The revised monitor checks the original Xtreme radio hint in either byte order and requires a matching JBL service before switching an unidentified device to speaker artwork. Named headphones are excluded. No device identifiers are logged. This adds classification only. A live JBL Connect battery transport remains unverified.
+
+Both builds and offline classification checks passed. Direct installation verified with unchanged library file metadata. Check battery.route.classification and battery.speaker.identified in the next live session.
+
 ## Speaker battery test • 1.2.3 (410)
 
 Installed Debug directly on iPhone and verified the receipt and library file metadata. Active speaker routes use the shared artwork, localized VoiceOver labels, bounded discovery, adaptive polling and diagnostics. A verified Pop Party product can supply a single vendor level. Standard BLE readings require a matching route and readable or notifying battery service. Renamed devices may need a recognizable alias. No live Xtreme serial channel has been established. The JBL decoder and pair layout are for validation until an independent second reading can be obtained.

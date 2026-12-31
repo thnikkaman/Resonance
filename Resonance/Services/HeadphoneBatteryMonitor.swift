@@ -292,8 +292,36 @@ final class HeadphoneBatteryMonitor: ObservableObject {
     // Keep CoreBluetooth's standard Battery Service fallback available for
     // other headsets, and only start JieLi scanning for likely earbud routes.
     let vendorRouteName = edrInfo["NAME"] as? String ?? ""
+    let names = [newRouteName, vendorRouteName]
+    let knownHeadphones = names.contains(where: SpeakerBatteryPolicy.isHeadphone)
+    let radioHint = !knownHeadphones && SpeakerBatteryPolicy.xtremeRadio(routeEDRAddress)
     let kind = SpeakerBatteryPolicy.kind(newRouteName) ?? SpeakerBatteryPolicy.kind(vendorRouteName)
-      ?? rememberedSpeakerRoutes[bluetoothOutput.uid]
+      ?? (knownHeadphones ? nil : rememberedSpeakerRoutes[bluetoothOutput.uid])
+    ResonanceDiagnostics.shared.recordDeferredAlways("battery.route.classification", details: [
+      "kind": kind ?? (knownHeadphones ? "headphones" : "unclassified"),
+      "originalSpeakerHint": String(radioHint)
+    ])
+    // The radio prefix alone is not a model identifier. Require the matching
+    // peripheral's JBL service before promoting a renamed route to a speaker.
+    let routeGeneration = speakerRouteGeneration
+    standardBatteryBridge?.identifyJBLSpeaker = { [weak self] in
+      guard let self, self.isRunning, self.speakerRouteGeneration == routeGeneration,
+            !knownHeadphones, radioHint,
+            AVAudioSession.sharedInstance().currentRoute.outputs.contains(where: { $0.uid == self.routeUID })
+      else { return false }
+      self.rememberedSpeakerRoutes[self.routeUID] = "xtreme"
+      self.isSpeaker = true
+      self.isEarbudAccessory = false
+      self.headphoneLevel = nil
+      self.speakerStarted = ProcessInfo.processInfo.systemUptime
+      self.batteryPollTimer?.invalidate()
+      self.batteryPollTimer = nil
+      self.scheduleSpeakerPoll()
+      ResonanceDiagnostics.shared.recordDeferredAlways("battery.speaker.identified", details: [
+        "source": "matched-jbl-service-and-radio"
+      ])
+      return true
+    }
     if let kind { rememberedSpeakerRoutes[bluetoothOutput.uid] = kind }
     isSpeaker = kind != nil
     if let kind {
@@ -323,12 +351,12 @@ final class HeadphoneBatteryMonitor: ObservableObject {
       }
       guard kind == "popParty" else { return }
     } else {
-      if isJieLiAccessory(newRouteName) || isJieLiAccessory(vendorRouteName) {
+      if !radioHint && (isJieLiAccessory(newRouteName) || isJieLiAccessory(vendorRouteName)) {
         standardBatteryBridge?.stop()
       } else {
-        standardBatteryBridge?.start(routeName: newRouteName)
+        standardBatteryBridge?.start(routeName: newRouteName, checkJBL: radioHint)
       }
-      guard isLikelyEarbudAccessory(newRouteName) || isLikelyEarbudAccessory(vendorRouteName) else {
+      guard !radioHint, isLikelyEarbudAccessory(newRouteName) || isLikelyEarbudAccessory(vendorRouteName) else {
         vendorConnectionDisabledForRoute = true
         return
       }
@@ -851,10 +879,13 @@ private final class BluetoothLEBatteryBridge: NSObject, @preconcurrency CBCentra
   }
 
   var onSpeakerDisconnect: (() -> Void)?
+  var identifyJBLSpeaker: (() -> Bool)?
+  private var checkJBL = false
   private var speaker = false
   func finishDiscovery() { central?.stopScan() }
 
-  func start(routeName: String, speaker: Bool = false) {
+  func start(routeName: String, speaker: Bool = false, checkJBL: Bool = false) {
+    self.checkJBL = checkJBL
     self.speaker = speaker
     self.routeName = routeName
     if central == nil {
@@ -866,6 +897,8 @@ private final class BluetoothLEBatteryBridge: NSObject, @preconcurrency CBCentra
 
   func stop() {
     pollTarget = nil
+    checkJBL = false
+    identifyJBLSpeaker = nil
     routeName = ""
     guard let central else { return }
     central.stopScan()
@@ -892,7 +925,7 @@ private final class BluetoothLEBatteryBridge: NSObject, @preconcurrency CBCentra
   private func scanWhenReady() {
     guard let central, central.state == .poweredOn, !routeName.isEmpty else { return }
     let batteryService = CBUUID(string: "180F")
-    for peripheral in central.retrieveConnectedPeripherals(withServices: [batteryService]) {
+    for peripheral in central.retrieveConnectedPeripherals(withServices: checkJBL ? [batteryService, jblService] : [batteryService]) {
       connect(peripheral, advertisedName: peripheral.name ?? "")
     }
     central.scanForPeripherals(
@@ -921,7 +954,7 @@ private final class BluetoothLEBatteryBridge: NSObject, @preconcurrency CBCentra
   }
 
   private func connect(_ peripheral: CBPeripheral, advertisedName: String) {
-    if speaker {
+    if speaker || checkJBL {
       guard connected.isEmpty, pendingConnections.isEmpty else { return }
       let key = routeName.lowercased().filter { $0.isLetter || $0.isNumber }
       let candidate = advertisedName.lowercased().filter { $0.isLetter || $0.isNumber }
@@ -930,7 +963,7 @@ private final class BluetoothLEBatteryBridge: NSObject, @preconcurrency CBCentra
     let routeKey = normalizedName(routeName)
     let deviceKey = normalizedName(advertisedName)
     guard !routeKey.isEmpty,
-          deviceKey.count >= 4,
+          checkJBL || speaker || deviceKey.count >= 4,
           deviceKey == routeKey || deviceKey.contains(routeKey) || routeKey.contains(deviceKey),
           seen.insert(peripheral.identifier).inserted
     else { return }
@@ -988,6 +1021,11 @@ private final class BluetoothLEBatteryBridge: NSObject, @preconcurrency CBCentra
     ResonanceDiagnostics.shared.recordDeferredAlways("battery.ble.services.discovered", details: [
       "services": (peripheral.services ?? []).map { $0.uuid.uuidString }.joined(separator: ",")
     ])
+    if checkJBL, (peripheral.services ?? []).contains(where: { $0.uuid == jblService }) {
+      guard identifyJBLSpeaker?() == true else { return }
+      speaker = true
+      central?.stopScan()
+    }
     for service in peripheral.services ?? [] {
       if service.uuid == CBUUID(string: "180F") {
         ResonanceDiagnostics.shared.recordDeferred("battery.ble.service.found")
@@ -1171,10 +1209,21 @@ private final class BluetoothLEBatteryBridge: NSObject, @preconcurrency CBCentra
 enum SpeakerBatteryPolicy {
   static func interval(_ elapsed: Double) -> TimeInterval { elapsed < 120 ? 5 : 30 }
 
+  static func xtremeRadio(_ address: String) -> Bool {
+    let digits = address.uppercased().filter(\.isHexDigit)
+    return digits.count == 12 && (digits.hasPrefix("B8D50B") || digits.hasSuffix("0BD5B8"))
+  }
+
+  static func isHeadphone(_ name: String) -> Bool {
+    let key = name.lowercased().filter { $0.isLetter || $0.isNumber }
+    return ["headphone", "headset", "earbud", "jbuds", "gopop", "airpod",
+            "jbllive", "jbltune", "jbltour", "jblwave", "jblquantum", "jblendurance"].contains(where: key.contains)
+  }
+
   static func kind(_ name: String) -> String? {
     let key = name.lowercased().filter { $0.isLetter || $0.isNumber }
     if key.contains("popparty") { return "popParty" }
-    if ["headphone", "headset", "earbud", "jbuds", "gopop", "airpod", "jbllive"].contains(where: key.contains) { return nil }
+    if isHeadphone(name) { return nil }
     if key.contains("xtreme") { return "xtreme" }
     if ["speaker", "jblflip", "jblcharge", "jblboombox", "jblclip", "jblgo", "jblpartybox",
         "megaboom", "wonderboom"].contains(where: key.contains) { return "speaker" }
