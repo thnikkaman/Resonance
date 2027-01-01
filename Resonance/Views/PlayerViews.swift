@@ -1602,17 +1602,27 @@ private struct SpeakerBatteryBackdrop: View {
   @ObservedObject var monitor: HeadphoneBatteryMonitor
   let rowHeight: CGFloat
 
+  @Environment(\.accessibilityReduceMotion) private var reduceMotion
+  @Environment(\.scenePhase) private var phase
   var body: some View {
     if monitor.isSpeaker {
+      if phase == .active && !reduceMotion && (monitor.speakerMeter?.charging == true || monitor.linkedSpeakerMeter?.charging == true) {
+        TimelineView(.animation(minimumInterval: 0.05)) { context in
+          meters(0.64 + 0.36 * cos(.pi * context.date.timeIntervalSinceReferenceDate))
+        }
+      } else { meters(1) }
+    }
+  }
+  private func meters(_ opacity: Double) -> some View {
       GeometryReader { proxy in
         let singleHeight = 2.4 * min(0.56 * rowHeight, proxy.size.width / 6)
         let paired = monitor.linkedSpeakerMeter != nil
         let height = paired ? min(singleHeight, proxy.size.width / 6) : singleHeight
         HStack(spacing: 0) {
-          meter(monitor.speakerMeter, name: paired ? nil : monitor.deviceName, height: height)
+          meter(monitor.speakerMeter, name: paired ? nil : monitor.deviceName, height: height, pulse: opacity)
           if let linked = monitor.linkedSpeakerMeter {
             Color.clear.frame(width: proxy.size.width / 3)
-            meter(linked, name: nil, height: height)
+            meter(linked, name: nil, height: height, pulse: opacity)
           }
         }
         .frame(width: proxy.size.width, height: proxy.size.height)
@@ -1620,16 +1630,15 @@ private struct SpeakerBatteryBackdrop: View {
       }
       .frame(maxWidth: 420)
       .allowsHitTesting(false)
-    }
   }
 
-  private func meter(_ reading: HeadphoneBatteryMonitor.SpeakerMeter?, name: String?, height: CGFloat) -> some View {
+  private func meter(_ reading: HeadphoneBatteryMonitor.SpeakerMeter?, name: String?, height: CGFloat, pulse: Double) -> some View {
     let level = reading?.level
     let charging = reading?.charging == true
     let value = level.map { String(format: String(localized: "Speaker battery %lld%%"), Int64($0)) }
       ?? String(localized: "Speaker battery level unavailable")
     let prefix = name.map { $0 + " · " } ?? ""
-    return BatterySilhouette(image: "BatterySpeaker", level: level)
+    return BatterySilhouette(image: "BatterySpeaker", level: level, pulse: charging ? pulse : 1)
       .frame(width: height * 2, height: height)
       .opacity(0.3)
       .overlay {
@@ -1738,6 +1747,7 @@ private struct BatterySilhouette: View {
 
   let image: String
   let level: Int?
+  var pulse = 1.0
   var storedMasks: [String] = []
 
   var body: some View {
@@ -1752,6 +1762,7 @@ private struct BatterySilhouette: View {
           let fillHeight = geometry.size.height * CGFloat(fraction)
           Rectangle()
             .fill(Color(red: 0, green: 1, blue: 0))
+            .opacity(pulse)
             // Keep the battery mask in the icon's full coordinate space,
             // then crop it from the bottom. Masking a short rectangle directly
             // scales the source art into that short area (the nested-case bug).

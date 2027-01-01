@@ -71,6 +71,7 @@ final class HeadphoneBatteryMonitor: ObservableObject {
   private var probingPop = false
   private var probeReports = Set<String>()
   private var speakerStarted = 0.0
+  private var flipCache: (uid: String, id: UUID)?
   private var speakerFallback: Int?
   private var speakerDirectUntil = 0.0
   private var speakerScanLimit: Task<Void, Never>?
@@ -302,6 +303,7 @@ final class HeadphoneBatteryMonitor: ObservableObject {
     guard newRouteName != routeName || bluetoothOutput.uid != routeUID else { return }
     let sameAccessory = displayedRouteName == newRouteName && (routeUID.isEmpty || routeUID == bluetoothOutput.uid)
     stopSearchingAndDisconnect(clearDisplay: !sameAccessory)
+    speakerStarted = ProcessInfo.processInfo.systemUptime
     routeUID = bluetoothOutput.uid
     routeName = newRouteName
     displayedRouteName = newRouteName
@@ -330,6 +332,34 @@ final class HeadphoneBatteryMonitor: ObservableObject {
       "kind": kind ?? (knownHeadphones ? "headphones" : "unclassified"),
       "originalSpeakerHint": String(radioHint), "verifiedPop": String(knownPop)
     ])
+    let generation = speakerRouteGeneration
+    let route = routeUID
+    standardBatteryBridge?.flipCache = flipCache
+    standardBatteryBridge?.flipAddress = !knownHeadphones && !knownPop && SpeakerBatteryPolicy.validRadio(routeEDRAddress) ? routeEDRAddress : ""
+    standardBatteryBridge?.onFlip = { [weak self] meters in
+      guard let self, self.isRunning,
+            self.speakerRouteGeneration == generation, self.routeUID == route,
+            AVAudioSession.sharedInstance().currentRoute.outputs.contains(where: { $0.uid == route }) else { return }
+      self.flipCache = self.standardBatteryBridge?.flipCache
+      guard let first = meters.first else {
+        if self.rememberedSpeakerRoutes[route] == "flip7" { self.restoreSpeakerFallback() }
+        return
+      }
+      self.probingPop = false
+      self.speakerScanLimit?.cancel()
+      self.scanTimer?.invalidate()
+      self.bluetooth?.scanStop()
+      if !self.isSpeaker {
+        self.batteryPollTimer?.invalidate()
+        self.batteryPollTimer = nil
+      }
+      self.isSpeaker = true
+      self.isEarbudAccessory = false
+      self.rememberedSpeakerRoutes[route] = "flip7"
+      self.linkedSpeakerMeter = meters.dropFirst().first.map { SpeakerMeter(level: $0.percent, charging: $0.charging) }
+      self.speakerReading(first.percent, direct: true, charging: first.charging, source: "flip7")
+      self.scheduleSpeakerPoll()
+    }
     if let kind { rememberedSpeakerRoutes[bluetoothOutput.uid] = kind }
     isSpeaker = kind != nil
     if let kind {
@@ -350,7 +380,7 @@ final class HeadphoneBatteryMonitor: ObservableObject {
       if isJieLiAccessory(newRouteName) || isJieLiAccessory(vendorRouteName) {
         standardBatteryBridge?.stop()
       } else {
-        standardBatteryBridge?.start(routeName: newRouteName)
+        standardBatteryBridge?.start(routeName: newRouteName, alias: vendorRouteName, uid: routeUID)
       }
       if isLikelyEarbudAccessory(newRouteName) || isLikelyEarbudAccessory(vendorRouteName) {
         startBatteryPolling()
@@ -1032,7 +1062,107 @@ private final class BluetoothLEBatteryBridge: NSObject, @preconcurrency CBCentra
     onBattery(peripheral.name ?? routeName, level)
   }
 
+  var flipAddress = ""
+  var onFlip: (([Flip7Report.Meter]) -> Void)?
+  private var flipDevice: CBPeripheral?
+  var flipCache: (uid: String, id: UUID)?
+  private var flipEnd = 0.0
+  private var flipRX: CBCharacteristic?
+  private var flipTX: CBCharacteristic?
+  private var flipReport: Flip7Report?
+  private var flipTimeout: Task<Void,Never>?
+  private var flipBurst: Task<Void,Never>?
+  private var flipScan: Task<Void,Never>?
+  private var flipRetry = false
+  private var flipGeneration = 0
+
+  private func clearFlip(failed: Bool) {
+    flipGeneration &+= 1
+    flipTimeout?.cancel()
+    flipBurst?.cancel()
+    flipTimeout = nil
+    flipBurst = nil
+    flipReport = nil
+    flipRX = nil
+    flipTX = nil
+    if let device = flipDevice {
+      let id = device.identifier
+      connected[id] = nil
+      pendingConnections[id] = nil
+      seen.remove(id)
+      device.delegate = nil
+      central?.cancelPeripheralConnection(device)
+    }
+    flipDevice = nil
+    flipRetry = failed
+    if failed { flipCache = nil; onFlip?([]) }
+  }
+
+  private func armFlipTimeout(_ milliseconds: Int) {
+    flipTimeout?.cancel()
+    let generation = flipGeneration
+    flipTimeout = Task { [weak self] in
+      try? await Task.sleep(for: .milliseconds(milliseconds))
+      guard !Task.isCancelled, let self, self.flipGeneration == generation else { return }
+      self.clearFlip(failed: true)
+    }
+  }
+
+  private func beginFlip(_ device: CBPeripheral) {
+    guard flipDevice == nil, !flipAddress.isEmpty, !speakerUID.isEmpty else { return }
+    connectionTimeouts.removeValue(forKey: device.identifier)?.invalidate()
+    discoveryRetry?.cancel()
+    discoveryRetry = nil
+    central?.stopScan()
+    flipScan?.cancel()
+    flipDevice = device
+    flipRetry = false
+    flipGeneration &+= 1
+    flipEnd = ProcessInfo.processInfo.systemUptime + 4.5
+    armFlipTimeout(4500)
+    pendingConnections[device.identifier] = device
+    central?.connect(device)
+  }
+
+  private func sendFlip() {
+    guard let device = flipDevice, flipReport == nil, flipRX?.isNotifying == true, let tx = flipTX else { return }
+    guard tx.properties.contains(.write) || tx.properties.contains(.writeWithoutResponse) else { clearFlip(failed: true); return }
+    flipReport = Flip7Report()
+    if flipTimeout == nil { flipEnd = ProcessInfo.processInfo.systemUptime + 4.5 }
+    let remaining = Int((flipEnd - ProcessInfo.processInfo.systemUptime) * 1000)
+    guard remaining > 0, tx.properties.contains(.write) || device.canSendWriteWithoutResponse else {
+      clearFlip(failed: true)
+      return
+    }
+    armFlipTimeout(min(3200,remaining))
+    device.writeValue(Data([0xaa,0x11,0]), for: tx, type: tx.properties.contains(.write) ? .withResponse : .withoutResponse)
+  }
+
+  private func consumeFlip(_ data: Data) {
+    guard flipReport != nil else { return }
+    flipReport?.append(data)
+    guard flipBurst == nil, flipReport?.meters(flipAddress).isEmpty == false else { return }
+    let generation = flipGeneration
+    armFlipTimeout(max(1,Int((flipEnd - ProcessInfo.processInfo.systemUptime) * 1000)))
+    flipBurst = Task { [weak self] in
+      try? await Task.sleep(for: .milliseconds(350))
+      guard !Task.isCancelled, let self, generation == self.flipGeneration,
+            let device = self.flipDevice, let report = self.flipReport else { return }
+      let meters = report.meters(self.flipAddress)
+      guard !meters.isEmpty else { self.clearFlip(failed: true); return }
+      self.flipTimeout?.cancel()
+      self.flipBurst = nil
+      self.flipTimeout = nil
+      self.flipReport = nil
+      self.flipCache = (self.speakerUID, device.identifier)
+      self.speaker = true
+      self.onFlip?(meters)
+    }
+  }
+
   func poll() -> Bool {
+    if flipDevice != nil { sendFlip(); return true }
+    if flipRetry && central?.state == .poweredOn { scanWhenReady(); return true }
     if checkJBL, xtremeTarget != nil { return queryXtreme() }
     guard let target = pollTarget, !routeName.isEmpty,
           target.peripheral.state == .connected,
@@ -1160,6 +1290,10 @@ private final class BluetoothLEBatteryBridge: NSObject, @preconcurrency CBCentra
   }
 
   func stop() {
+    flipScan?.cancel()
+    clearFlip(failed: false)
+    flipAddress = ""
+    onFlip = nil
     directID = nil
     onPopReady = nil
     pollTarget = nil
@@ -1191,6 +1325,7 @@ private final class BluetoothLEBatteryBridge: NSObject, @preconcurrency CBCentra
 
   func centralManagerDidUpdateState(_ central: CBCentralManager) {
     ResonanceDiagnostics.shared.recordDeferred("battery.ble.state", details: ["state": String(central.state.rawValue)])
+    if central.state != .poweredOn, flipDevice != nil { clearFlip(failed: true) }
     scanWhenReady()
   }
 
@@ -1210,6 +1345,19 @@ private final class BluetoothLEBatteryBridge: NSObject, @preconcurrency CBCentra
         return
       }
       // Only a fresh matching UUID is eligible if the OS has evicted this record.
+    }
+    guard flipDevice == nil else { return }
+    if !flipAddress.isEmpty && !checkJBL {
+      if let cache = flipCache, cache.uid == speakerUID,
+         let device = central.retrievePeripherals(withIdentifiers: [cache.id]).first {
+        beginFlip(device)
+        return
+      }
+      flipScan?.cancel()
+      flipScan = Task { [weak self] in
+        try? await Task.sleep(for: .milliseconds(3100))
+        if !Task.isCancelled { self?.central?.stopScan() }
+      }
     }
     if checkJBL, retries == 0, let match = recentMatch, match.uid == speakerUID,
        ProcessInfo.processInfo.systemUptime - match.time < 120,
@@ -1239,6 +1387,14 @@ private final class BluetoothLEBatteryBridge: NSObject, @preconcurrency CBCentra
   ) {
     let advertisedName = (advertisementData[CBAdvertisementDataLocalNameKey] as? String)
       ?? peripheral.name ?? ""
+    if let data = advertisementData[CBAdvertisementDataManufacturerDataKey] as? Data,
+       Flip7Report.product(data) {
+      let name = advertisedName.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+      guard !name.isEmpty, [routeName,alias].contains(where: { $0.lowercased().hasPrefix(name) }),
+            (advertisementData[CBAdvertisementDataIsConnectable] as? NSNumber)?.boolValue != false else { return }
+      beginFlip(peripheral)
+      return
+    }
     if checkJBL {
       let canConnect = (advertisementData[CBAdvertisementDataIsConnectable] as? NSNumber)?.boolValue
       if SpeakerBatteryPolicy.matchesXtreme(advertisedName, routes: [routeName, alias]) {
@@ -1326,6 +1482,7 @@ private final class BluetoothLEBatteryBridge: NSObject, @preconcurrency CBCentra
     peripheral.delegate = self
     // JBL Live-series headphones expose battery state through JBL's
     // proprietary Excelpoint GATT service, not necessarily 0x180F.
+    if flipDevice === peripheral { peripheral.discoverServices([jblService]); return }
     if directID == peripheral.identifier {
       ResonanceDiagnostics.shared.recordDeferredAlways("battery.pop.direct.connected")
       peripheral.discoverServices([CBUUID(string: "180F"), CBUUID(string: "AE00")])
@@ -1341,6 +1498,7 @@ private final class BluetoothLEBatteryBridge: NSObject, @preconcurrency CBCentra
   ) {
     connectionTimeouts.removeValue(forKey: peripheral.identifier)?.invalidate()
     pendingConnections.removeValue(forKey: peripheral.identifier)
+    if flipDevice === peripheral { clearFlip(failed: true); return }
     let code = (error as? NSError)?.code ?? 0
     ResonanceDiagnostics.shared.recordDeferred("battery.ble.connect.failed", details: ["code": String(code)])
     seen.remove(peripheral.identifier)
@@ -1349,6 +1507,11 @@ private final class BluetoothLEBatteryBridge: NSObject, @preconcurrency CBCentra
 
   func peripheral(_ peripheral: CBPeripheral, didDiscoverServices error: Error?) {
     guard connected[peripheral.identifier] === peripheral else { return }
+    if flipDevice === peripheral {
+      guard error == nil, let service = peripheral.services?.first(where: { $0.uuid == jblService }) else { clearFlip(failed: true); return }
+      peripheral.discoverCharacteristics([jblNotify,jblWrite], for: service)
+      return
+    }
     guard error == nil else {
       ResonanceDiagnostics.shared.recordDeferred("battery.ble.service_discovery.failed")
       return
@@ -1385,6 +1548,14 @@ private final class BluetoothLEBatteryBridge: NSObject, @preconcurrency CBCentra
     error: Error?
   ) {
     guard connected[peripheral.identifier] === peripheral else { return }
+    if flipDevice === peripheral {
+      guard error == nil, let rx = service.characteristics?.first(where: { $0.uuid == jblNotify }),
+            let tx = service.characteristics?.first(where: { $0.uuid == jblWrite }) else { clearFlip(failed: true); return }
+      flipRX = rx
+      flipTX = tx
+      peripheral.setNotifyValue(true, for: rx)
+      return
+    }
     guard error == nil else {
       ResonanceDiagnostics.shared.recordDeferred("battery.ble.characteristic_discovery.failed")
       return
@@ -1435,6 +1606,11 @@ private final class BluetoothLEBatteryBridge: NSObject, @preconcurrency CBCentra
     error: Error?
   ) {
     guard connected[peripheral.identifier] === peripheral else { return }
+    if flipDevice === peripheral {
+      guard characteristic === flipRX, error == nil, characteristic.isNotifying else { clearFlip(failed: true); return }
+      sendFlip()
+      return
+    }
     ResonanceDiagnostics.shared.recordDeferred("battery.ble.notify.state", details: [
       "uuid": characteristic.uuid.uuidString,
       "enabled": characteristic.isNotifying ? "true" : "false",
@@ -1473,6 +1649,10 @@ private final class BluetoothLEBatteryBridge: NSObject, @preconcurrency CBCentra
     error: Error?
   ) {
     guard connected[peripheral.identifier] === peripheral else { return }
+    if flipDevice === peripheral {
+      if characteristic === flipRX, error == nil, let data = characteristic.value { consumeFlip(data) }
+      return
+    }
     if checkJBL, characteristic.uuid == jblNotify {
       guard deadline != nil, xtremeTarget?.rx === characteristic else { return }
       guard error == nil, let data = characteristic.value else { finishQuery("readError"); return }
@@ -1545,6 +1725,10 @@ private final class BluetoothLEBatteryBridge: NSObject, @preconcurrency CBCentra
     didWriteValueFor characteristic: CBCharacteristic,
     error: Error?
   ) {
+    if flipDevice === peripheral {
+      if characteristic === flipTX && error != nil { clearFlip(failed: true) }
+      return
+    }
     if checkJBL, xtremeTarget?.tx === characteristic, xtremeTarget?.device === peripheral {
       if error == nil { scheduleXtremeRead() } else { finishQuery("writeError") }
     }
@@ -1562,6 +1746,10 @@ private final class BluetoothLEBatteryBridge: NSObject, @preconcurrency CBCentra
     connectionTimeouts.removeValue(forKey: peripheral.identifier)?.invalidate()
     pendingConnections.removeValue(forKey: peripheral.identifier)
     guard connected[peripheral.identifier] === peripheral else { return }
+    if flipDevice === peripheral {
+      clearFlip(failed: true)
+      return
+    }
     if xtremeTarget?.device === peripheral {
       clearQuery()
       xtremeTarget = nil
@@ -1758,5 +1946,39 @@ struct XtremeBatteryExchange {
     guard let primary = records[0] else { return [] }
     guard primary.linked, let peer = records[1] else { return [primary] }
     return primary.channel == 2 && peer.channel == 1 ? [peer, primary] : [primary, peer]
+  }
+}
+
+// Flip 7 status frames are scoped to a single AA 11 request.
+struct Flip7Report {
+  struct Meter: Codable, Equatable { let percent: Int; let charging: Bool }
+  private var model = false
+  private var address = ""
+  private var levels = [Int: Meter]()
+  private var sides = [Int: UInt8]()
+  static func product(_ data: Data) -> Bool {
+    data.count >= 5 && data.starts(with: [0x57,0,7,0x21])
+  }
+  mutating func append(_ data: Data) {
+    guard (6...11).contains(data.count) else { return }
+    let b = Array(data)
+    guard b[0] == 0xaa, b[1] == 0x12, Int(b[2]) == b.count-3, b[3] <= 1 else { return }
+    let index = Int(b[3])
+    switch (b[4], b.count) {
+    case (0x42,7) where index == 0: model = b[5] == 0x21 && b[6] == 7
+    case (0x48,11) where index == 0: address = b.dropFirst(5).map { String(format: "%02X",$0) }.joined()
+    case (0x44,6):
+      let percent = Int(b[5] & 127)
+      levels[index] = percent <= 100 ? Meter(percent: percent, charging: b[5] >= 128) : nil
+    case (0x46,6): sides[index] = b[5]
+    default: break
+    }
+  }
+  func meters(_ route: String) -> [Meter] {
+    guard model, address.count == 12, address == route.uppercased().filter(\.isHexDigit), let main = levels[0] else { return [] }
+    guard let peer = levels[1] else { return [main] }
+    if sides[0] == 1 && sides[1] == 2 { return [main,peer] }
+    if sides[0] == 2 && sides[1] == 1 { return [peer,main] }
+    return [main]
   }
 }
