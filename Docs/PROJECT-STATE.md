@@ -1,5 +1,13 @@
 # Resonance verified project state
 
+## Library artist covers
+
+Both Artists and Album Artists now use the artist detail fallback in the local library grid and compact and large lists. Visible cells without indexed artwork check the local album cache and listen for a matching cover. No additional provider requests, library scans or artwork writes. Custom images and indexed album art retain priority.
+
+Swift parsing, device and simulator builds and signatures passed. A synthetic test exercised the library lookup against the disk cache, rejected a same-title cover from another artist, and picked up the matching cover on arrival. The legacy branch guard stopped ProjectStateCheck and RegressionChecks. Check the library and artist screen visually on hardware. Rollback e01c5ee.
+
+Installed Debug 1.2.3 (410) on iPhone 17 Pro in place on retry. CoreDevice confirmed a new installation URL and unchanged database and cache sizes and timestamps.
+
 ## Artist module refresh
 
 The local artist toolbar now has Refresh artist. Both hero layouts retain the edit pencil. Refresh rebuilds only this artist from the current indexed membership and reloads visible album art without scanning files, changing filters or starting provider searches. The hero and All Albums tile inherit the first available cached album image when custom and indexed artwork are absent. The fallback is never written as an artist override.

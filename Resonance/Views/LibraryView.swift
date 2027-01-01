@@ -1042,17 +1042,58 @@ struct ArtistCollectionView: View {
     }
 }
 
+private struct LibraryArtistArtwork: View {
+    let artist: Artist
+    let size: CGFloat
+
+    var body: some View {
+        if let data = artist.artworkData {
+            ArtworkView(data: data, embedded: artist.artworkIsEmbedded, size: size, showWarningBorder: false)
+        } else {
+            InheritedArtistArtwork(albums: artist.albums, size: size)
+                .id(artist.albums.map(\.id))
+        }
+    }
+}
+
+private struct InheritedArtistArtwork: View {
+    let albums: [Album]
+    let size: CGFloat
+    @State private var cover: Data?
+
+    var body: some View {
+        ArtworkView(data: cover, embedded: false, size: size, showWarningBorder: false)
+            .task {
+                // Listen before checking the cache so a cover arriving on the
+                // artist or album screen can also fill the underlying library.
+                let updates = NotificationCenter.default.notifications(named: .albumArtworkCached)
+                    .compactMap { $0.object as? String }
+                let cache = StreamingArtworkCache.shared
+                let initial = await cache.inheritedArtistCover(from: albums)
+                guard !Task.isCancelled else { return }
+                cover = initial
+                guard initial == nil else { return }
+                for await title in updates {
+                    guard albums.contains(where: { $0.title.caseInsensitiveCompare(title) == .orderedSame }) else { continue }
+                    // The title only signals a change. Resolve the actual
+                    // image by artist and album, just like the artist hero.
+                    let updated = await cache.inheritedArtistCover(from: albums)
+                    guard !Task.isCancelled else { return }
+                    if let updated { cover = updated; return }
+                }
+            }
+    }
+}
+
 private struct ArtistTile: View {
     @EnvironmentObject private var settings: AppSettings
     let artist: Artist
 
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
-            ArtworkView(
-                data: artist.artworkData,
-                embedded: artist.artworkIsEmbedded,
-                size: settings.libraryThumbnailSize.gridArtworkPoints,
-                showWarningBorder: false
+            LibraryArtistArtwork(
+                artist: artist,
+                size: settings.libraryThumbnailSize.gridArtworkPoints
             )
             .frame(maxWidth: .infinity)
 
@@ -1083,11 +1124,9 @@ private struct ArtistListRow: View {
 
     var body: some View {
         HStack(spacing: large ? 12 : 7) {
-            ArtworkView(
-                data: artist.artworkData,
-                embedded: artist.artworkIsEmbedded,
-                size: large ? max(76, settings.libraryThumbnailSize.points * 2) : settings.libraryThumbnailSize.points,
-                showWarningBorder: false
+            LibraryArtistArtwork(
+                artist: artist,
+                size: large ? max(76, settings.libraryThumbnailSize.points * 2) : settings.libraryThumbnailSize.points
             )
             VStack(alignment: .leading, spacing: large ? 4 : 1) {
                 HStack(spacing: 5) {
