@@ -1,6 +1,6 @@
 # Resonance work queue
 
-[Smart Playlists parity contract](SMART-PLAYLISTS.md) • Phase 2. Android 417 now supports editing built-ins, independent duplicates, per-list reset, Both libraries and a unified Add Rule menu with exclusions. Pending iOS implementation.
+[Smart Playlists parity contract](SMART-PLAYLISTS.md) • Phase 2. Android 417 now supports editing built-ins, independent duplicates, per-list reset, Both libraries and a unified Add Rule menu with exclusions. See [playlist navigation and artwork gestures](SMART-PLAYLISTS.md#playlist-navigation-and-artwork-gestures) for the Samsung-confirmed follow-up. Player dismissal restores the playlist. Choosing Album enters Album → Artist → Library. Bind downward swipes to the visible artwork as it scrolls. Pending iOS implementation and verification.
 
 ## iPhone test port of Android 415
 
