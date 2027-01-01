@@ -37,6 +37,7 @@ struct OnlineArtworkSearchSheet: View {
     @State private var suggestions: [ArtworkSearchSuggestion] = []
     @State private var unavailableSuggestionIDs: Set<String> = []
     @State private var unavailableProviders: [String] = []
+    @State private var searchFailed = false
     @State private var selectedSuggestionID: String?
     @State private var recommendedSuggestionID: String?
     @State private var isLoading = true
@@ -65,11 +66,22 @@ struct OnlineArtworkSearchSheet: View {
                             .frame(maxWidth: .infinity, maxHeight: .infinity)
                     } else if suggestions.isEmpty || suggestions.allSatisfy({ unavailableSuggestionIDs.contains($0.id) }) {
                         VStack(spacing: 14) {
-                            ContentUnavailableView(
-                                "No Artwork Found",
-                                systemImage: "photo.on.rectangle.angled",
-                                description: Text(noArtworkDescription)
-                            )
+                            if searchFailed || !unavailableProviders.isEmpty {
+                                ContentUnavailableView(
+                                    "Artwork search unavailable", systemImage: "wifi.exclamationmark",
+                                    description: Text("Couldn’t reach MusicBrainz or the Cover Art Archive. Try again in a moment.")
+                                )
+                            } else if !suggestions.isEmpty {
+                                ContentUnavailableView(
+                                    "Covers couldn’t load", systemImage: "exclamationmark.triangle",
+                                    description: Text("Matches were found, but the images couldn’t be loaded. Try again.")
+                                )
+                            } else {
+                                ContentUnavailableView(
+                                    "No Artwork Found", systemImage: "photo.on.rectangle.angled",
+                                    description: Text("Try a different artist or album.")
+                                )
+                            }
                             Button("Try Again") { submit() }
                             .disabled(!canSearch)
                             .buttonStyle(.borderedProminent)
@@ -182,6 +194,7 @@ struct OnlineArtworkSearchSheet: View {
         suggestions.removeAll()
         unavailableSuggestionIDs.removeAll()
         unavailableProviders.removeAll()
+        searchFailed = false
         defer { if request?.id == input.id { isLoading = false } }
         do {
             let report: ArtworkSearchReport
@@ -202,7 +215,7 @@ struct OnlineArtworkSearchSheet: View {
             recommendedSuggestionID = suggestions.first?.id
         } catch {
             guard !Task.isCancelled, request?.id == input.id else { return }
-            errorMessage = error.localizedDescription
+            searchFailed = true
         }
     }
 
@@ -238,13 +251,6 @@ struct OnlineArtworkSearchSheet: View {
         .padding(.horizontal)
         .padding(.vertical, 8)
         .background { ResonanceThemeSurfaceBackdrop() }
-    }
-
-    private var noArtworkDescription: String {
-        if unavailableProviders.isEmpty {
-            return "The available artwork sources returned no matching covers."
-        }
-        return "No matching covers were returned. Unavailable sources: \(unavailableProviders.joined(separator: ", "))."
     }
 
     private func chooseForApp(_ data: Data) {
@@ -291,7 +297,7 @@ private struct OnlineArtworkSuggestionCard: View {
                     } else if isLoading {
                         ProgressView().frame(width: 150, height: 150)
                     } else {
-                        Image(systemName: "photo.badge.exclamationmark")
+                        Image(systemName: "exclamationmark.triangle")
                             .font(.largeTitle)
                             .frame(width: 150, height: 150)
                     }
@@ -337,10 +343,13 @@ private struct OnlineArtworkSuggestionCard: View {
 
     private func loadImage() async {
         do {
-            imageData = try await ArtworkSearchService.imageData(from: suggestion.imageURL)
+            let bytes = try await ArtworkSearchService.imageData(from: suggestion.imageURL)
+            guard !Task.isCancelled else { return }
+            imageData = bytes
             isLoading = false
             onImageAvailabilityChanged(suggestion.id, true)
         } catch {
+            guard !Task.isCancelled else { return }
             loadError = true
             isLoading = false
             onImageAvailabilityChanged(suggestion.id, false)

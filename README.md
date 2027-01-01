@@ -1,5 +1,13 @@
 # MeiKyo 鳴響 — Project Resonance
 
+## Artwork service availability
+
+MusicBrainz requests retry temporary network and server errors up to twice. The shared limiter rechecks spacing after sleep and respects server delays. Long cooldowns show an unavailable state instead of holding the screen open. The search distinguishes no matches, provider failure and images that could not load. Canceled cards are no longer counted as failed images. Keep successful partial results and avoid recording outages as missing covers.
+
+Tools/ArtworkSearchFixture.swift exercises injected HTTP failures, Retry-After, pacing across concurrent calls, cancellation, empty results, 404, partial and sustained outages. Run the command in its second line. This test passed. A live artist-only service check returned 20 cover candidates. Both builds, signing and Swift parsing passed. The legacy checks stopped at their branch guard. No on-device UI or image loading verification. Rollback 08e8e23.
+
+Installed Debug 1.2.3 (410) in place on iPhone 17 Pro after a wireless retry. CoreDevice confirmed a new installation URL and unchanged database and library cache sizes and timestamps.
+
 ## Local artist capitalization
 
 Artists and Album Artists use the same trimmed lowercase identity for local grouping, detail membership and override lookup. Display the most common spelling in the indexed tracks, with a deterministic tie break. Preserve original tags, streaming behavior and compilation handling.

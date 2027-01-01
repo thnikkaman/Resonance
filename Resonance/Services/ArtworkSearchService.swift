@@ -19,17 +19,37 @@ struct ArtworkSearchReport: Sendable {
 
 private actor MusicBrainzRequestLimiter {
     static let shared = MusicBrainzRequestLimiter()
-    private var lastRequestDate: Date?
+    private let clock = ContinuousClock()
+    private var nextRequest = ContinuousClock.now
 
     func waitTurn() async throws {
-        if let lastRequestDate {
-            let elapsed = Date().timeIntervalSince(lastRequestDate)
-            if elapsed < 1 {
-                let delay = UInt64((1 - elapsed) * 1_000_000_000)
-                try await Task.sleep(nanoseconds: delay)
+        // Other callers can advance the deadline while this actor is asleep.
+        while clock.now < nextRequest {
+            guard clock.now.duration(to: nextRequest) <= .seconds(10) else {
+                throw ArtworkSearchError.invalidResponse
+            }
+            try await clock.sleep(until: nextRequest)
+        }
+        try Task.checkCancellation()
+        nextRequest = clock.now.advanced(by: .seconds(1))
+    }
+
+    func backOff(attempt: Int, retryAfter: String?) {
+        var seconds = Double(1 << attempt)
+        if let header = retryAfter?.trimmingCharacters(in: .whitespacesAndNewlines) {
+            if let delay = Int(header), delay >= 0 {
+                seconds = max(seconds, Double(delay))
+            } else {
+                let formatter = DateFormatter()
+                formatter.locale = Locale(identifier: "en_US_POSIX")
+                formatter.timeZone = TimeZone(secondsFromGMT: 0)
+                formatter.dateFormat = "EEE, dd MMM yyyy HH:mm:ss zzz"
+                if let deadline = formatter.date(from: header) {
+                    seconds = max(seconds, deadline.timeIntervalSinceNow)
+                }
             }
         }
-        lastRequestDate = Date()
+        nextRequest = max(nextRequest, clock.now.advanced(by: .seconds(min(seconds, 86400))))
     }
 }
 
@@ -44,6 +64,7 @@ enum ArtworkSearchService {
             album: album,
             albumArtist: albumArtist
         )
+        if report.suggestions.isEmpty && !report.unavailableProviders.isEmpty { throw ArtworkSearchError.invalidResponse }
         return report.suggestions
     }
 
@@ -71,6 +92,7 @@ enum ArtworkSearchService {
                 failed: false
             )
         } catch {
+            try Task.checkCancellation()
             providerResult = ProviderSearchResult(
                 name: "MusicBrainz / Cover Art Archive",
                 suggestions: [],
@@ -132,7 +154,7 @@ enum ArtworkSearchService {
             userAgent: true,
             rateLimitedMusicBrainz: true
         )
-        let suggestions = await coverArtSuggestions(for: Array(payload.releaseGroups.prefix(25)))
+        let suggestions = try await coverArtSuggestions(for: Array(payload.releaseGroups.prefix(25)))
         var seen = Set<String>()
         return suggestions
             .filter { seen.insert($0.imageURL.absoluteString).inserted }
@@ -205,7 +227,9 @@ enum ArtworkSearchService {
                     releaseGroups.append(releaseGroup)
                 }
             } catch {
-                firstError = firstError ?? error
+                try Task.checkCancellation()
+                firstError = error
+                break
             }
         }
         if releaseGroups.isEmpty, let firstError {
@@ -213,34 +237,35 @@ enum ArtworkSearchService {
         }
 
         let candidateGroups = Array(releaseGroups.prefix(25))
-        return await coverArtSuggestions(for: candidateGroups)
+        let covers = try await coverArtSuggestions(for: candidateGroups)
+        if covers.isEmpty, let firstError { throw firstError }
+        return covers
     }
 
-    private static func coverArtSuggestions(for releaseGroups: [MusicBrainzReleaseGroup]) async -> [ArtworkSearchSuggestion] {
+    private static func coverArtSuggestions(for releaseGroups: [MusicBrainzReleaseGroup]) async throws -> [ArtworkSearchSuggestion] {
         var suggestions: [ArtworkSearchSuggestion] = []
+        var failed = false
         let batchSize = 4
         for batchStart in stride(from: 0, to: releaseGroups.count, by: batchSize) {
-            guard !Task.isCancelled else { return [] }
+            try Task.checkCancellation()
             let batchEnd = min(batchStart + batchSize, releaseGroups.count)
-            let batch = releaseGroups[batchStart..<batchEnd]
-            let batchSuggestions = await withTaskGroup(of: [ArtworkSearchSuggestion].self) { group in
-                for releaseGroup in batch {
-                    group.addTask {
-                        await coverArtSuggestions(for: releaseGroup)
-                    }
+            await withTaskGroup(of: [ArtworkSearchSuggestion]?.self) { group in
+                for releaseGroup in releaseGroups[batchStart..<batchEnd] {
+                    group.addTask { await coverArtSuggestions(for: releaseGroup) }
                 }
-                var result: [ArtworkSearchSuggestion] = []
-                for await groupResult in group {
-                    result.append(contentsOf: groupResult)
+                for await result in group {
+                    if let result { suggestions.append(contentsOf: result) }
+                    else { failed = true }
                 }
-                return result
             }
-            suggestions.append(contentsOf: batchSuggestions)
         }
+        try Task.checkCancellation()
+        if failed && suggestions.isEmpty { throw ArtworkSearchError.invalidResponse }
         return suggestions
     }
 
-    private static func coverArtSuggestions(for releaseGroup: MusicBrainzReleaseGroup) async -> [ArtworkSearchSuggestion] {
+    // A missing archive entry is normal. A failed request makes a negative result inconclusive.
+    private static func coverArtSuggestions(for releaseGroup: MusicBrainzReleaseGroup) async -> [ArtworkSearchSuggestion]? {
         guard let url = URL(string: "https://coverartarchive.org/release-group/\(releaseGroup.id)") else { return [] }
         do {
             let payload: CoverArtArchiveResponse = try await decode(url, userAgent: true)
@@ -257,8 +282,10 @@ enum ArtworkSearchService {
                     imageURL: imageURL
                 )
             }
-        } catch {
+        } catch ArtworkSearchError.missingCover {
             return []
+        } catch {
+            return nil
         }
     }
 
@@ -267,9 +294,6 @@ enum ArtworkSearchService {
         userAgent: Bool = false,
         rateLimitedMusicBrainz: Bool = false
     ) async throws -> T {
-        if rateLimitedMusicBrainz {
-            try await MusicBrainzRequestLimiter.shared.waitTurn()
-        }
         var request = URLRequest(url: url, timeoutInterval: 20)
         if userAgent {
             request.setValue(
@@ -277,9 +301,28 @@ enum ArtworkSearchService {
                 forHTTPHeaderField: "User-Agent"
             )
         }
-        let (data, response) = try await URLSession.shared.data(for: request)
-        guard let http = response as? HTTPURLResponse, (200..<300).contains(http.statusCode) else { throw ArtworkSearchError.invalidResponse }
-        return try JSONDecoder().decode(T.self, from: data)
+        let limiter = MusicBrainzRequestLimiter.shared
+        let retryLimit = rateLimitedMusicBrainz ? 2 : 0
+        for attempt in 0...retryLimit {
+            if rateLimitedMusicBrainz { try await limiter.waitTurn() }
+            try Task.checkCancellation()
+            do {
+                let (data, response) = try await URLSession.shared.data(for: request)
+                guard let http = response as? HTTPURLResponse else { throw ArtworkSearchError.invalidResponse }
+                if !rateLimitedMusicBrainz && http.statusCode == 404 { throw ArtworkSearchError.missingCover }
+                if rateLimitedMusicBrainz && [408, 429, 500, 502, 503, 504].contains(http.statusCode) {
+                    await limiter.backOff(attempt: attempt, retryAfter: http.value(forHTTPHeaderField: "Retry-After"))
+                    guard attempt < retryLimit else { throw ArtworkSearchError.invalidResponse }
+                    continue
+                }
+                guard (200..<300).contains(http.statusCode) else { throw ArtworkSearchError.invalidResponse }
+                return try JSONDecoder().decode(T.self, from: data)
+            } catch let error as URLError where attempt < retryLimit &&
+                [.timedOut, .networkConnectionLost, .cannotConnectToHost, .dnsLookupFailed].contains(error.code) {
+                await limiter.backOff(attempt: attempt, retryAfter: nil)
+            }
+        }
+        throw ArtworkSearchError.invalidResponse
     }
 
     private static func relevance(
@@ -476,11 +519,13 @@ enum ArtworkSearchService {
 }
 
 enum ArtworkSearchError: LocalizedError {
+    case missingCover
     case invalidResponse
     case invalidImage
 
     var errorDescription: String? {
         switch self {
+        case .missingCover: "No cover is available for this release."
         case .invalidResponse: "The artwork service did not return a usable response."
         case .invalidImage: "The selected result was not a valid image."
         }
@@ -526,7 +571,7 @@ actor StreamingArtworkCache {
     private let maximumCachedEntries = 256
     private let maximumCachedBytes = 32 * 1_048_576
     private var misses = Set<String>()
-    private var inFlight: [String: Task<Data?, Never>] = [:]
+    private var inFlight: [String: Task<Data?, Error>] = [:]
     private let diskDirectory: URL
 
     init() {
@@ -599,7 +644,7 @@ actor StreamingArtworkCache {
                 cache(data, for: key)
                 return data
             }
-            if let task = inFlight[key], let data = await task.value { return data }
+            if let task = inFlight[key] { return try? await task.value }
         }
         guard allowSearch, !Task.isCancelled else { return nil }
         return await artwork(artist: track.owner, album: track.album, trackQueries: [track])
@@ -621,11 +666,11 @@ actor StreamingArtworkCache {
             return cached
         }
         if misses.contains(key) { return nil }
-        if let task = inFlight[key] { return await task.value }
+        if let task = inFlight[key] { return try? await task.value }
 
-        let task = Task<Data?, Never> {
-            if let data = await Self.firstUsableImage(
-                from: try? await ArtworkSearchService.search(artist: artist, album: album)
+        let task = Task<Data?, Error> {
+            if let data = try await Self.firstUsableImage(
+                from: try await ArtworkSearchService.search(artist: artist, album: album)
             ) {
                 return data
             }
@@ -651,8 +696,8 @@ actor StreamingArtworkCache {
                 if album == nil,
                    !candidateAlbum.isEmpty,
                    searchedAlbums.insert(candidateAlbum).inserted,
-                   let data = await Self.firstUsableImage(
-                       from: try? await ArtworkSearchService.search(
+                   let data = try await Self.firstUsableImage(
+                       from: try await ArtworkSearchService.search(
                            artist: query.artist,
                            album: candidateAlbum,
                            albumArtist: query.albumArtist
@@ -663,8 +708,8 @@ actor StreamingArtworkCache {
 
                 guard !query.title.isEmpty,
                       searchedArtists.insert([query.artist, query.albumArtist]).inserted else { continue }
-                if let data = await Self.firstUsableImage(
-                    from: try? await ArtworkSearchService.search(
+                if let data = try await Self.firstUsableImage(
+                    from: try await ArtworkSearchService.search(
                         artist: query.artist,
                         album: album,
                         albumArtist: query.albumArtist
@@ -676,8 +721,9 @@ actor StreamingArtworkCache {
             return nil
         }
         inFlight[key] = task
-        let data = await task.value
-        inFlight[key] = nil
+        defer { inFlight[key] = nil }
+        // Do not remember a provider outage as a missing cover.
+        guard case .success(let data) = await task.result else { return nil }
 
         if let data {
             seed(
@@ -736,14 +782,14 @@ actor StreamingArtworkCache {
         return diskDirectory.appendingPathComponent(digest).appendingPathExtension("artwork")
     }
 
-    private static func firstUsableImage(from suggestions: [ArtworkSearchSuggestion]?) async -> Data? {
-        guard let suggestions else { return nil }
+    private static func firstUsableImage(from suggestions: [ArtworkSearchSuggestion]) async throws -> Data? {
+        guard !suggestions.isEmpty else { return nil }
         for suggestion in suggestions.prefix(24) {
             if let data = try? await ArtworkSearchService.imageData(from: suggestion.imageURL) {
                 return data
             }
         }
-        return nil
+        throw ArtworkSearchError.invalidImage
     }
 
     private static func key(artist: String, album: String?) -> String {
