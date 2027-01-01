@@ -2878,15 +2878,33 @@ private struct GainAnalysisControls: View {
     }
 
     enum Target {
-        case song(Track), album(Album), missing
+        case song(Track), album(Album), missing, queue([Track])
 
         var title: String {
             switch self {
             case .song(let track): return track.title
             case .album(let album): return album.title
             case .missing: return String(localized: "Analyze missing results in library")
+            case .queue: return String(localized: "Analyze current queue")
             }
         }
+    }
+
+    private var analysisActions: [MeiKyoActionMenu<Text>.Action] {
+        let queue = MeiKyoActionMenu<Text>.Action("Analyze current queue", "music.note.list") {
+            target = .queue(player.queue)
+            showingConfirmation = true
+        }
+        if library.tracks.isEmpty { return [queue] }
+        return [
+            .init("Analyze missing results in library", "waveform") {
+                target = .missing
+                showingConfirmation = true
+            },
+            queue,
+            .init("Choose an album", "square.stack") { picker = .album },
+            .init("Choose a song", "music.note") { picker = .song }
+        ]
     }
 
     var body: some View {
@@ -2905,18 +2923,11 @@ private struct GainAnalysisControls: View {
                 Button(LocalizedStringKey(job.cancelling ? "Cancelling…" : "Cancel analysis")) { job.cancel() }
                     .disabled(job.cancelling)
             } else {
-                MeiKyoActionMenu(actions: [
-                    .init("Analyze missing results in library", "waveform") {
-                        target = .missing
-                        showingConfirmation = true
-                    },
-                    .init("Choose an album", "square.stack") { picker = .album },
-                    .init("Choose a song", "music.note") { picker = .song }
-                ]) {
+                MeiKyoActionMenu(actions: analysisActions) {
                     Text("Analyze local music")
                 }
-                .disabled(library.tracks.isEmpty)
-                if library.tracks.isEmpty {
+                .disabled(library.tracks.isEmpty && player.queue.isEmpty)
+                if library.tracks.isEmpty && player.queue.isEmpty {
                     Text("Add music to your local library first.").font(.caption)
                 }
                 if let p = job.progress {
@@ -2936,15 +2947,16 @@ private struct GainAnalysisControls: View {
         }
         .sheet(isPresented: $showingConfirmation, onDismiss: { target = nil }) {
             GainAnalysisConfirmation(
-                title: target?.title ?? "",
+                target: target,
                 onCancel: {
                     showingConfirmation = false
                     target = nil
                 },
-                onStart: {
+                onStart: { queueGroups in
                     guard let selection = target else { return }
                     showingConfirmation = false
                     switch selection {
+                    case .queue: library.startGainAnalysis(queueGroups, album: false, player: player)
                     case .song(let track): library.startGainAnalysis([[track]], album: false, player: player)
                     case .album(let album): library.startGainAnalysis([album.tracks], album: true, player: player)
                     case .missing: library.startGainAnalysis(library.catalogAlbums().map(\.tracks), album: true, player: player)
@@ -3010,20 +3022,39 @@ private struct GainAnalysisPicker: View {
 
 
 private struct GainAnalysisConfirmation: View {
-    let title: String
+    @EnvironmentObject private var library: LibraryStore
+    let target: GainAnalysisControls.Target?
+    @State private var groups: [[Track]]?
     let onCancel: () -> Void
-    let onStart: () -> Void
+    let onStart: ([[Track]]) -> Void
+
+    private var canStart: Bool {
+        if case .queue = target { return groups?.isEmpty == false }
+        return target != nil
+    }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 18) {
             Text("Start ReplayGain Analysis?")
                 .font(.title2.bold())
                 .foregroundStyle(.white)
-            Text(verbatim: title)
+            Text(verbatim: target?.title ?? "")
                 .font(.headline)
                 .foregroundStyle(.white.opacity(0.82))
             ScrollView { VStack(alignment: .leading, spacing: 12) {
-            Text("Plug in your phone before analyzing music. Decoding audio can use a lot of battery and warm up your phone.")
+                if case .queue(let queue) = target {
+                    if queue.isEmpty {
+                        Text("The playback queue is empty.")
+                    } else if let groups {
+                        if groups.isEmpty { Text("No local copies are available for this queue.") }
+                        else {
+                            Text(String(format:String(localized:"Unique local files: %lld of %lld queue entries"),
+                                        Int64(groups.count),Int64(queue.count))).bold()
+                        }
+                        Text("Track gain only. Repeats and streaming-only songs are skipped. Nothing is downloaded.")
+                    } else { ProgressView("Finding matching tracks…") }
+                }
+                Text("Plug in your phone before analyzing music. Decoding audio can use a lot of battery and warm up your phone.")
                 .foregroundStyle(.white.opacity(0.82))
                 Text("Keep MeiKyo open. Completed results are saved in the app and reused on later runs. Music files stay unchanged. Album gain needs every song on the album. ReplayGain stays at your chosen setting.")
             } }
@@ -3032,7 +3063,8 @@ private struct GainAnalysisConfirmation: View {
                 Button("Cancel", action: onCancel)
                     .buttonStyle(.bordered)
                     .tint(.white)
-                Button("Start analysis", action: onStart)
+                Button("Start analysis") { onStart(groups ?? []) }
+                    .disabled(!canStart)
                     .buttonStyle(.borderedProminent)
                     .tint(Color(red: 0, green: 0.4, blue: 0.6))
             }
@@ -3041,7 +3073,17 @@ private struct GainAnalysisConfirmation: View {
         .padding(24)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         .background(MeiKyoMenuStyle.surface.ignoresSafeArea())
+        .foregroundStyle(.white)
         .preferredColorScheme(.dark)
+        .task {
+            guard case .queue(let queue) = target, !queue.isEmpty else { return }
+            let local = library.tracks
+            let worker = Task.detached(priority:.userInitiated) {
+                try QueueGainSelection.groups(queue:queue,library:local)
+            }
+            let result = await withTaskCancellationHandler { try? await worker.value } onCancel: { worker.cancel() }
+            if !Task.isCancelled { groups = result }
+        }
     }
 }
 

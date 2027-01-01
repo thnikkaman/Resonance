@@ -1,5 +1,12 @@
 # Resonance verified project state
 
+## Queue ReplayGain analysis
+
+Settings → Playback → ReplayGain analysis → Analyze local music → Analyze current queue captures the full queue at selection. Confirmation shows the eligible file count. The background task measures track gain only, reuses prior results and leaves album gain and queue order intact. It skips duplicate paths and uses matching downloads by ID or compatible metadata. Streaming-only entries never trigger a transfer.
+
+Baseline and rollback 0cc992b. QueueGainChecks passed. An isolated WAV and FLAC run measured two files, skipped a tagged file and skipped all three on repeat. Cancellation passed and checksums remained unchanged. Both Debug builds, Swift parsing, signatures and five compiled menu translations passed. Legacy regression gate rejected detached main. Verified signed iPhone update 1.2.3 (410) with unchanged database and cache sizes and timestamps. Project default remains 1.2.1 (373). Phone UI confirmation pending. No Apple upload.
+
+
 ## Local playback preference
 
 Both libraries Smart Playlists and Personalized Mixes prefer an indexed local file by download UUID first, then by compatible metadata. The local track keeps its URL, tags and artwork. Combined Smart Playlists retain remote favorites and the latest play date and higher play count. An explicit local rating takes precedence there. Explicit Local and Streaming playlists keep their selected source. Refresh results to rebuild a list after downloading. Existing queues stay unchanged.

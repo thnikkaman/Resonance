@@ -2180,6 +2180,37 @@ final class LibraryStore: ObservableObject {
     ]
 }
 
+enum QueueGainSelection {
+    // Work on immutable snapshots. Only build a lookup for songs that need a local copy.
+    static func groups(queue: [Track], library: [Track]) throws -> [[Track]] {
+        var wanted = Set<UUID>(), keys = Set<SongKey>()
+        for track in queue where track.fileURL?.isFileURL != true {
+            try Task.checkCancellation()
+            wanted.insert(track.id)
+            if let key = SongKey(track) { keys.insert(key) }
+        }
+        var byID = [UUID:Track](), byKey = [SongKey:[Track]]()
+        if !wanted.isEmpty {
+            for track in library where track.fileURL?.isFileURL == true {
+                try Task.checkCancellation()
+                if wanted.contains(track.id) { byID[track.id] = track }
+                if let key = SongKey(track), keys.contains(key) { byKey[key,default:[]].append(track) }
+            }
+        }
+        var seen = Set<URL>(), result = [[Track]]()
+        for track in queue {
+            try Task.checkCancellation()
+            let local = track.fileURL?.isFileURL == true ? track : byID[track.id] ?? SongKey(track).flatMap { key in
+                byKey[key]?.first { SongKey.compatible(track.trackNumber,$0.trackNumber) }
+            }
+            guard let local, let url = local.fileURL, seen.insert(url.standardizedFileURL).inserted else { continue }
+            // Start measuring promptly instead of reading every header before the first song.
+            result.append([local])
+        }
+        return result
+    }
+}
+
 struct GainAnalysisProgress: Sendable {
     var total = 0
     var completed = 0
