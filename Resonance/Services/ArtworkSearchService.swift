@@ -110,8 +110,15 @@ enum ArtworkSearchService {
         )
     }
 
-    static func searchMusicBrainzArchive(query: String) async throws -> [ArtworkSearchSuggestion] {
-        let query = query.trimmingCharacters(in: .whitespacesAndNewlines)
+    static func archiveQuery(artist: String, album: String) -> String {
+        [("artist", artist), ("releasegroup", album)].compactMap { field, input in
+            let value = input.trimmingCharacters(in: .whitespacesAndNewlines)
+            return value.isEmpty ? nil : "\(field):\"\(musicBrainzLiteral(value))\""
+        }.joined(separator: " AND ")
+    }
+
+    static func searchMusicBrainzArchive(artist: String, album: String) async throws -> [ArtworkSearchSuggestion] {
+        let query = archiveQuery(artist: artist, album: album)
         guard !query.isEmpty else { return [] }
 
         var components = URLComponents(string: "https://musicbrainz.org/ws/2/release-group")!
@@ -129,8 +136,14 @@ enum ArtworkSearchService {
         var seen = Set<String>()
         return suggestions
             .filter { seen.insert($0.imageURL.absoluteString).inserted }
+            .map { item in
+                var ranked = item
+                ranked.relevance = relevance(item, artist: artist, albumArtist: nil, album: album)
+                return ranked
+            }
             .sorted {
-                $0.title.localizedStandardCompare($1.title) == .orderedAscending
+                if $0.relevance != $1.relevance { return $0.relevance > $1.relevance }
+                return $0.title.localizedStandardCompare($1.title) == .orderedAscending
             }
     }
 
@@ -175,6 +188,7 @@ enum ArtworkSearchService {
         var seenReleaseGroupIDs = Set<String>()
         var firstError: Error?
         for query in queries {
+            try Task.checkCancellation()
             var components = URLComponents(string: "https://musicbrainz.org/ws/2/release-group")!
             components.queryItems = [
                 URLQueryItem(name: "query", value: query),
@@ -206,6 +220,7 @@ enum ArtworkSearchService {
         var suggestions: [ArtworkSearchSuggestion] = []
         let batchSize = 4
         for batchStart in stride(from: 0, to: releaseGroups.count, by: batchSize) {
+            guard !Task.isCancelled else { return [] }
             let batchEnd = min(batchStart + batchSize, releaseGroups.count)
             let batch = releaseGroups[batchStart..<batchEnd]
             let batchSuggestions = await withTaskGroup(of: [ArtworkSearchSuggestion].self) { group in

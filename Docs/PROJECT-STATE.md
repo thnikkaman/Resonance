@@ -1,5 +1,11 @@
 # Resonance verified project state
 
+## MusicBrainz artist and album fields
+
+Online artwork search uses editable Artist and Album fields. Prefill with album artist when available for an album, otherwise use the artist. Manual queries combine both fields or use the one supplied. Rank matches by relevance. Retry uses current inputs. Request identity protects against stale results. Editing search terms leaves tags unchanged.
+
+Installed Debug 1.2.3 (410) in place on iPhone 17 Pro. CoreDevice verified the new installation and unchanged database and cache sizes and timestamps. Swift parsing, both builds, signatures, combined and single field queries, whitespace and escaping checks passed. Mock responses ranked Kolm’s Yūgen first. The legacy branch guard blocked ProjectStateCheck and RegressionChecks. Live provider and UI verification remain open. Rollback 1c4b91b.
+
 ## Mini-player border
 
 The mini-player and its side handle use the resolved text color at full opacity. Border width, gestures and playback are unchanged.

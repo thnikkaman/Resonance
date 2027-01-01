@@ -26,6 +26,9 @@ struct OnlineArtworkSearchSheet: View {
         self.artist = artist
         self.albumArtist = albumArtist
         self.album = album
+        let owner = albumArtist?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        _searchArtist = State(initialValue: album != nil && !owner.isEmpty ? owner : artist)
+        _searchAlbum = State(initialValue: album ?? "")
         self.stagesSelection = stagesSelection
         self.onApplyToApp = onApplyToApp
         self.onSaveToFiles = onSaveToFiles
@@ -39,10 +42,18 @@ struct OnlineArtworkSearchSheet: View {
     @State private var isLoading = true
     @State private var isSaving = false
     @State private var errorMessage: String?
-    @State private var archiveSearchQuery = ""
+    private enum Field { case artist, album }
+    private struct Search: Identifiable {
+        let id = UUID()
+        let artist: String
+        let album: String
+        let automatic: Bool
+    }
+    @State private var searchArtist: String
+    @State private var searchAlbum: String
+    @State private var request: Search?
     @State private var showingProviderNotice = false
-    @State private var hasStartedSearch = false
-    @FocusState private var isArchiveSearchFocused: Bool
+    @FocusState private var focusedField: Field?
 
     var body: some View {
         NavigationStack {
@@ -59,9 +70,8 @@ struct OnlineArtworkSearchSheet: View {
                                 systemImage: "photo.on.rectangle.angled",
                                 description: Text(noArtworkDescription)
                             )
-                            Button("Try Again") {
-                                Task { await search() }
-                            }
+                            Button("Try Again") { submit() }
+                            .disabled(!canSearch)
                             .buttonStyle(.borderedProminent)
                         }
                         .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -112,7 +122,7 @@ struct OnlineArtworkSearchSheet: View {
                 }
                 ToolbarItemGroup(placement: .keyboard) {
                     Spacer()
-                    Button("Done") { isArchiveSearchFocused = false }
+                    Button("Done") { focusedField = nil }
                 }
             }
             .alert("Artwork Search", isPresented: Binding(
@@ -128,93 +138,102 @@ struct OnlineArtworkSearchSheet: View {
             } message: {
                 Text(OnlineArtworkProviderNotice.message)
             }
-            .task { await beginSearch() }
-            .simultaneousGesture(
-                TapGesture().onEnded { isArchiveSearchFocused = false }
-            )
+            .onAppear {
+                guard request == nil else { return }
+                if settings.musicBrainzArtworkNoticeAcknowledged {
+                    submit(automatic: true)
+                } else {
+                    showingProviderNotice = true
+                }
+            }
+            .task(id: request?.id) {
+                if let request { await search(request) }
+            }
         }
         .tint(settings.accentColor)
     }
 
-    private func beginSearch() async {
-        guard !hasStartedSearch else { return }
+    private func acknowledgeProviderNotice() {
+        settings.musicBrainzArtworkNoticeAcknowledged = true
+        submit(automatic: true)
+    }
+
+    private var canSearch: Bool {
+        !searchArtist.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ||
+        !searchAlbum.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+    }
+
+    private func submit(automatic: Bool = false) {
         guard settings.musicBrainzArtworkNoticeAcknowledged else {
             showingProviderNotice = true
             return
         }
-        hasStartedSearch = true
-        await search()
-    }
-
-    private func acknowledgeProviderNotice() {
-        settings.musicBrainzArtworkNoticeAcknowledged = true
-        guard !hasStartedSearch else { return }
-        hasStartedSearch = true
-        Task { await search() }
-    }
-
-    private func search() async {
+        focusedField = nil
+        guard canSearch else { isLoading = false; return }
+        let title = searchAlbum.trimmingCharacters(in: .whitespacesAndNewlines)
+        let name = searchArtist.trimmingCharacters(in: .whitespacesAndNewlines)
+        if isLoading, let request, request.artist == name, request.album == title { return }
         isLoading = true
+        request = Search(artist: name, album: title, automatic: automatic && !title.isEmpty)
+    }
+
+    private func search(_ input: Search) async {
+        guard request?.id == input.id else { return }
+        suggestions.removeAll()
         unavailableSuggestionIDs.removeAll()
         unavailableProviders.removeAll()
+        defer { if request?.id == input.id { isLoading = false } }
         do {
-            let report = try await ArtworkSearchService.searchReport(
-                artist: artist,
-                album: album,
-                albumArtist: albumArtist
-            )
+            let report: ArtworkSearchReport
+            if input.automatic {
+                report = try await ArtworkSearchService.searchReport(
+                    artist: artist, album: album, albumArtist: albumArtist
+                )
+            } else {
+                let results = try await ArtworkSearchService.searchMusicBrainzArchive(
+                    artist: input.artist, album: input.album
+                )
+                report = ArtworkSearchReport(suggestions: results, unavailableProviders: [])
+            }
+            guard !Task.isCancelled, request?.id == input.id else { return }
             suggestions = report.suggestions
             unavailableProviders = report.unavailableProviders
             selectedSuggestionID = suggestions.first?.id
             recommendedSuggestionID = suggestions.first?.id
-            isLoading = false
         } catch {
-            isLoading = false
-            errorMessage = error.localizedDescription
-        }
-    }
-
-    private func searchArchive() async {
-        let query = archiveSearchQuery.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !query.isEmpty else {
-            errorMessage = "Enter an artist, album, or other MusicBrainz search term."
-            return
-        }
-        isLoading = true
-        suggestions.removeAll()
-        unavailableSuggestionIDs.removeAll()
-        unavailableProviders.removeAll()
-        do {
-            suggestions = try await ArtworkSearchService.searchMusicBrainzArchive(query: query)
-            selectedSuggestionID = suggestions.first?.id
-            recommendedSuggestionID = suggestions.first?.id
-            isLoading = false
-        } catch {
-            isLoading = false
+            guard !Task.isCancelled, request?.id == input.id else { return }
             errorMessage = error.localizedDescription
         }
     }
 
     private var archiveSearchBar: some View {
-        HStack(spacing: 8) {
-            TextField("Search MusicBrainz artwork", text: $archiveSearchQuery)
-                .textFieldStyle(.roundedBorder)
-                .focused($isArchiveSearchFocused)
-                .textInputAutocapitalization(.words)
-                .autocorrectionDisabled()
-                .submitLabel(.search)
-                .onSubmit {
-                    isArchiveSearchFocused = false
-                    Task { await searchArchive() }
+        HStack(spacing: 10) {
+            Grid(alignment: .leading, horizontalSpacing: 10, verticalSpacing: 6) {
+                GridRow {
+                    Text("Artist")
+                    TextField("Artist", text: $searchArtist)
+                        .focused($focusedField, equals: .artist)
+                        .submitLabel(.next)
+                        .onSubmit { focusedField = .album }
                 }
-            Button {
-                isArchiveSearchFocused = false
-                Task { await searchArchive() }
-            } label: {
-                Image(systemName: "magnifyingglass")
-                    .accessibilityLabel("Search MusicBrainz artwork")
+                GridRow {
+                    Text("Album")
+                    TextField("Album", text: $searchAlbum)
+                        .focused($focusedField, equals: .album)
+                        .submitLabel(.search)
+                        .onSubmit { submit() }
+                }
             }
+            .textFieldStyle(.roundedBorder)
+            .textInputAutocapitalization(.words)
+            .autocorrectionDisabled()
+            Button { submit() } label: {
+                Image(systemName: "magnifyingglass")
+                    .frame(minWidth: 28, minHeight: 32)
+            }
+            .accessibilityLabel("Search MusicBrainz artwork")
             .buttonStyle(.borderedProminent)
+            .disabled(!canSearch || isSaving)
         }
         .padding(.horizontal)
         .padding(.vertical, 8)
