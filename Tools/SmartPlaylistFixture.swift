@@ -56,6 +56,32 @@ import Foundation
         precondition(!SmartRule(field:14,op:.GT,value:"48000").matches(stream[0],now:now))
         precondition(!SmartRule(field:15,op:.LT,value:"32").matches(local[0],now:now))
         precondition(SmartRule(field:7,op:.RANGE,value:"1980",upper:"1990").matches(local[0],now:now))
+        // A download retains the server UUID, even after local file tags change.
+        let downloaded = Track(id:other.id,title:"Edited",artist:"Guest",albumArtist:"Group",
+                               album:"Local edition",fileURL:URL(fileURLWithPath:"/edited.flac"))
+        library.tracks = [b, downloaded, a]
+        let mostPlayed = SmartList.templates[1]
+        let byID = try rows()
+        precondition(byID.count == 3 && mostPlayed.evaluate(byID,now:now).first == downloaded)
+        precondition(byID[1].history.rating == 5 && byID[1].history.count == 4)
+        library.tracks = [downloaded]
+        let smartQueue = mostPlayed.evaluate(try rows(),now:now)
+        precondition(smartQueue == [downloaded] && smartQueue[0].fileURL?.isFileURL == true)
+        let mix = PersonalizedMix(kind:.favorites)
+        let picks = try mix.select(store.snapshot(library,remote,player),variation:0,now:now)
+        precondition(picks == [downloaded] && picks[0].remoteArtworkSource == nil)
+        let streaming = try rows(2)
+        precondition(streaming[0].track.isRemote && streaming[0].downloaded)
+        let localOnly = try rows(1)
+        precondition(localOnly[0].history.count == 0 && localOnly[0].history.rating == nil)
+        library.tracks = [b]
+        let differentDisc = try rows()
+        precondition(differentDisc.count == 2 && differentDisc[1].track.isRemote)
+        library.tracks = [b,a,c]
+        let byTags = mostPlayed.evaluate(try rows(),now:now)
+        precondition(byTags.first == a && byTags.first?.fileURL?.isFileURL == true)
+        precondition(smartQueue == [downloaded])
+        print("PASS local download ID before tags, imported files, separate discs, streaming-only and queue stability")
         let genre = SmartRule(field:4,op:.CONTAINS,value:" Prog ")
         let custom = SmartList(name:"Prog",rules:[genre])
         store.save(custom)

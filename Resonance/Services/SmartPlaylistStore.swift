@@ -183,11 +183,11 @@ struct SmartAudio: Codable, Hashable, Sendable {
 struct SmartRow: Sendable {
     let track: Track
     let added: Date?
-    let history: SmartHistory
+    var history: SmartHistory
     let genres: [String]
     let format: String
     let audio: SmartAudio
-    let favorite: Bool
+    var favorite: Bool
     let book: Bool
     let downloaded: Bool
 }
@@ -204,14 +204,19 @@ struct SmartSnapshot: Sendable {
     let details: [UUID:SmartAudio]
 
     func rows(source: Int, mixing: Bool = false) throws -> [SmartRow] {
-        var index = [SongKey:[Int]]()
+        var localIDs = [UUID:Int]()
+        var index = [SongKey:[(number:Int,row:Int)]]()
         var rows = [SmartRow]()
-        func append(_ track: Track, _ item: RemoteTrackItem?, _ downloaded: Bool) {
+        func facts(_ track: Track, _ item: RemoteTrackItem?) -> SmartHistory {
             var h = history[SmartPlaylistStore.key(track,scope:scope)] ?? SmartHistory()
             let last = item == nil ? recent[track.id] : item?.lastPlayed
             if let last { h.last = max(last,h.last ?? last) }
             h.count = max(h.count,item?.playCount ?? 0,h.last == nil ? 0 : 1)
             if h.rating == nil { h.rating = item?.userRating }
+            return h
+        }
+        func append(_ track: Track, _ item: RemoteTrackItem?, _ downloaded: Bool) {
+            let h = facts(track,item)
             let tags = (item?.genres ?? []) + [track.genre ?? ""]
             let ext = item?.fileExtension ?? (item == nil ? track.fileURL?.pathExtension : nil) ?? ""
             let key = AudiobookAlbumSelection.key(albumArtist:track.albumArtist,album:track.album)
@@ -226,17 +231,35 @@ struct SmartSnapshot: Sendable {
         }
         for t in local where t.fileURL?.isFileURL == true {
             try Task.checkCancellation()
-            if !mixing, let k = SongKey(t) { index[k,default:[]].append(t.trackNumber) }
+            if !mixing && source != 1 {
+                // Streaming-only rules use the match for availability, never for playback.
+                localIDs[t.id] = rows.count
+                if let k = SongKey(t) { index[k,default:[]].append((t.trackNumber,rows.count)) }
+            }
             if source != 2 { append(t,nil,true) }
         }
         if source != 1 {
             for item in remote where item.streamURL.scheme != "resonance-cache" {
                 try Task.checkCancellation()
-                let present = !mixing && SongKey(item).flatMap { index[$0] }?.contains { SongKey.compatible($0,item.trackNumber) } == true
-                if source == 0 && present { continue }
+                // Downloads inherit the server UUID even if embedded tags differ.
+                let match = mixing ? nil : localIDs[item.id] ?? SongKey(item).flatMap { key in
+                    index[key]?.first { SongKey.compatible($0.number,item.trackNumber) }?.row
+                }
+                if source == 0, let match {
+                    // Keep local playback, artwork and file facts. Preserve remote reasons
+                    // for recommending the recording without adding duplicate plays.
+                    let remoteHistory = facts(item.asTrack(artworkData:nil),item)
+                    var h = rows[match].history
+                    if let date = remoteHistory.last { h.last = max(h.last ?? date,date) }
+                    h.count = max(h.count,remoteHistory.count)
+                    if h.rating == nil { h.rating = remoteHistory.rating }
+                    rows[match].history = h
+                    if item.isFavorite { rows[match].favorite = true }
+                    continue
+                }
                 var track = item.asTrack(artworkData:nil)
                 track.remoteArtworkSource = RemoteArtworkSource(url:item.artworkURL,base64:item.artworkBase64)
-                append(track,item,present)
+                append(track,item,match != nil)
             }
         }
         return rows
@@ -419,18 +442,26 @@ struct PersonalizedMix: Hashable, Sendable {
     func select(_ snapshot: SmartSnapshot, variation: Int, now: Date, zone: TimeZone = .current) throws -> [Track] {
         // Keep both sources until their preference signals have been combined.
         var seen = Set<String>(), copies = [SongKey:[Int]](), songs = [Song]()
+        var localIDs = [UUID:Int]()
         for row in try snapshot.rows(source:0, mixing:true) {
             try Task.checkCancellation()
             let t = row.track
             guard seen.insert(SmartPlaylistStore.key(t,scope:snapshot.scope)).inserted,
                   !row.book, !row.genres.contains(where:RadioArtist.isBook) else { continue }
+            let local = t.fileURL?.isFileURL == true
+            if !local, let i = localIDs[t.id] {
+                songs[i].merge(row)
+                continue
+            }
             if let k = SongKey(t) {
                 if let i = copies[k]?.first(where:{ SongKey.compatible(songs[$0].track.trackNumber,t.trackNumber) }) {
+                    if local { localIDs[t.id] = i }
                     songs[i].merge(row)
                     continue
                 }
                 copies[k,default:[]].append(songs.count)
             }
+            if local { localIDs[t.id] = songs.count }
             var song = Song(track:t,artist:RadioArtist.key(t.artist),genre:SongKey.normalized(t.genre ?? ""))
             song.merge(row)
             songs.append(song)

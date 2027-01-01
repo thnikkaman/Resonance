@@ -1,5 +1,12 @@
 # Resonance work queue
 
+## Local playback preference
+
+Both libraries Smart Playlists and Personalized Mixes prefer an indexed local file by download UUID first, then by compatible metadata. The local track keeps its URL, tags and artwork. Combined Smart Playlists retain remote favorites and the latest play date and higher play count. An explicit local rating takes precedence there. Explicit Local and Streaming playlists keep their selected source. Refresh results to rebuild a list after downloading. Existing queues stay unchanged.
+
+Baseline and rollback f88b38b. SmartPlaylistChecks passed all 14 reference orders plus changed tags, competing matches, separate discs, source selection and queue stability. Swift parsing and both Debug builds passed. The legacy regression gate still rejects detached main. Verified signed in-place installation of 1.2.3 (410) on iPhone with unchanged database and cache sizes and timestamps. Project default remains 1.2.1 (373). No Apple upload or phone playback test.
+
+
 ## Personalized Mixes and song ratings
 
 Implemented the [Android 418 handoff](PERSONALIZED-MIXES.md). Both Personalized Mixes and Smart Playlists default to collapsed and remember separate choices. Seven mixes use the indexed local and streaming libraries on demand. Compatible recordings keep local playback and combine preferences. Artist Radio filters precomputed artist keys and preserves the selected seed on refresh. Ordinary smart rules and manual playlists remain separate. Missing-data reads require a user action. No automatic downloads.
