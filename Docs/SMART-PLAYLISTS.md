@@ -30,13 +30,13 @@ Use Both libraries and Match all. Recently Added and Recently Played show up to 
 
 Show **each song’s album art** in every track row inside smart, ordinary and server playlists, including results from **Both libraries**. Match Android 417’s shared `trackRow` layout from left to right:
 
-1. Track number or a bullet if unknown.
+1. **Smart Playlists** start with artwork. Omit the album track number, placeholder bullet and number column entirely, including in later batches. Do not substitute a playlist position. Ordinary and server playlists retain the album track number or a bullet if unknown. Album detail rows are unchanged.
 2. Circular album artwork, 58 pt square by default or 36 pt with Focus Album Art enabled. Fit the image without stretching. Leave 12 pt before the labels.
 3. Bold single-line title above an artist — album caption. Omit the separator when the album is unknown.
 
 Use the individual track’s artwork when available, then the album fallback. Reserve the artwork space while loading. Key asynchronous results by source and track identity so fast scrolling cannot put another song’s cover on a reused row. Tapping the thumbnail plays the row, just like tapping the title. The downward navigation gesture belongs to the large detail cover only.
 
-Verify with two albums that share a title but have different artists and covers, a song with unique artwork, and a mixed local and streaming playlist. Scroll away and back, then reopen the playlist and confirm every cover still matches its song.
+Check that built-in and custom smart lists put artwork at the leading padding even when the track has a number. Open that same track’s album and confirm the number still appears. Verify with two albums that share a title but have different artists and covers, a song with unique artwork, and a mixed local and streaming playlist. Scroll away and back, then reopen the playlist and confirm every cover still matches its song.
 
 ## Playlist navigation and artwork gestures
 
