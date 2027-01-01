@@ -254,7 +254,15 @@ private struct SmartResults: View {
                     let t = rows[i]
                     Button { play(t,in:rows) } label: {
                         HStack {
-                            Image(systemName:t.isRemote ? "cloud" : "music.note")
+                            let albumCover = t.isRemote ? nil : library.albumCover(t)
+                            CachedPagerArtwork(
+                                source: t.remoteArtworkSource,
+                                data: albumCover ?? t.artworkData,
+                                embedded: albumCover == nil && t.artworkIsEmbedded,
+                                size: settings.libraryThumbnailSize.points
+                            )
+                            .id(t.id)
+                            .accessibilityHidden(true)
                             VStack(alignment:.leading) { Text(verbatim:t.title); Text(verbatim:t.artist+" · "+t.album).font(.caption) }
                         }
                     }.buttonStyle(.plain).contextMenu { SmartRating(track:t) }

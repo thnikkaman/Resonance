@@ -1164,7 +1164,7 @@ private struct NowPlayingArtworkPager: View {
   }
 }
 
-private struct CachedPagerArtwork: View {
+struct CachedPagerArtwork: View {
   let source: RemoteArtworkSource?
   @State private var preview: (source: RemoteArtworkSource, data: Data)?
   let data: Data?

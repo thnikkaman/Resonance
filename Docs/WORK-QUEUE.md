@@ -1,5 +1,11 @@
 # Resonance work queue
 
+## Smart Playlist artwork
+
+Smart Playlist results now use the queue’s cached thumbnail view on the left, at the selected library thumbnail size. Local rows prefer an explicit album cover then track artwork. Streaming rows use their supplied remote source. The existing music note is the loading and missing-art placeholder. No playback or playlist evaluation changes.
+
+Debug 1.2.3 (410) installed in place on iPhone 17 Pro. CoreDevice confirmed a changed installation URL and unchanged database and cache sizes and timestamps. Project defaults unchanged. Swift parsing, SmartPlaylistChecks, both builds and signatures passed. The historical branch checks stopped on detached main. Visual verification of local and streaming artwork in Random 100 remains open. Rollback fa918d0.
+
 ## Smart Playlist Options correction
 
 The open playlist, row menu and long press share Edit Smart Playlist, Duplicate Smart Playlist, then Restore Defaults for presets or Delete Smart Playlist for custom lists. Manual reads are under Missing library data. Editing or restoring refreshes the current results. Duplicating leaves them in place. No playback or storage changes.
