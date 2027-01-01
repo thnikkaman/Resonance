@@ -1,5 +1,11 @@
 # Resonance work queue
 
+## Android 418 parity handoff for iOS
+
+[Personalized Mixes, Artist Radio search, favorites and gold star ratings](PERSONALIZED-MIXES.md) includes exact labels in five languages, the Android ranker, navigation, provider behavior and ordered test cases. Target the Android 418 RadioSearch behavior. iOS implementation and runtime validation are pending. Keep automatic offline downloads separate.
+
+SmartPlaylistStore owns mix inputs and SmartPlaylistViews owns presentation. Combine duplicate preference signals before preferring local playback. Verify all 14 fixture outputs, search selection and independent rating and favorite actions. Rollback point 039a050.
+
 ## Streaming artist plus signs
 
 The shared streaming name key preserves plus signs in Artists and Album Artists, including the final alphabet list. Queen and Queen+ now have distinct identities. Case and width differences still fold together. No file edits, local grouping changes or special cases for individual artists.

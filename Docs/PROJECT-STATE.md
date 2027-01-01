@@ -1,5 +1,11 @@
 # Resonance verified project state
 
+## Android 418 parity handoff for iOS
+
+[Personalized Mixes, Artist Radio search, favorites and gold star ratings](PERSONALIZED-MIXES.md) includes exact labels in five languages, the Android ranker, navigation, provider behavior and ordered test cases. Target the Android 418 RadioSearch behavior. iOS implementation and runtime validation are pending. Keep automatic offline downloads separate.
+
+Documentation only against 039a050. Tools/ProjectStateCheck.sh --source-only stopped on the legacy branch guard in the detached Windows checkout. No iOS project defaults, installed builds or release state changed.
+
 ## Streaming artist plus signs
 
 The shared streaming name key preserves plus signs in Artists and Album Artists, including the final alphabet list. Queen and Queen+ now have distinct identities. Case and width differences still fold together. No file edits, local grouping changes or special cases for individual artists.

@@ -1,0 +1,233 @@
+{
+  "nowEpochMs": 1800000000000,
+  "zone": "UTC",
+  "seedArtist": "Nova",
+  "columns": [
+    "id",
+    "artist",
+    "genre",
+    "daysAgoOrZeroIfNever",
+    "plays",
+    "stars",
+    "favorite"
+  ],
+  "rows": [
+    [
+      "A",
+      "Nova",
+      "Rock",
+      0,
+      0,
+      0,
+      false
+    ],
+    [
+      "B",
+      "Nova",
+      "Rock",
+      0,
+      0,
+      0,
+      false
+    ],
+    [
+      "C",
+      "Other",
+      "Rock",
+      0,
+      0,
+      0,
+      false
+    ],
+    [
+      "D",
+      "Old",
+      "Jazz",
+      90,
+      8,
+      4,
+      false
+    ],
+    [
+      "E",
+      "Other",
+      "Rock",
+      30,
+      3,
+      0,
+      false
+    ],
+    [
+      "F",
+      "Pop",
+      "Pop",
+      29,
+      2,
+      0,
+      false
+    ],
+    [
+      "G",
+      "Nova",
+      "Rock",
+      2,
+      1,
+      1,
+      false
+    ],
+    [
+      "H",
+      "Book",
+      "Audiobook",
+      2,
+      3,
+      5,
+      true
+    ],
+    [
+      "I",
+      "Rockers",
+      "Rock",
+      0,
+      0,
+      5,
+      false
+    ],
+    [
+      "J",
+      "Rockers",
+      "Rock",
+      2,
+      9,
+      0,
+      false
+    ],
+    [
+      "R",
+      "Nova",
+      "Rock",
+      1,
+      5,
+      0,
+      true
+    ]
+  ],
+  "localIds": [
+    "A",
+    "B",
+    "C",
+    "D",
+    "E",
+    "F",
+    "G",
+    "H",
+    "I",
+    "J"
+  ],
+  "remoteIds": [
+    "R"
+  ],
+  "sameRecording": [
+    [
+      "A",
+      "R"
+    ]
+  ],
+  "audiobookIds": [
+    "H"
+  ],
+  "expectedOrderedIdsByVariation": {
+    "DAILY": {
+      "0": [
+        "A",
+        "I",
+        "B",
+        "D",
+        "J",
+        "C",
+        "F",
+        "E"
+      ],
+      "1": [
+        "F",
+        "C",
+        "J",
+        "D",
+        "I",
+        "A",
+        "E",
+        "B"
+      ]
+    },
+    "REPEAT": {
+      "0": [
+        "A",
+        "J",
+        "F"
+      ],
+      "1": [
+        "F",
+        "A",
+        "J"
+      ]
+    },
+    "REDISCOVER": {
+      "0": [
+        "D"
+      ],
+      "1": [
+        "D"
+      ]
+    },
+    "DEEP": {
+      "0": [
+        "C",
+        "B"
+      ],
+      "1": [
+        "B",
+        "C"
+      ]
+    },
+    "HIDDEN": {
+      "0": [
+        "C",
+        "B"
+      ],
+      "1": [
+        "B",
+        "C"
+      ]
+    },
+    "FAVORITES": {
+      "0": [
+        "D",
+        "I",
+        "A"
+      ],
+      "1": [
+        "A",
+        "I",
+        "D"
+      ]
+    },
+    "RADIO": {
+      "0": [
+        "B",
+        "J",
+        "A",
+        "I",
+        "C",
+        "E"
+      ],
+      "1": [
+        "A",
+        "E",
+        "B",
+        "I",
+        "C",
+        "J"
+      ]
+    }
+  }
+}

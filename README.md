@@ -1,5 +1,9 @@
 # MeiKyo 鳴響 — Project Resonance
 
+## Android 418 parity handoff for iOS
+
+[Personalized Mixes, Artist Radio search, favorites and gold star ratings](Docs/PERSONALIZED-MIXES.md) includes exact labels in five languages, the Android ranker, navigation, provider behavior and ordered test cases. Target the Android 418 RadioSearch behavior. iOS implementation and runtime validation are pending. Keep automatic offline downloads separate.
+
 ## Streaming artist plus signs
 
 The shared streaming name key preserves plus signs in Artists and Album Artists, including the final alphabet list. Queen and Queen+ now have distinct identities. Case and width differences still fold together. No file edits, local grouping changes or special cases for individual artists.
