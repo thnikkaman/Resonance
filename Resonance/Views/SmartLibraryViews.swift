@@ -55,9 +55,11 @@ struct PlaylistCollectionView: View {
         }
     }
 
+    @State private var showingRadio = false
+
     var body: some View {
         List {
-            if !manualOnly { SmartPlaylistSection(search:searchText) }
+            if !manualOnly { SmartPlaylistSection(search:searchText, showingRadio:$showingRadio) }
             Section {
                 Button {
                     newPlaylistName = ""
@@ -103,6 +105,7 @@ struct PlaylistCollectionView: View {
             }
             .listRowBackground(MeiKyoMenuStyle.row)
         }
+        .modifier(MixNavigation(showingRadio:$showingRadio))
         .modifier(MeiKyoMenuStyle())
         .navigationTitle("Playlists")
         .navigationBarTitleDisplayMode(.inline)
@@ -429,6 +432,7 @@ private struct TrackLibraryActionsModifier: ViewModifier {
                 }
                 .tint(.purple)
             }
+            .ratingAnchor(track.id)
             .contextMenu {
                 SmartRating(track:track)
                 Button {

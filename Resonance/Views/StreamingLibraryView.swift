@@ -1408,6 +1408,7 @@ private struct RemoteTrackCollectionView: View {
                 .buttonStyle(.plain)
                 .remoteTrackSwipeActions(track)
                 .remoteTrackDownloadSwipeAction(track)
+                .ratingAnchor(track.id)
                 .contextMenu {
                     SmartRating(track:track.asTrack(artworkData:nil))
                     Button {
@@ -1992,6 +1993,7 @@ struct RemoteAllAlbumsTrackListView: View {
                     .listRowBackground(Color.clear)
                     .remoteTrackSwipeActions(track)
                     .remoteTrackDownloadSwipeAction(track)
+                    .ratingAnchor(track.id)
                     .contextMenu {
                     SmartRating(track:track.asTrack(artworkData:nil))
                         Button { Task { await remote.playNext([track], using: player) } } label: {
@@ -2222,6 +2224,7 @@ struct RemoteAlbumDetailView: View {
         .buttonStyle(.plain)
         .remoteTrackSwipeActions(track)
         .remoteTrackDownloadSwipeAction(track)
+        .ratingAnchor(track.id)
         .contextMenu {
                     SmartRating(track:track.asTrack(artworkData:nil))
             Button { Task { await remote.playNext([track], using: player) } } label: {
@@ -2413,9 +2416,11 @@ private struct RemotePlaylistCollectionView: View {
     @State private var playlistToRename: RemotePlaylist?
     @State private var renameText = ""
 
+    @State private var showingRadio = false
+
     var body: some View {
         List {
-            SmartPlaylistSection(search:remote.playlistSearchText)
+            SmartPlaylistSection(search:remote.playlistSearchText, showingRadio:$showingRadio)
             Section {
                 Button {
                     newName = ""
@@ -2473,6 +2478,7 @@ private struct RemotePlaylistCollectionView: View {
             }
             .listRowBackground(MeiKyoMenuStyle.row)
         }
+        .modifier(MixNavigation(showingRadio:$showingRadio))
         .modifier(MeiKyoMenuStyle())
         .navigationTitle("Streaming Playlists")
         .searchable(text: $remote.playlistSearchText, prompt: "Search server playlists")
@@ -2582,6 +2588,7 @@ private struct RemotePlaylistDetailView: View {
                             }
                             .buttonStyle(.plain)
                             .remoteTrackSwipeActions(track)
+                            .ratingAnchor(track.id)
                             .contextMenu { SmartRating(track:track.asTrack(artworkData:nil)) }
                             .swipeActions(edge: .trailing, allowsFullSwipe: false) {
                                 Button {

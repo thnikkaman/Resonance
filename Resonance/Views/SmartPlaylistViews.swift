@@ -5,8 +5,37 @@ struct SmartPlaylistSection: View {
     @State private var draft: SmartList?
     @State private var confirmation: SmartList?
     var search = ""
+    @Binding var showingRadio: Bool
+
+    private func mixLabel(_ kind:MixKind) -> some View {
+        VStack(alignment:.leading,spacing:4) {
+            Text(verbatim:kind.name).font(.headline)
+            Text(verbatim:kind.subtitle).font(.caption).foregroundStyle(.secondary)
+        }.frame(maxWidth:.infinity,alignment:.leading).contentShape(Rectangle())
+    }
 
     var body: some View {
+        Section {
+            Button { store.mixExpanded.toggle() } label: {
+                HStack {
+                    Label("Personalized Mixes",systemImage:"music.note.list")
+                    Spacer()
+                    Image(systemName:store.mixExpanded ? "chevron.up" : "chevron.down")
+                }.font(.headline).contentShape(Rectangle())
+            }
+            if store.mixExpanded {
+                ForEach(MixKind.allCases,id:\.self) { kind in
+                    if search.isEmpty || kind.name.localizedCaseInsensitiveContains(search) {
+                        if kind == .radio {
+                            Button { showingRadio = true } label: { mixLabel(kind) }
+                        } else {
+                            NavigationLink { SmartResults(list:SmartList(),mix:PersonalizedMix(kind:kind)) }
+                                label: { mixLabel(kind) }
+                        }
+                    }
+                }
+            }
+        }.listRowBackground(MeiKyoMenuStyle.row)
         Section {
             Button { store.expanded.toggle() } label: {
                 HStack {
@@ -203,6 +232,9 @@ private struct SmartRuleEditor: View {
 
 private struct SmartResults: View {
     @State var list: SmartList
+    var mix: PersonalizedMix? = nil
+    @State private var variation = 0
+    @EnvironmentObject private var navigation:ResonanceLayerNavigation
     @Environment(\.dismiss) private var dismiss
     @State private var draft: SmartList?
     @State private var confirmation: SmartList?
@@ -223,7 +255,10 @@ private struct SmartResults: View {
             Section {
                 if changed { Text("Library changed. Reopen the playlist.") }
                 else if let rows {
-                    if rows.isEmpty { Text("No matching tracks. Edit the rules or add music to your library.") }
+                    if rows.isEmpty {
+                        if mix != nil { Text("No matches yet. Add music, play songs or rate some tracks.") }
+                        else { Text("No matching tracks. Edit the rules or add music to your library.") }
+                    }
                     else {
                         HStack {
                             Button("Play") { play(rows[0], in:rows) }
@@ -232,10 +267,15 @@ private struct SmartResults: View {
                         }.buttonStyle(.bordered)
                     }
                 } else { ProgressView("Finding matching tracks…") }
-                Button("Refresh results") { refresh() }.disabled(tools != nil)
-                Menu("Options") {
-                    SmartPlaylistActions(list:list, draft:$draft, confirmation:$confirmation)
-                }.menuOrder(.fixed)
+                Button("Refresh results") {
+                    if mix != nil { variation &+= 1 }
+                    refresh()
+                }.disabled(tools != nil)
+                if mix == nil {
+                    Menu("Options") {
+                        SmartPlaylistActions(list:list, draft:$draft, confirmation:$confirmation)
+                    }.menuOrder(.fixed)
+                }
             }.listRowBackground(MeiKyoMenuStyle.row)
             if list.source != 2 || settings.streamBackend == .subsonic {
                 DisclosureGroup("Missing library data") {
@@ -266,11 +306,12 @@ private struct SmartResults: View {
                             .accessibilityHidden(true)
                             VStack(alignment:.leading) { Text(verbatim:t.title); Text(verbatim:t.artist+" · "+t.album).font(.caption) }
                         }
-                    }.buttonStyle(.plain).contextMenu { SmartRating(track:t) }
+                    }.buttonStyle(.plain).ratingAnchor(t.id).contextMenu { SmartRating(track:t) }
                 }.listRowBackground(MeiKyoMenuStyle.row)
             }
-        }.modifier(MeiKyoMenuStyle()).navigationTitle(list.name).navigationBarTitleDisplayMode(.inline)
+        }.modifier(MeiKyoMenuStyle()).navigationTitle(mix?.title ?? list.name).navigationBarTitleDisplayMode(.inline)
             .modifier(PlaylistSurface())
+            .modifier(MixClearance())
             .modifier(SmartPlaylistSheets(draft:$draft, confirmation:$confirmation, onSaved:{ saved in
                 // Saving a duplicate leaves the current results and queue intact.
                 guard saved.id == list.id else { return }
@@ -289,8 +330,12 @@ private struct SmartResults: View {
                 let generation = request
                 let definition = list
                 let localRevision = library.browseRevision, remoteRevision = remote.browseRevisionForViews
+                let currentMix = mix, currentVariation = variation, now = Date()
                 let worker = Task.detached(priority:.userInitiated) {
-                    try definition.evaluate(snapshot.rows(source:definition.source))
+                    if let currentMix {
+                        return try currentMix.select(snapshot,variation:currentVariation,now:now)
+                    }
+                    return try definition.evaluate(snapshot.rows(source:definition.source),now:now)
                 }
                 let output = await withTaskCancellationHandler { try? await worker.value } onCancel: { worker.cancel() }
                 guard !Task.isCancelled, request == generation, let output else { return }
@@ -302,6 +347,9 @@ private struct SmartResults: View {
             }
             .onChange(of:remote.smartScope) { _,new in
                 if list.source != 1 && rows != nil && new != scope { changed = true }
+            }
+            .onChange(of:store.ratingRevision) { _,_ in
+                if navigation.layer == .root && !changed { refresh() }
             }
             .onDisappear { tools?.cancel() }
     }
@@ -324,25 +372,13 @@ private struct SmartResults: View {
 }
 
 struct SmartRating: View {
-    @EnvironmentObject private var store:SmartPlaylistStore
-    @EnvironmentObject private var remote:RemoteLibraryStore
-    @EnvironmentObject private var settings:AppSettings
-    let track:Track
+    @EnvironmentObject private var store: SmartPlaylistStore
+    @EnvironmentObject private var remote: RemoteLibraryStore
+    let track: Track
+
     var body: some View {
-        Menu("Rate song") {
-            ForEach(1...5,id:\.self) { stars in
-                Button { rate(stars) } label: { Text(verbatim:String(repeating:"★",count:stars)) }
-            }
-            Button("Clear rating") { rate(0) }
-        }
-    }
-    private func rate(_ value:Int) {
-        store.rate(track,stars:value,scope:remote.smartScope)
-        Task {
-            do {
-                if track.isRemote { try await remote.syncRating(track,stars:value,using:settings) }
-                store.ratingNotice = String(localized:"Rating saved")
-            } catch { store.ratingNotice = String(localized:"Rating saved on this phone. Server sync unavailable.") }
+        Button("Rate song") {
+            store.ratingTarget = RatingTarget(track:track,scope:remote.smartScope,anchor:nil)
         }
     }
 }
@@ -366,6 +402,288 @@ struct SmartRatingNotice: View {
                     try? await Task.sleep(for:.seconds(3))
                     if !Task.isCancelled { store.ratingNotice = nil }
                 }
+        }
+    }
+}
+
+private extension MixKind {
+    static let names = [
+        String(localized:"Daily Mix"),
+        String(localized:"On Repeat"),
+        String(localized:"Rediscover"),
+        String(localized:"Deep Cuts"),
+        String(localized:"Hidden Gems"),
+        String(localized:"Favorites Mix"),
+        String(localized:"Artist Radio")
+    ]
+    static let descriptions = [
+        String(localized:"Familiar songs and new discoveries"),
+        String(localized:"Often played and heard in the past 30 days"),
+        String(localized:"Last heard at least 90 days ago"),
+        String(localized:"Rarely played songs by artists you enjoy"),
+        String(localized:"Unplayed music from your library"),
+        String(localized:"Favorites and songs rated 4 or 5 stars"),
+        String(localized:"Choose an artist to mix with similar genres")
+    ]
+    var name:String { Self.names[rawValue] }
+    var subtitle:String { Self.descriptions[rawValue] }
+}
+
+private extension PersonalizedMix {
+    var title:String { kind == .radio ? kind.name + " · " + seedArtist : kind.name }
+}
+
+private struct MixClearance: ViewModifier {
+    @Environment(\.alphabetPlayerBounds) private var bounds
+    func body(content: Content) -> some View {
+        content.contentMargins(.bottom, bounds?.lowerBound == 0 ? 110 : 32, for:.scrollContent)
+            .contentMargins(.top, (bounds?.lowerBound ?? 0) > 0 ? 172 : 0, for:.scrollContent)
+    }
+}
+
+struct MixNavigation: ViewModifier {
+    @Binding var showingRadio: Bool
+    @State private var selected: String?
+    @State private var destination: PersonalizedMix?
+
+    func body(content: Content) -> some View {
+        content.modifier(MixClearance())
+            .sheet(isPresented:$showingRadio,onDismiss:{
+                if let selected { destination = PersonalizedMix(kind:.radio,seedArtist:selected) }
+                selected = nil
+            }) {
+                RadioPicker { selected = $0 }
+                    .presentationDetents([.height(520),.large])
+                    .presentationBackground(MeiKyoMenuStyle.surface)
+            }
+            .navigationDestination(item:$destination) { mix in
+                SmartResults(list:SmartList(),mix:mix)
+            }
+    }
+}
+
+private struct RadioPicker: View {
+    @EnvironmentObject private var library: LibraryStore
+    @EnvironmentObject private var remote: RemoteLibraryStore
+    @Environment(\.dismiss) private var dismiss
+    @State private var artists: [RadioArtist]?
+    @State private var query = ""
+    @FocusState private var focused: Bool
+    let choose: (String) -> Void
+
+    private struct Revision: Hashable {
+        let local: Int
+        let remote: Int
+        let scope: String
+    }
+    private var revision: Revision {
+        Revision(local:library.browseRevision,remote:remote.browseRevisionForViews,scope:remote.smartScope)
+    }
+    var body: some View {
+        VStack(spacing:12) {
+            Text(verbatim:MixKind.radio.name).font(.headline)
+            HStack {
+                TextField("Search artists",text:$query)
+                    .focused($focused).autocorrectionDisabled().textInputAutocapitalization(.never)
+                    .submitLabel(.search).onSubmit { focused = false }
+                if !query.isEmpty {
+                    Button { query = ""; focused = true } label: {
+                        Image(systemName:"xmark.circle.fill").frame(width:44,height:44)
+                    }.accessibilityLabel("Clear search")
+                }
+            }.padding(.leading,12).frame(minHeight:46)
+                .foregroundStyle(.black).tint(MeiKyoMenuStyle.surface).environment(\.colorScheme,.light)
+                .background(.white,in:RoundedRectangle(cornerRadius:10))
+            if let artists {
+                let matches = RadioArtist.matches(artists,query:query)
+                if artists.isEmpty { Text("No matches yet. Add music, play songs or rate some tracks.") }
+                else if matches.isEmpty { Text("No matching artists") }
+                else {
+                    ScrollViewReader { proxy in
+                        ScrollView {
+                            LazyVStack(spacing:0) {
+                                ForEach(matches) { artist in
+                                    Button { choose(artist.name); dismiss() } label: {
+                                        Text(verbatim:artist.name).lineLimit(1)
+                                            .frame(maxWidth:.infinity,minHeight:48,maxHeight:48,alignment:.leading)
+                                            .contentShape(Rectangle())
+                                    }.id(artist.id)
+                                }
+                            }
+                        }.frame(maxHeight:336).scrollDismissesKeyboard(.interactively)
+                            .onChange(of:query) { _,_ in
+                                if let first = matches.first { proxy.scrollTo(first.id,anchor:.top) }
+                            }
+                    }
+                }
+            } else { ProgressView("Finding matching tracks…") }
+            Button("Cancel") { dismiss() }.frame(minHeight:44)
+        }
+        .padding(16).foregroundStyle(.white).tint(.white).buttonStyle(.plain)
+        .task(id:revision) {
+            artists = nil
+            let current = revision, local = library.tracks, streaming = remote.tracks
+            let worker = Task.detached(priority:.userInitiated) {
+                try RadioArtist.index(local:local,remote:streaming)
+            }
+            let result = await withTaskCancellationHandler { try? await worker.value } onCancel: { worker.cancel() }
+            guard !Task.isCancelled, current == revision else { return }
+            artists = result
+        }
+    }
+}
+
+struct SongHeart: View {
+    let track: Track?
+    @EnvironmentObject private var store: SmartPlaylistStore
+    @EnvironmentObject private var library: LibraryStore
+    @EnvironmentObject private var remote: RemoteLibraryStore
+    @EnvironmentObject private var settings: AppSettings
+    @State private var syncing = false
+
+    var body: some View {
+        let item = track.flatMap { remote.playerItem($0) }
+        let favorite = item?.isFavorite ?? (track.map { !$0.isRemote && library.isFavorite($0) } ?? false)
+        GeometryReader { proxy in
+            let anchor = proxy.frame(in:.global)
+            Image(systemName:favorite ? "heart.fill" : "heart")
+                .font(.system(size:22)).foregroundStyle(settings.accentColor)
+                .frame(maxWidth:.infinity,maxHeight:.infinity).contentShape(Rectangle())
+                .gesture(LongPressGesture().exclusively(before:TapGesture()).onEnded { action in
+                    switch action {
+                    case .first: rate(anchor)
+                    case .second: toggle(item)
+                    }
+                })
+                .accessibilityAddTraits(.isButton)
+                .accessibilityLabel(favorite ? Text("Remove from Favorites. Touch and hold to rate song.") : Text("Add to Favorites. Touch and hold to rate song."))
+                .accessibilityAction { toggle(item) }
+                .accessibilityAction(named:Text("Rate song")) { rate(anchor) }
+        }.frame(width:44,height:36).disabled(track == nil)
+    }
+
+    private func rate(_ anchor:CGRect) {
+        guard var track else { return }
+        // A restored queue can lack the transient provider ID.
+        if track.isRemote && track.replayGainSourceID == nil {
+            track.replayGainSourceID = remote.playerItem(track)?.sourceID
+        }
+        store.ratingTarget = RatingTarget(track:track,scope:remote.smartScope,anchor:anchor)
+    }
+
+    private func toggle(_ item:RemoteTrackItem?) {
+        guard let track, !syncing else { return }
+        if let item {
+            let scope = remote.smartScope
+            syncing = true
+            Task {
+                defer { syncing = false }
+                guard scope == remote.smartScope else { return }
+                let ok = await remote.toggleFavorite(item,using:settings)
+                guard scope == remote.smartScope else { return }
+                if !ok { store.ratingNotice = String(localized:"Favorite changed on this phone. Server sync failed.") }
+                else { announce(!item.isFavorite) }
+            }
+        } else if track.fileURL?.isFileURL == true || (!track.isRemote && track.replayGainSourceID == nil) {
+            library.toggleFavorite(track)
+            announce(library.isFavorite(track))
+        }
+    }
+    private func announce(_ favorite:Bool) {
+        store.ratingNotice = favorite ? String(localized:"Added to Favorites") : String(localized:"Removed from Favorites")
+    }
+}
+
+private struct RatingRowBounds: PreferenceKey {
+    static let defaultValue: Anchor<CGRect>? = nil
+    static func reduce(value:inout Anchor<CGRect>?,nextValue:()->Anchor<CGRect>?) {
+        value = nextValue() ?? value
+    }
+}
+private struct RatingAnchor: ViewModifier {
+    @EnvironmentObject private var store: SmartPlaylistStore
+    let id: UUID
+    func body(content: Content) -> some View {
+        let active = store.ratingTarget?.track.id == id && store.ratingTarget?.anchor == nil
+        content.anchorPreference(key:RatingRowBounds.self,value:.bounds) { active ? $0 : nil }
+    }
+}
+extension View {
+    func ratingAnchor(_ id:UUID) -> some View { modifier(RatingAnchor(id:id)) }
+}
+
+struct RatingPresentation: ViewModifier {
+    @EnvironmentObject private var store: SmartPlaylistStore
+    @EnvironmentObject private var remote: RemoteLibraryStore
+    @EnvironmentObject private var settings: AppSettings
+
+    func body(content:Content) -> some View {
+        content.accessibilityHidden(store.ratingTarget != nil)
+            .overlayPreferenceValue(RatingRowBounds.self) { row in
+                if let target = store.ratingTarget {
+                    GeometryReader { proxy in
+                        let anchor = target.anchor.map {
+                            $0.offsetBy(dx:-proxy.frame(in:.global).minX,dy:-proxy.frame(in:.global).minY)
+                        } ?? row.map { proxy[$0] }
+                        let rating = store.history[SmartPlaylistStore.key(target.track,scope:target.scope)]?.rating
+                            ?? remote.playerItem(target.track)?.userRating ?? 0
+                        let width = min(256,max(1,proxy.size.width - 16))
+                        let height: CGFloat = rating > 0 ? 132 : 88
+                        let point = position(anchor,size:proxy.size,width:width,height:height)
+                        Color.black.opacity(0.22).ignoresSafeArea().onTapGesture { store.ratingTarget = nil }
+                        VStack(spacing:4) {
+                            Text(verbatim:target.track.title).font(.system(size:14,weight:.bold))
+                                .lineLimit(1).truncationMode(.tail).frame(height:20)
+                            HStack(spacing:0) {
+                                ForEach(1...5,id:\.self) { n in
+                                    Button { save(n,target) } label: {
+                                        Image(systemName:n <= rating ? "star.fill" : "star")
+                                            .font(.system(size:30))
+                                            .foregroundStyle(Color(red:1,green:213/255,blue:79/255))
+                                            .frame(maxWidth:.infinity,minHeight:48).contentShape(Rectangle())
+                                    }
+                                    .accessibilityLabel(Text(verbatim:String(localized:"Rate song") + " \(n) / 5"))
+                                }
+                            }.environment(\.layoutDirection,.leftToRight).frame(height:48)
+                            if rating > 0 {
+                                Button("Clear rating") { save(0,target) }.frame(height:40)
+                            }
+                        }
+                        .buttonStyle(.plain).foregroundStyle(.white).padding(8).frame(width:width)
+                        .background(MeiKyoMenuStyle.surface,in:RoundedRectangle(cornerRadius:14))
+                        .overlay { RoundedRectangle(cornerRadius:14).strokeBorder(.white,lineWidth:1) }
+                        .position(point)
+                        .accessibilityAction(.escape) { store.ratingTarget = nil }
+                    }.onChange(of:remote.smartScope) { _,_ in store.ratingTarget = nil }
+                }
+            }
+    }
+
+    private func position(_ anchor:CGRect?,size:CGSize,width:CGFloat,height:CGFloat) -> CGPoint {
+        guard let anchor, anchor.intersects(CGRect(origin:.zero,size:size)) else {
+            return CGPoint(x:size.width/2,y:size.height/2)
+        }
+        let x = min(size.width-width/2-8,max(width/2+8,anchor.midX))
+        let y = anchor.minY >= height+8 ? anchor.minY-height/2-8 : anchor.maxY+height/2+8
+        return CGPoint(x:x,y:max(height/2,min(size.height-height/2,y)))
+    }
+
+    private func save(_ stars:Int,_ target:RatingTarget) {
+        store.ratingTarget = nil
+        guard remote.smartScope == target.scope else { return }
+        let track = target.track
+        store.rate(track,stars:stars,scope:target.scope)
+        store.ratingNotice = String(localized:"Rating saved")
+        guard track.isRemote || (track.fileURL?.isFileURL != true && track.replayGainSourceID != nil) else { return }
+        Task {
+            guard remote.smartScope == target.scope else { return }
+            do { try await remote.syncRating(track,stars:stars,using:settings) }
+            catch {
+                if remote.smartScope == target.scope,
+                   store.history[SmartPlaylistStore.key(track,scope:target.scope)]?.rating == stars {
+                    store.ratingNotice = String(localized:"Rating saved on this phone. Server sync unavailable.")
+                }
+            }
         }
     }
 }

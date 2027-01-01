@@ -721,6 +721,10 @@ private struct NowPlayingSecondaryControls: View {
         .frame(width: 36, height: 36)
         .accessibilityLabel("Choose Google Cast output")
       .frame(maxWidth: .infinity)
+
+      SongHeart(track:player.currentTrack)
+        .id(player.currentTrack?.id)
+        .frame(maxWidth:.infinity)
     }
     .font(settings.focusAlbumArt ? .body : .title3)
     .frame(maxWidth: 420)

@@ -153,6 +153,12 @@ struct SmartList: Codable, Identifiable, Sendable {
     }
 }
 
+struct RatingTarget {
+    let track: Track
+    let scope: String
+    let anchor: CGRect?
+}
+
 struct SmartHistory: Codable, Sendable {
     var count = 0
     var last: Date?
@@ -197,7 +203,7 @@ struct SmartSnapshot: Sendable {
     let playbackFormats: [UUID:SmartAudio]
     let details: [UUID:SmartAudio]
 
-    func rows(source: Int) throws -> [SmartRow] {
+    func rows(source: Int, mixing: Bool = false) throws -> [SmartRow] {
         var index = [SongKey:[Int]]()
         var rows = [SmartRow]()
         func append(_ track: Track, _ item: RemoteTrackItem?, _ downloaded: Bool) {
@@ -220,13 +226,13 @@ struct SmartSnapshot: Sendable {
         }
         for t in local where t.fileURL?.isFileURL == true {
             try Task.checkCancellation()
-            if let k = SongKey(t) { index[k,default:[]].append(t.trackNumber) }
+            if !mixing, let k = SongKey(t) { index[k,default:[]].append(t.trackNumber) }
             if source != 2 { append(t,nil,true) }
         }
         if source != 1 {
             for item in remote where item.streamURL.scheme != "resonance-cache" {
                 try Task.checkCancellation()
-                let present = SongKey(item).flatMap { index[$0] }?.contains { SongKey.compatible($0,item.trackNumber) } == true
+                let present = !mixing && SongKey(item).flatMap { index[$0] }?.contains { SongKey.compatible($0,item.trackNumber) } == true
                 if source == 0 && present { continue }
                 var track = item.asTrack(artworkData:nil)
                 track.remoteArtworkSource = RemoteArtworkSource(url:item.artworkURL,base64:item.artworkBase64)
@@ -238,6 +244,9 @@ struct SmartSnapshot: Sendable {
 }
 
 @MainActor final class SmartPlaylistStore: ObservableObject {
+    @Published var mixExpanded: Bool { didSet { defaults.set(mixExpanded, forKey:"mix.expanded") } }
+    @Published var ratingTarget: RatingTarget?
+    @Published private(set) var ratingRevision = 0
     @Published var ratingNotice: String?
     @Published private(set) var definitions: [UUID:SmartList]
     @Published private(set) var overrides: [UUID:SmartList]
@@ -247,7 +256,8 @@ struct SmartSnapshot: Sendable {
     private let defaults: UserDefaults
     init(_ defaults: UserDefaults = .standard) {
         self.defaults = defaults
-        expanded = defaults.object(forKey:"smart.expanded") as? Bool ?? true
+        mixExpanded = defaults.bool(forKey:"mix.expanded")
+        expanded = defaults.bool(forKey:"smart.expanded")
         func load<T:Decodable>(_ key:String, _ fallback:T) -> T {
             defaults.data(forKey:key).flatMap { try? JSONDecoder().decode(T.self,from:$0) } ?? fallback
         }
@@ -296,7 +306,9 @@ struct SmartSnapshot: Sendable {
         persist(history,"history")
     }
     func rate(_ track:Track, stars:Int, scope:String) {
+        guard (0...5).contains(stars) else { return }
         history[Self.key(track,scope:scope),default:SmartHistory()].rating = stars
+        ratingRevision &+= 1
         persist(history,"history")
     }
     func snapshot(_ library:LibraryStore,_ remote:RemoteLibraryStore,_ player:PlayerController) -> SmartSnapshot {
@@ -315,5 +327,184 @@ struct SmartSnapshot: Sendable {
             if i % 20 == 0 || i+1 == todo.count { progress(i+1,todo.count,failed) }
         }
         if todo.isEmpty { progress(0,0,0) }
+    }
+}
+
+struct RadioArtist: Identifiable, Sendable {
+    let id: String
+    let name: String
+
+    static func key(_ text: String) -> String {
+        let trimmed = text.trimmingCharacters(in:.whitespacesAndNewlines)
+        var result = String.UnicodeScalarView()
+        var vowel = false
+        for scalar in trimmed.decomposedStringWithCanonicalMapping.unicodeScalars {
+            if scalar.properties.canonicalCombiningClass == .notReordered {
+                vowel = "AEIOUYaeiouy".unicodeScalars.contains(scalar)
+            } else if vowel && [0x300,0x301,0x302,0x308].contains(scalar.value) {
+                continue
+            }
+            result.append(scalar)
+        }
+        return String(result).precomposedStringWithCanonicalMapping.lowercased()
+    }
+
+    static func isBook(_ genre: String) -> Bool {
+        genre.lowercased().filter { $0 != " " && $0 != "-" }.contains("audiobook")
+    }
+
+    static func index(local: [Track], remote: [RemoteTrackItem]) throws -> [Self] {
+        var names = [String:String]()
+        func add(_ name: String, genre: String?) throws {
+            try Task.checkCancellation()
+            guard !isBook(genre ?? "") else { return }
+            let id = key(name)
+            if !id.isEmpty && names[id] == nil { names[id] = name.trimmingCharacters(in:.whitespacesAndNewlines) }
+        }
+        for t in local { try add(t.artist, genre:t.genre) }
+        for t in remote where t.genres?.contains(where:isBook) != true { try add(t.artist, genre:t.genre) }
+        return names.map { Self(id:$0.key,name:$0.value) }.sorted { $0.id.utf16.lexicographicallyPrecedes($1.id.utf16) }
+    }
+
+    static func matches(_ artists: [Self], query:String) -> [Self] {
+        let needle = key(query)
+        return needle.isEmpty ? artists : artists.filter { $0.id.contains(needle) }
+    }
+}
+
+enum MixKind: Int, CaseIterable, Sendable {
+    case daily, onRepeat, rediscover, deep, hidden, favorites, radio
+}
+
+struct PersonalizedMix: Hashable, Sendable {
+    let kind: MixKind
+    var seedArtist = ""
+
+    // Java Random's 48-bit sequence keeps identical snapshots in sync across platforms.
+    private struct Draws {
+        static let mask: Int64 = (1 << 48) - 1
+        var state: Int64
+        init(seed: Int64) { state = (seed ^ 0x5DEECE66D) & Self.mask }
+        mutating func bits(_ n: Int) -> Int64 {
+            state = (state &* 0x5DEECE66D &+ 11) & Self.mask
+            return state >> (48 - n)
+        }
+        mutating func next() -> Double {
+            let high = bits(26) << 27
+            return Double(high + bits(27)) / 9007199254740992
+        }
+    }
+    private struct Song {
+        let track: Track
+        let artist: String
+        let genre: String
+        var favorite = false
+        var plays = 0
+        var stars = 0
+        var last: Int64 = 0
+        var preference: Double {
+            let bonus = (favorite ? 5 : 0) + max(0,stars - 3) * 2
+            return Double(bonus) + min(4,log1p(Double(plays)))
+        }
+        mutating func merge(_ row: SmartRow) {
+            favorite = favorite || row.favorite
+            plays = max(plays,row.history.count)
+            stars = max(stars,row.history.rating ?? 0)
+            if let date = row.history.last, date > Date(timeIntervalSince1970:0) {
+                last = max(last,Int64((date.timeIntervalSince1970 * 1000).rounded()))
+            }
+        }
+    }
+
+    func select(_ snapshot: SmartSnapshot, variation: Int, now: Date, zone: TimeZone = .current) throws -> [Track] {
+        // Keep both sources until their preference signals have been combined.
+        var seen = Set<String>(), copies = [SongKey:[Int]](), songs = [Song]()
+        for row in try snapshot.rows(source:0, mixing:true) {
+            try Task.checkCancellation()
+            let t = row.track
+            guard seen.insert(SmartPlaylistStore.key(t,scope:snapshot.scope)).inserted,
+                  !row.book, !row.genres.contains(where:RadioArtist.isBook) else { continue }
+            if let k = SongKey(t) {
+                if let i = copies[k]?.first(where:{ SongKey.compatible(songs[$0].track.trackNumber,t.trackNumber) }) {
+                    songs[i].merge(row)
+                    continue
+                }
+                copies[k,default:[]].append(songs.count)
+            }
+            var song = Song(track:t,artist:RadioArtist.key(t.artist),genre:SongKey.normalized(t.genre ?? ""))
+            song.merge(row)
+            songs.append(song)
+        }
+        let seed = RadioArtist.key(seedArtist)
+        var related = Set<String>(), artists = [String:Double](), genres = [String:Double]()
+        for s in songs {
+            try Task.checkCancellation()
+            if s.artist == seed && !s.genre.isEmpty { related.insert(s.genre) }
+            let p = s.preference
+            if p > 0 {
+                artists[s.artist,default:0] += p
+                if !s.genre.isEmpty { genres[s.genre,default:0] += p }
+            }
+        }
+        let ms = Int64((now.timeIntervalSince1970 * 1000).rounded())
+        let day = Int64(floor(Double(ms + Int64(zone.secondsFromGMT(for:now)) * 1000) / 86400000))
+        let hash = seed.utf16.reduce(Int32(0)) { $0 &* 31 &+ Int32($1) }
+        let base = day &* 1000003 &+ Int64(variation) &* 9973
+        var draws = Draws(seed:base &+ Int64(kind.rawValue * 331) &+ Int64(hash))
+        var ranked = [(index:Int,score:Double)]()
+        for (i,s) in songs.enumerated() {
+            try Task.checkCancellation()
+            if (1...2).contains(s.stars) && !s.favorite { continue }
+            let age = s.last > 0 ? max(0,(ms - s.last) / 86400000) : Int64.max
+            let artist = artists[s.artist,default:0]
+            let affinity = 1 + log1p(artist) + 0.5 * log1p(genres[s.genre,default:0])
+            let weight: Double
+            switch kind {
+            case .onRepeat:
+                guard age < 30 && s.plays >= 2 else { continue }
+                weight = log1p(Double(s.plays)) * 10 / Double(3 + age)
+            case .rediscover:
+                guard s.last > 0 && age >= 90 else { continue }
+                weight = 1 + s.preference
+            case .deep:
+                guard artist >= 1, s.plays <= 1, !s.favorite, s.stars < 4 else { continue }
+                weight = affinity
+            case .hidden:
+                guard s.plays == 0, !s.favorite, s.stars == 0 else { continue }
+                weight = affinity
+            case .favorites:
+                guard s.favorite || s.stars >= 4 else { continue }
+                weight = 1 + s.preference
+            case .radio:
+                guard s.artist == seed || related.contains(s.genre) else { continue }
+                weight = s.artist == seed ? 5 : 1 + s.preference / 4
+            case .daily:
+                weight = (affinity + (s.plays == 0 ? 2 : s.preference)) * (age < 1 ? 0.5 : 1)
+            }
+            ranked.append((i,-log(1 - draws.next()) / weight))
+        }
+        ranked.sort { $0.score < $1.score }
+        let cap = kind == .radio ? 10 : 4
+        var result = [Track](), counts = [String:Int]()
+        var previous: String?
+        while result.count < 30 && !ranked.isEmpty {
+            try Task.checkCancellation()
+            var next: Int?
+            for i in ranked.indices {
+                let artist = songs[ranked[i].index].artist
+                if counts[artist,default:0] >= cap { continue }
+                if next == nil { next = i }
+                if previous != artist && (previous != nil || kind != .radio || artist == seed) {
+                    next = i
+                    break
+                }
+            }
+            guard let next else { break }
+            let pick = songs[ranked.remove(at:next).index]
+            previous = pick.artist
+            counts[pick.artist,default:0] += 1
+            result.append(pick.track)
+        }
+        return result
     }
 }

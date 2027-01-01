@@ -14,12 +14,21 @@ import Foundation
 
 @main struct Fixture {
     @MainActor static func main() throws {
+        try checkMixes()
         let suite = "fixture." + UUID().uuidString
         let db = UserDefaults(suiteName:suite)!
         defer { db.removePersistentDomain(forName:suite) }
         let now = Date()
         let library = LibraryStore(), remote = RemoteLibraryStore(), player = PlayerController()
         var store = SmartPlaylistStore(db)
+        precondition(!store.mixExpanded && !store.expanded)
+        store.mixExpanded = true
+        store = SmartPlaylistStore(db)
+        precondition(store.mixExpanded && !store.expanded)
+        store.expanded = true
+        store.mixExpanded = false
+        store = SmartPlaylistStore(db)
+        precondition(!store.mixExpanded && store.expanded)
         func song(_ title:String,_ genre:String,_ disc:Int = 1) -> Track {
             Track(title:title,artist:"Band",album:"First",trackNumber:1,discNumber:disc,
                   releaseYear:1987,genre:genre,fileURL:URL(fileURLWithPath:"/fixture.flac"),dateAdded:now)
@@ -60,6 +69,9 @@ import Foundation
         store.save(copy)
         store.remove(edited.id)
         store.expanded = false
+        store.rate(stream[0].track,stars:5,scope:"demo")
+        let rated = try rows(2)
+        precondition(rated[0].history.rating == 5 && !rated[0].favorite)
         store.rate(stream[0].track,stars:0,scope:"demo")
         store.rate(a,stars:2,scope:"demo")
         store = SmartPlaylistStore(db)
@@ -86,4 +98,60 @@ import Foundation
         precondition(queue.count == 2 && store.definitions[custom.id] == nil)
         print("PASS Smart Playlists, eight templates, source matching, dates, exclusions, persistence, ratings and queue snapshots")
     }
+}
+
+private func checkMixes() throws {
+    let raw = try Data(contentsOf: URL(fileURLWithPath:"Docs/MIXES-418-CASES.json"))
+    let fixture = try JSONSerialization.jsonObject(with:raw) as! [String:Any]
+    let now = Date(timeIntervalSince1970:(fixture["nowEpochMs"] as! Double)/1000)
+    let zone = TimeZone(identifier:fixture["zone"] as! String)!
+    let expected = fixture["expectedOrderedIdsByVariation"] as! [String:[String:[String]]]
+    var local = [Track](), remote = [RemoteTrackItem](), history = [String:SmartHistory]()
+    var favorites = Set<UUID>()
+    for row in fixture["rows"] as! [[Any]] {
+        let id = row[0] as! String, artist = row[1] as! String, genre = row[2] as! String
+        let days = row[3] as! Int, plays = row[4] as! Int, stars = row[5] as! Int, favorite = row[6] as! Bool
+        let date = days == 0 ? nil : now.addingTimeInterval(-Double(days)*86400)
+        if id == "R" {
+            remote.append(RemoteTrackItem(id:UUID(),sourceID:id,title:"A",artist:artist,albumArtist:artist,
+                album:"Test",trackNumber:1,discNumber:1,releaseYear:0,genre:genre,genres:nil,duration:1,
+                fileSizeBytes:0,fileExtension:nil,originalFileName:nil,streamURL:URL(string:"https://example.invalid/R")!,
+                artworkURL:nil,artworkBase64:nil,coverArtID:nil,starred:favorite,dateAdded:nil,lastPlayed:date,
+                playCount:plays,userRating:stars))
+        } else {
+            let t = Track(title:id,artist:artist,album:"Test",trackNumber:1,genre:genre,fileURL:URL(fileURLWithPath:"/"+id))
+            local.append(t)
+            if favorite { favorites.insert(t.id) }
+            history[SmartPlaylistStore.key(t,scope:"demo")] = SmartHistory(count:plays,last:date,rating:stars)
+        }
+    }
+    func snapshot() -> SmartSnapshot {
+        SmartSnapshot(local:local,remote:remote,scope:"demo",favorites:favorites,recent:[:],books:.init(),
+                      history:history,playbackFormats:[:],details:[:])
+    }
+    for (kind,key) in zip(MixKind.allCases,["DAILY","REPEAT","REDISCOVER","DEEP","HIDDEN","FAVORITES","RADIO"]) {
+        let mix = PersonalizedMix(kind:kind,seedArtist:(fixture["seedArtist"] as! String))
+        for v in 0...1 {
+            let result = try mix.select(snapshot(),variation:v,now:now,zone:zone)
+            guard result.map(\.title) == expected[key]![String(v)]!, result.allSatisfy({ !$0.isRemote }) else {
+                fatalError("\(key) \(v) \(result.map(\.title))")
+            }
+        }
+    }
+    remote = []
+    local = (0..<200).map { Track(title:"\($0)",artist:"Band \($0%10)",album:"Test",fileURL:URL(fileURLWithPath:"/test")) }
+    let daily = PersonalizedMix(kind:.daily)
+    let first = try daily.select(snapshot(),variation:0,now:now)
+    let again = try daily.select(snapshot(),variation:0,now:now)
+    precondition(first.count == 30 && first == again && Dictionary(grouping:first,by:\.artist).values.allSatisfy { $0.count <= 4 })
+    let radio = try PersonalizedMix(kind:.radio,seedArtist:"Band 0").select(snapshot(),variation:0,now:now)
+    precondition(radio.count == 10 && radio.allSatisfy { $0.artist == "Band 0" })
+    local = ["Lucía","LUCIA","Queen+","Queen","Peña","Pena","が","か","  ","Book"].map {
+        Track(title:"Title",artist:$0,album:"Album",genre:$0 == "Book" ? "My Audio-book" : nil)
+    }
+    let names = try RadioArtist.index(local:local,remote:[])
+    precondition(names.count == 7 && RadioArtist.matches(names,query:"luCia").first?.name == "Lucía")
+    precondition(RadioArtist.matches(names,query:"uEE")[1].name == "Queen+")
+    precondition(RadioArtist.matches(names,query:"missing").isEmpty && RadioArtist.matches(names,query:"").count == 7)
+    print("PASS 14 Android 418 ordered comparisons, local preference, caps, stable reopen and artist search")
 }

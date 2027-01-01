@@ -1,8 +1,15 @@
 # MeiKyo 鳴響 — Project Resonance
 
-## Android 418 parity handoff for iOS
+## Personalized Mixes and song ratings
 
-[Personalized Mixes, Artist Radio search, favorites and gold star ratings](Docs/PERSONALIZED-MIXES.md) includes exact labels in five languages, the Android ranker, navigation, provider behavior and ordered test cases. Target the Android 418 RadioSearch behavior. iOS implementation and runtime validation are pending. Keep automatic offline downloads separate.
+Implemented the [Android 418 handoff](Docs/PERSONALIZED-MIXES.md). Both Personalized Mixes and Smart Playlists default to collapsed and remember separate choices. Seven mixes use the indexed local and streaming libraries on demand. Compatible recordings keep local playback and combine preferences. Artist Radio filters precomputed artist keys and preserves the selected seed on refresh. Ordinary smart rules and manual playlists remain separate. Missing-data reads require a user action. No automatic downloads.
+
+Tap the player heart beside Cast for song favorite. Hold it or choose Rate song for the gold star picker. Ratings are independent of hearts. Remote changes are scoped to the account and retained locally on sync failure. Player ratings leave hidden playlists and the live queue alone.
+
+Baseline and rollback dafcde5. SmartPlaylistChecks passed all 14 ordered Android comparisons plus search, persistence, source and cap checks. MixProviderChecks passed with an isolated offline client. AlbumArtistChecks and AlphabetStripChecks passed. The compiled device catalog matches the handoff in five languages. Swift parsing and signed simulator and device Debug builds passed using local overrides 1.2.3 (410). Project defaults remain 1.2.1 (373). The legacy regression script stopped at its detached branch guard. No installation or Apple upload in this pass. TestFlight 1.2.4 (410) predates these changes.
+
+Pending device checks include long press versus tap, rating after a skip, keyboard and dock clearance, filtered radio selection, queue and album navigation, and live Navidrome sync. No live server preferences were changed.
+
 
 ## Streaming artist plus signs
 

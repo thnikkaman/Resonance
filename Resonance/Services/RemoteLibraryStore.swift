@@ -583,7 +583,7 @@ final class RemoteLibraryStore: ObservableObject {
         if let cached = state.subsonicCatalog {
             pendingSubsonicCache = cached
             if let display = state.subsonicDisplaySnapshot {
-                tracks = display.tracks.map(Self.displayTrack(from:))
+                tracks = applyingFavorites(display.tracks.map(Self.displayTrack(from:)))
                 isDisplaySnapshotActive = true
             }
             serverName = cached.serverName
@@ -591,8 +591,8 @@ final class RemoteLibraryStore: ObservableObject {
             connectionStatus = tracks.isEmpty ? "Cached Navidrome catalog ready" : "Cached Navidrome library ready"
             catalogSyncStatus = "Cached catalog: \(cached.tracks.count) tracks"
         } else if let cached = state.manifestCatalog {
-            tracks = cached.tracks.compactMap(Self.secureManifestTrack)
             cachedManifestIdentity = cached.serverIdentity
+            tracks = applyingFavorites(cached.tracks.compactMap(Self.secureManifestTrack))
             connectionStatus = tracks.isEmpty ? "Not connected" : "Cached manifest library available"
             catalogSyncStatus = tracks.isEmpty ? "No cached remote catalog" : "Cached manifest: \(tracks.count) tracks"
         } else if let cached = state.legacyTracks {
@@ -1070,7 +1070,7 @@ final class RemoteLibraryStore: ObservableObject {
             do {
                 let client = try makeSubsonicClient(using: settings)
                 let restored = try cached.tracks.map { try client.restoreCachedTrack($0) }
-                tracks = Self.canonicalizeAlbumArtists(restored)
+                tracks = applyingFavorites(Self.canonicalizeAlbumArtists(restored))
                 isDisplaySnapshotActive = false
                 persistDisplaySnapshot(cached)
                 serverName = cached.serverName
@@ -1270,16 +1270,68 @@ final class RemoteLibraryStore: ObservableObject {
         player.addToQueue(prepared)
     }
 
-    func toggleFavorite(_ item: RemoteTrackItem, using settings: AppSettings) async {
-        guard let sourceID = item.sourceID, settings.streamBackend == .subsonic else { return }
-        let newValue = !item.isFavorite
+    // Keep optimistic choices scoped to this account across offline restarts.
+    private var favoriteChanges = UserDefaults.standard.dictionary(forKey:"smart.favoriteChanges") as? [String:Bool] ?? [:]
+    private var savingFavorites = Set<String>()
+    private var lastPlayerIndex: Int?
+
+    func playerItem(_ track:Track) -> RemoteTrackItem? {
+        guard track.isRemote || (track.replayGainSourceID != nil && track.fileURL?.isFileURL != true) else { return nil }
+        if let i = lastPlayerIndex, tracks.indices.contains(i), tracks[i].id == track.id { return tracks[i] }
+        if let i = tracks.firstIndex(where:{ $0.id == track.id }) {
+            lastPlayerIndex = i
+            return tracks[i]
+        }
+        return playlists.lazy.compactMap { $0.tracks.first(where:{ $0.id == track.id }) }.first
+    }
+
+    private func applyingFavorites(_ items:[RemoteTrackItem], fresh:Bool = false) -> [RemoteTrackItem] {
+        guard !favoriteChanges.isEmpty else { return items }
+        let prefix = smartScope + "|"
+        let oldCount = favoriteChanges.count
+        var output = items
+        for (index,t) in items.enumerated() {
+            let key = prefix + t.id.uuidString
+            guard let value = favoriteChanges[key] else { continue }
+            if t.isFavorite != value { output[index] = t.settingStarred(value) }
+            else if fresh && !savingFavorites.contains(key) { favoriteChanges[key] = nil }
+        }
+        if oldCount != favoriteChanges.count { UserDefaults.standard.set(favoriteChanges,forKey:"smart.favoriteChanges") }
+        return output
+    }
+
+    private func applyingPlaylistFavorites(_ lists:[RemotePlaylist]) -> [RemotePlaylist] {
+        guard !favoriteChanges.isEmpty else { return lists }
+        return lists.map { list in
+            RemotePlaylist(id:list.id,name:list.name,owner:list.owner,tracks:applyingFavorites(list.tracks))
+        }
+    }
+
+    @discardableResult
+    func toggleFavorite(_ item: RemoteTrackItem, using settings: AppSettings) async -> Bool {
+        let scope = smartScope
+        let key = scope + "|" + item.id.uuidString
+        guard !savingFavorites.contains(key) else { return false }
+        let value = !(favoriteChanges[key] ?? tracks.first(where:{ $0.id == item.id })?.isFavorite ?? item.isFavorite)
+        favoriteChanges[key] = value
+        UserDefaults.standard.set(favoriteChanges,forKey:"smart.favoriteChanges")
+        updateRemoteTrack(item.id) { $0.settingStarred(value) }
+        savingFavorites.insert(key)
+        defer { savingFavorites.remove(key) }
         do {
+            guard let sourceID = item.sourceID, settings.streamBackend == .subsonic,
+                  activeServerIdentity == serverIdentity(using:settings) else { throw RemoteLibraryError.invalidServerAddress }
             let client = try makeSubsonicClient(using: settings)
-            try await client.setStarred(songID: sourceID, starred: newValue)
-            updateRemoteTrack(item.id) { $0.settingStarred(newValue) }
-            connectionStatus = newValue ? "Added to server favorites" : "Removed from server favorites"
+            guard item.id == Self.stableUUID(for:"subsonic|\(client.apiBaseURL.absoluteString)|\(sourceID)") else {
+                throw RemoteLibraryError.invalidServerAddress
+            }
+            try await client.setStarred(songID:sourceID,starred:value)
+            guard scope == smartScope else { return false }
+            connectionStatus = value ? "Added to server favorites" : "Removed from server favorites"
+            return true
         } catch {
-            connectionStatus = "Could not update favorite: \(error.localizedDescription)"
+            if scope == smartScope { connectionStatus = String(localized:"Favorite changed on this phone. Server sync failed.") }
+            return false
         }
     }
 
@@ -1317,7 +1369,7 @@ final class RemoteLibraryStore: ObservableObject {
         }
         do {
             let client = try makeSubsonicClient(using: settings)
-            playlists = try await client.fetchPlaylists()
+            playlists = applyingPlaylistFavorites(try await client.fetchPlaylists())
             connectionStatus = "Loaded \(playlists.count) server playlists"
         } catch {
             connectionStatus = "Playlist refresh failed: \(error.localizedDescription)"
@@ -1330,7 +1382,7 @@ final class RemoteLibraryStore: ObservableObject {
         do {
             let client = try makeSubsonicClient(using: settings)
             try await client.createPlaylist(name: name)
-            playlists = try await client.fetchPlaylists()
+            playlists = applyingPlaylistFavorites(try await client.fetchPlaylists())
             connectionStatus = "Created playlist “\(name)”"
             return true
         } catch {
@@ -1345,7 +1397,7 @@ final class RemoteLibraryStore: ObservableObject {
         do {
             let client = try makeSubsonicClient(using: settings)
             try await client.updatePlaylist(id: playlist.id, name: name)
-            playlists = try await client.fetchPlaylists()
+            playlists = applyingPlaylistFavorites(try await client.fetchPlaylists())
             connectionStatus = "Renamed playlist to “\(name)”"
             return true
         } catch {
@@ -1457,7 +1509,7 @@ final class RemoteLibraryStore: ObservableObject {
         let manifest = try JSONDecoder().decode(RemoteLibraryManifest.self, from: data)
         let resolved = manifest.tracks.compactMap { resolveManifestTrack($0, relativeTo: manifestURL) }
         let unique = Self.canonicalizeAlbumArtists(Self.uniqueTracks(resolved))
-        tracks = unique
+        tracks = applyingFavorites(unique)
         playlists = []
         serverName = manifest.name?.trimmingCharacters(in: .whitespacesAndNewlines).nonEmpty ?? "Remote Library"
         lastRefresh = Date()
@@ -1504,12 +1556,12 @@ final class RemoteLibraryStore: ObservableObject {
         }
 
         let deduplicated = Self.canonicalizeAlbumArtists(Self.uniqueTracks(resolved))
-        tracks = deduplicated.sorted {
+        tracks = applyingFavorites(deduplicated,fresh:true).sorted {
             ($0.artist, $0.album, $0.discNumber, $0.trackNumber, $0.title) <
             ($1.artist, $1.album, $1.discNumber, $1.trackNumber, $1.title)
         }
         connectionStatus = "Loading server playlists…"
-        playlists = (try? await client.fetchPlaylists()) ?? []
+        playlists = applyingPlaylistFavorites((try? await client.fetchPlaylists()) ?? [])
         let refreshedAt = Date()
         lastRefresh = refreshedAt
         connectionStatus = "Connected — \(tracks.count) unique tracks and \(playlists.count) playlists from \(server.displayName)"
@@ -1581,9 +1633,13 @@ final class RemoteLibraryStore: ObservableObject {
     }
 
     var smartScope: String {
-        SHA256.hash(data: Data((activeServerIdentity ?? pendingSubsonicCache?.serverIdentity ?? "").utf8))
+        SHA256.hash(data: Data((activeServerIdentity ?? pendingSubsonicCache?.serverIdentity ?? cachedManifestIdentity ?? "").utf8))
             .map { String(format:"%02x",$0) }.joined()
     }
+
+    // Serialize changes for the same song so that clearing a rating cannot be
+    // overtaken by an earlier request still in flight.
+    private var ratingWrites: [String:(UUID,Task<Void,Error>)] = [:]
 
     func syncRating(_ track: Track, stars: Int, using settings: AppSettings) async throws {
         guard settings.streamBackend == .subsonic, activeServerIdentity == serverIdentity(using:settings),
@@ -1592,7 +1648,16 @@ final class RemoteLibraryStore: ObservableObject {
         guard track.id == Self.stableUUID(for:"subsonic|\(client.apiBaseURL.absoluteString)|\(source)") else {
             throw RemoteLibraryError.invalidServerAddress
         }
-        try await client.rate(source,stars:stars)
+        let key = smartScope + "|" + source
+        let previous = ratingWrites[key]?.1
+        let token = UUID()
+        let write = Task {
+            _ = await previous?.result
+            try await client.rate(source,stars:stars)
+        }
+        ratingWrites[key] = (token,write)
+        defer { if ratingWrites[key]?.0 == token { ratingWrites[key] = nil } }
+        try await write.value
     }
 
     func loadMissingAlbums(using settings: AppSettings, progress:(Int,Int,Int)->Void) async throws {
@@ -1614,7 +1679,7 @@ final class RemoteLibraryStore: ObservableObject {
                     }
                     return fresh
                 } + Array(received.values.sorted { $0.id.uuidString < $1.id.uuidString })
-                tracks = Self.uniqueTracks(merged)
+                tracks = applyingFavorites(Self.uniqueTracks(merged))
                 let catalog = CachedRemoteCatalog(serverIdentity:serverIdentity(using:settings),serverName:serverName,
                     savedAt:Date(),albumFingerprint:pendingSubsonicCache?.albumFingerprint ?? "",
                     tracks:tracks.compactMap(CachedRemoteTrack.init))
