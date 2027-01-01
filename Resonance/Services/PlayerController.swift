@@ -1414,8 +1414,11 @@ final class PlayerController: NSObject, ObservableObject {
     return url
   }
 
+  var offlineURL: ((Track) -> URL?)?
   private func playbackURL(for track: Track) -> URL? {
-    cachedRemotePlaybackURL(for: track) ?? track.fileURL
+    if let local = offlineURL?(track) { return local }
+    if track.fileURL?.scheme == "meikyo-offline" { return nil }
+    return cachedRemotePlaybackURL(for: track) ?? track.fileURL
   }
 
   private func isRemoteURL(_ url: URL) -> Bool {
@@ -1438,7 +1441,7 @@ final class PlayerController: NSObject, ObservableObject {
     let current = queue[index]
     let candidate = queue[candidateIndex]
     guard crossfadeEnabled || isSameAlbum(current, candidate),
-      let url = candidate.fileURL,
+      let url = playbackURL(for:candidate),
       isRemoteURL(url)
     else { return nil }
     return candidate
@@ -2437,7 +2440,7 @@ final class PlayerController: NSObject, ObservableObject {
     preloadedTrackID = nil
     preloadedTrackTitle = nil
 
-    guard let expected, let url = expected.fileURL else {
+    guard let expected, let url = playbackURL(for:expected) else {
       preloadDetail = "Experimental remote gapless — end of queue"
       return
     }

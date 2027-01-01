@@ -1919,6 +1919,7 @@ private final class SubsonicCoverURLs: @unchecked Sendable {
 
 private struct SubsonicClient: Sendable {
     private let covers = SubsonicCoverURLs()
+    var wifiOnly = false
 
     private func coverURL(_ id: String) throws -> URL {
         try covers.url(for: id) {
@@ -1972,13 +1973,21 @@ private struct SubsonicClient: Sendable {
         return albums
     }
 
-    func fetchTracks(for summary: SubsonicAlbumSummary) async throws -> [RemoteTrackItem] {
+    func fetchTracks(for summary: SubsonicAlbumSummary, requireComplete: Bool = false) async throws -> [RemoteTrackItem] {
         let envelope: SubsonicAlbumEnvelope = try await fetch(
             "getAlbum.view",
             queryItems: [URLQueryItem(name: "id", value: summary.id)]
         )
         try validate(status: envelope.response.status, error: envelope.response.error)
-        guard let album = envelope.response.album else { return [] }
+        guard let album = envelope.response.album else {
+            if requireComplete { throw OfflineFailure.incomplete }
+            return []
+        }
+        if requireComplete {
+            guard album.id == summary.id, let songs = album.song, !songs.isEmpty,
+                  album.songCount.map({ $0 == songs.count }) ?? true,
+                  Set(songs.map(\.id)).count == songs.count else { throw OfflineFailure.incomplete }
+        }
 
         // Resolve once per album, including guest performances. Playlists lack an album summary.
         let owner = summary.resolvedOwner(detail: album)
@@ -2011,7 +2020,7 @@ private struct SubsonicClient: Sendable {
         }
     }
 
-    func fetchPlaylist(id: String) async throws -> RemotePlaylist {
+    func fetchPlaylist(id: String, requireComplete:Bool = false) async throws -> RemotePlaylist {
         let envelope: SubsonicPlaylistEnvelope = try await fetch(
             "getPlaylist.view",
             queryItems: [URLQueryItem(name: "id", value: id)]
@@ -2019,6 +2028,11 @@ private struct SubsonicClient: Sendable {
         try validate(status: envelope.response.status, error: envelope.response.error)
         guard let playlist = envelope.response.playlist else {
             throw RemoteLibraryError.invalidResponse
+        }
+        if requireComplete {
+            guard playlist.id == id, playlist.entry != nil || playlist.songCount == 0,
+                  playlist.songCount.map({ $0 == (playlist.entry?.count ?? 0) }) ?? true
+            else { throw OfflineFailure.incomplete }
         }
         let tracks = try (playlist.entry ?? []).map {
             try makeRemoteTrack(
@@ -2196,6 +2210,7 @@ private struct SubsonicClient: Sendable {
         request.timeoutInterval = 30
         request.cachePolicy = .reloadIgnoringLocalCacheData
         request.setValue("application/json", forHTTPHeaderField: "Accept")
+        if wifiOnly { request.allowsCellularAccess = false }
         let (data, response) = try await URLSession.shared.data(for: request)
         guard let http = response as? HTTPURLResponse else { throw RemoteLibraryError.invalidResponse }
         guard (200..<300).contains(http.statusCode) else {
@@ -2329,6 +2344,7 @@ private struct SubsonicAlbumEnvelope: Decodable, Sendable {
         let genre: String?
         let genres: [SubsonicItemGenre]?
         let song: [SubsonicSong]?
+        let songCount: Int?
     }
 }
 
@@ -2424,6 +2440,7 @@ private struct SubsonicPlaylistEnvelope: Decodable, Sendable {
         let owner: String?
         let coverArt: String?
         let entry: [SubsonicSong]?
+        let songCount: Int?
     }
 }
 
@@ -2592,4 +2609,85 @@ actor RemoteArtworkDataCache {
         return diskDirectory.appendingPathComponent(digest).appendingPathExtension("artwork")
     }
 
+}
+
+private struct OfflineStarred: Decodable, Sendable {
+    enum CodingKeys:String,CodingKey { case response = "subsonic-response" }
+    struct Response:Decodable,Sendable {
+        let status:String
+        let error:SubsonicErrorInfo?
+        let starred2:Songs?
+    }
+    struct Songs:Decodable,Sendable { let song:[SubsonicSong]? }
+    let response:Response
+}
+
+private extension SubsonicClient {
+    func offlineFavorites() async throws -> [RemoteTrackItem] {
+        let data:OfflineStarred = try await fetch("getStarred2.view",queryItems:[])
+        try validate(status:data.response.status,error:data.response.error)
+        guard let favorites = data.response.starred2 else { throw OfflineFailure.incomplete }
+        return try (favorites.song ?? []).map {
+            try makeRemoteTrack(from:$0,fallbackAlbum:$0.album,fallbackArtist:$0.artist,
+                                fallbackCoverArt:$0.coverArt,fallbackYear:$0.year)
+        }
+    }
+}
+
+extension RemoteLibraryStore {
+    func offlineScope(_ settings:AppSettings) -> String {
+        SHA256.hash(data:Data(serverIdentity(using:settings).utf8)).map { String(format:"%02x",$0) }.joined()
+    }
+
+    func offlineProvider(_ settings:AppSettings, wifi:Bool) throws -> OfflineProvider {
+        guard activeServerIdentity == serverIdentity(using:settings), !isLoading, !isDisplaySnapshotActive
+        else { throw OfflineFailure.incomplete }
+        let group = settings.groupCompilationArtists
+        var api = settings.streamBackend == .subsonic ? try makeSubsonicClient(using:settings) : nil
+        api?.wifiOnly = wifi
+        let client = api
+        return OfflineProvider(subsonic:client != nil, artist:{ name,owner,tracks in
+            let various = group ? Self.compilationAlbumKeys(in:tracks) : []
+            let groups = Self.remoteArtists(usingAlbumArtist:owner,from:tracks,variousAlbumKeys:various,
+                                            sortDirectionRawValue:SortDirection.ascending.rawValue)
+            guard let match = groups.first(where:{ resonanceNormalizedRemoteKey($0.name) == name })
+            else { throw OfflineFailure.incomplete }
+            return match.tracks
+        }, fetch:{ pin in
+            guard let client else { throw OfflineFailure.incomplete }
+            switch pin {
+            case .favorites: return try await client.offlineFavorites()
+            case .server(let id): return try await client.fetchPlaylist(id:id,requireComplete:true).tracks
+            case .album(let id):
+                let summary = SubsonicAlbumSummary(id:id,name:"",artist:nil,albumArtist:nil,coverArt:nil,songCount:nil,year:nil)
+                return try await client.fetchTracks(for:summary,requireComplete:true)
+            default: throw OfflineFailure.incomplete
+            }
+        }, original:{ item in
+            guard let client else { return item.streamURL }
+            guard let id = item.sourceID, !id.isEmpty,
+                  item.id == Self.stableUUID(for:"subsonic|\(client.apiBaseURL.absoluteString)|\(id)")
+            else { throw OfflineFailure.incomplete }
+            return try client.endpointURL("download.view",queryItems:[
+                URLQueryItem(name:"id",value:id),URLQueryItem(name:"format",value:"raw")
+            ])
+        })
+    }
+}
+
+extension RemoteLibraryStore {
+    func prepareOfflineIndex(_ settings:AppSettings) async {
+        await loadCachedStartupStateIfNeeded()
+        guard !isLoading, activeServerIdentity == nil || activeServerIdentity == serverIdentity(using:settings) else { return }
+        guard activeServerIdentity == nil || isDisplaySnapshotActive else { return }
+        let identity = serverIdentity(using:settings)
+        if settings.streamBackend == .subsonic {
+            guard let cached = pendingSubsonicCache, cached.serverIdentity == identity,
+                  let client = try? makeSubsonicClient(using:settings),
+                  let restored = try? cached.tracks.map({ try client.restoreCachedTrack($0) }) else { return }
+            tracks = applyingFavorites(Self.canonicalizeAlbumArtists(restored))
+            isDisplaySnapshotActive = false
+        } else if cachedManifestIdentity != identity { return }
+        activeServerIdentity = identity
+    }
 }

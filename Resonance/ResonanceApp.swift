@@ -1,4 +1,5 @@
 import SwiftUI
+import BackgroundTasks
 import UIKit
 
 @main
@@ -29,6 +30,8 @@ struct ResonanceApp: App {
             guard let settings else { return nil }
             return try? remoteLibrary?.originalURL(for: track, using: settings)
         }
+        downloads.offline.configure(library,remoteLibrary,player,settings)
+        player.offlineURL = { [weak downloads] in downloads?.offline.localURL($0) }
         _remoteDownloads = StateObject(wrappedValue: downloads)
         player.localAlbumOverride = { [weak library] track in library?.albumCover(track) }
         player.fetchLocalGain = { [weak library] url in
@@ -66,7 +69,13 @@ struct ResonanceApp: App {
                 }
                 .environmentObject(settings)
                 .environmentObject(remoteLibrary)
+                .modifier(OfflineConfirmation(store:remoteDownloads.offline))
+                .environmentObject(remoteDownloads.offline)
                 .environmentObject(remoteDownloads)
+                .onChange(of:[settings.streamBackend.rawValue,settings.streamHost,settings.streamPort,
+                              settings.streamManifestPath,settings.streamUsername]) { _,_ in
+                    remoteDownloads.offline.accountChanged()
+                }
                 .environmentObject(errorLog)
                 .environmentObject(lyricsStore)
                 .environmentObject(accessoryBatteries)
@@ -109,9 +118,13 @@ struct ResonanceApp: App {
                     }()
                     await localActivation
                     await remotePreparation
+                    remoteDownloads.offline.active()
                     remoteDownloads.resumePersistedDownloads(from: remoteLibrary.tracks, into: library)
                     ResonanceDiagnostics.shared.record("scene.active.refresh.end")
                 }
+        }
+        .backgroundTask(.appRefresh(OfflineStore.refreshID)) { [offline = remoteDownloads.offline] in
+            await offline.background()
         }
     }
 }
@@ -140,6 +153,10 @@ final class ResonanceAppDelegate: NSObject, UIApplicationDelegate {
         handleEventsForBackgroundURLSession identifier: String,
         completionHandler: @escaping () -> Void
     ) {
+        if identifier == OfflineTransfer.identifier {
+            OfflineTransfer.shared.reconnect(completionHandler)
+            return
+        }
         guard identifier == RemoteBackgroundDownloadSession.sessionIdentifier else { return }
         RemoteBackgroundDownloadSession.shared.setBackgroundEventsCompletionHandler(completionHandler)
     }

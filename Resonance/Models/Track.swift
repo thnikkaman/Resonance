@@ -117,7 +117,7 @@ struct Track: Identifiable, Hashable, Codable, Sendable {
 
     var isRemote: Bool {
         guard let scheme = fileURL?.scheme?.lowercased() else { return false }
-        return scheme == "https"
+        return scheme == "https" || scheme == "meikyo-offline"
     }
 
 }

@@ -1466,6 +1466,10 @@ struct RemoteArtistDetailView: View {
     @State private var presentedAlbum: RemoteAlbum?
     @State private var showingAllAlbums = false
     @State private var showingLibraryOptions = false
+    @EnvironmentObject private var offline: OfflineStore
+    private var artistPin: OfflinePin {
+        .artist(resonanceNormalizedRemoteKey(artist.name),artist.id.hasPrefix("merged|album|") || artist.id.hasPrefix("album|"))
+    }
     let artist: RemoteArtist
 
     private var sortedAlbums: [RemoteAlbum] {
@@ -1846,7 +1850,8 @@ struct RemoteArtistDetailView: View {
                     MeiKyoActionMenu(actions: [
                         .init("Download Artist", "arrow.down.circle") {
                             downloads.requestDownload(allTracks, into: library)
-                        }
+                        },
+                        .init(offline.pinTitle(artistPin), "pin") { offline.toggle(artistPin,name:artist.name) }
                     ]) {
                         ResonanceToolbarIconLabel(systemImage: "arrow.down.circle")
                     }
@@ -2463,6 +2468,7 @@ private struct RemotePlaylistCollectionView: View {
                             .tint(settings.accentColor)
                         }
                         .contextMenu {
+                            OfflinePinButton(pin:.server(playlist.id),name:playlist.name)
                             Button {
                                 playlistToRename = playlist
                                 renameText = playlist.name
@@ -2794,6 +2800,7 @@ private struct RemoteAudiobookAlbumActions: View {
     let album: RemoteAlbum
 
     var body: some View {
+        OfflineAlbumPin(album:album)
         let marked = player.isRemoteAudiobook(album)
         Button {
             player.toggleRemoteAudiobook(album)

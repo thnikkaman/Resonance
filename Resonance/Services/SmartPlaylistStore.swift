@@ -395,11 +395,11 @@ struct RadioArtist: Identifiable, Sendable {
     }
 }
 
-enum MixKind: Int, CaseIterable, Sendable {
+enum MixKind: Int, CaseIterable, Codable, Sendable {
     case daily, onRepeat, rediscover, deep, hidden, favorites, radio
 }
 
-struct PersonalizedMix: Hashable, Sendable {
+struct PersonalizedMix: Hashable, Codable, Sendable {
     let kind: MixKind
     var seedArtist = ""
 

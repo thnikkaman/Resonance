@@ -560,6 +560,7 @@ final class RemoteBackgroundDownloadSession: NSObject, URLSessionDownloadDelegat
 
 @MainActor
 final class RemoteDownloadManager: ObservableObject {
+    let offline = OfflineStore()
     private static let persistedQueueIDsKey = "resonance.remoteDownloadQueueIDs"
     private static let completedNoticeKey = "resonance.remoteDownloadCompletedNotice"
     private static let experimentalBackgroundDownloadsKey = "experimentalBackgroundDownloads"
@@ -2030,4 +2031,101 @@ final class RemoteDownloadManager: ObservableObject {
     }
 
 
+}
+
+
+// Separate session and staging from the manual download queue. Only the current
+// reconciliation may publish a file. A relaunched process discards orphan tasks.
+final class OfflineTransfer: NSObject, URLSessionDownloadDelegate, @unchecked Sendable {
+    static let shared = OfflineTransfer()
+    static let identifier = "com.briangarcia.meikyo.offline.audio"
+    private struct Request {
+        let file: URL
+        let limit: Int64
+        let expected: Int64
+        let continuation: CheckedContinuation<Void,Error>
+    }
+    private let lock = NSLock()
+    private var pending = [Int:Request]()
+    private struct Completion: @unchecked Sendable { let run: () -> Void }
+    private var completion: Completion?
+    private var session: URLSession!
+
+    private override init() {
+        super.init()
+        let config = URLSessionConfiguration.background(withIdentifier:Self.identifier)
+        config.isDiscretionary = false
+        config.timeoutIntervalForResource = 3600
+        config.httpMaximumConnectionsPerHost = 1
+        session = URLSession(configuration:config,delegate:self,delegateQueue:nil)
+        session.getAllTasks { tasks in
+            for task in tasks where self.lock.withLock({ self.pending[task.taskIdentifier] == nil }) {
+                task.cancel()
+            }
+        }
+    }
+
+    func reconnect(_ handler:@escaping () -> Void) { lock.withLock { completion = Completion(run:handler) } }
+    func urlSessionDidFinishEvents(forBackgroundURLSession session:URLSession) {
+        let callback = lock.withLock { defer { completion = nil }; return completion }
+        DispatchQueue.main.async { callback?.run() }
+    }
+
+    func get(_ url:URL,to file:URL,expected:Int64,limit:Int64,wifi:Bool) async throws {
+        guard url.scheme?.lowercased() == "https" else { throw OfflineFailure.unsafe }
+        var request = URLRequest(url:url)
+        request.allowsCellularAccess = !wifi
+        request.setValue("identity",forHTTPHeaderField:"Accept-Encoding")
+        let task = session.downloadTask(with:request)
+        try await withTaskCancellationHandler {
+            try await withCheckedThrowingContinuation { (continuation:CheckedContinuation<Void,Error>) in
+                lock.withLock {
+                    pending[task.taskIdentifier] = Request(file:file,limit:limit,expected:expected,continuation:continuation)
+                }
+                if Task.isCancelled { task.cancel(); finish(task,CancellationError()) }
+                else { task.resume() }
+            }
+        } onCancel: { task.cancel() }
+    }
+
+    private func finish(_ task:URLSessionTask,_ error:Error?) {
+        let request = lock.withLock { pending.removeValue(forKey:task.taskIdentifier) }
+        if let error { request?.continuation.resume(throwing:error) }
+        else { request?.continuation.resume() }
+    }
+
+    func urlSession(_ session:URLSession, downloadTask task:URLSessionDownloadTask,
+                    didWriteData bytes:Int64,totalBytesWritten written:Int64,totalBytesExpectedToWrite total:Int64) {
+        guard let r = lock.withLock({ pending[task.taskIdentifier] }) else { task.cancel(); return }
+        do {
+            try OfflineBudget.check(written:written,total:total,expected:r.expected,limit:r.limit)
+        } catch {
+            task.cancel()
+            finish(task,error)
+        }
+    }
+
+    func urlSession(_ session:URLSession,downloadTask task:URLSessionDownloadTask,didFinishDownloadingTo location:URL) {
+        guard let r = lock.withLock({ pending[task.taskIdentifier] }) else { return }
+        do {
+            guard let http = task.response as? HTTPURLResponse, let stamp = LocalCopies.Identity(location),
+                  OriginalAudio.valid(http,bytes:stamp.bytes,catalog:r.expected) else { throw OfflineFailure.incomplete }
+            if let length = http.value(forHTTPHeaderField:"Content-Length"), Int64(length) != stamp.bytes {
+                throw OfflineFailure.incomplete
+            }
+            guard stamp.bytes <= r.limit else { throw OfflineFailure.full }
+            let handle = try FileHandle(forReadingFrom:location)
+            defer { try? handle.close() }
+            let prefix = try handle.read(upToCount:512) ?? Data()
+            let text = String(decoding:prefix,as:UTF8.self).trimmingCharacters(in:.whitespacesAndNewlines)
+            guard !["<","{","["].contains(String(text.prefix(1))),
+                  prefix.contains(where:{ $0 < 9 || ($0 > 13 && $0 < 32) }) || String(data:prefix,encoding:.utf8) == nil
+            else { throw OfflineFailure.incomplete }
+            try FileManager.default.moveItem(at:location,to:r.file)
+            finish(task,nil)
+        } catch { finish(task,error) }
+    }
+    func urlSession(_ session:URLSession,task:URLSessionTask,didCompleteWithError error:Error?) {
+        if let error { finish(task,error) }
+    }
 }

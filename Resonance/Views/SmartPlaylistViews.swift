@@ -15,6 +15,7 @@ struct SmartPlaylistSection: View {
     }
 
     var body: some View {
+        OfflineSongsLink()
         Section {
             Button { store.mixExpanded.toggle() } label: {
                 HStack {
@@ -271,6 +272,8 @@ private struct SmartResults: View {
                     if mix != nil { variation &+= 1 }
                     refresh()
                 }.disabled(tools != nil)
+                if let mix { OfflinePinButton(pin:.mix(mix),name:mix.title) }
+                else if list.source != 1 { OfflinePinButton(pin:.smart(list.id),name:list.name) }
                 if mix == nil {
                     Menu("Options") {
                         SmartPlaylistActions(list:list, draft:$draft, confirmation:$confirmation)

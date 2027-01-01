@@ -316,10 +316,11 @@ struct SettingsView: View {
             }
 
             SettingsCategory(
-                "Streaming Library",
+                "Streaming Server",
                 key: "streaming",
                 isExpanded: $settings.settingsStreamingExpanded
             ) {
+                OfflineSettings()
                 MeiKyoPicker(
                     "Backend",
                     selection: $settings.streamBackend,
@@ -3023,6 +3024,7 @@ private struct GainAnalysisPicker: View {
 
 private struct GainAnalysisConfirmation: View {
     @EnvironmentObject private var library: LibraryStore
+    @EnvironmentObject private var offline: OfflineStore
     let target: GainAnalysisControls.Target?
     @State private var groups: [[Track]]?
     let onCancel: () -> Void
@@ -3078,8 +3080,16 @@ private struct GainAnalysisConfirmation: View {
         .task {
             guard case .queue(let queue) = target, !queue.isEmpty else { return }
             let local = library.tracks
+            let urls = offline.catalog.urls, scope = offline.scope
             let worker = Task.detached(priority:.userInitiated) {
-                try QueueGainSelection.groups(queue:queue,library:local)
+                let resolved = queue.map { track in
+                    guard track.isRemote, let url = urls[track.id],
+                          track.fileURL?.scheme != "meikyo-offline" || track.fileURL?.host == scope else { return track }
+                    var copy = track
+                    copy.fileURL = url
+                    return copy
+                }
+                return try QueueGainSelection.groups(queue:resolved,library:local)
             }
             let result = await withTaskCancellationHandler { try? await worker.value } onCancel: { worker.cancel() }
             if !Task.isCancelled { groups = result }

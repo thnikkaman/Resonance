@@ -1,8 +1,15 @@
 # MeiKyo 鳴響 — Project Resonance
 
-## Automatic offline downloads • Android 418 handoff
+## Automatic offline downloads
 
-[Implementation details and acceptance cases](Docs/AUTOMATIC-OFFLINE-DOWNLOADS.md) and [five-language interface copy](Docs/OFFLINE-418-STRINGS.json) are ready for the iOS agent. Settings → Streaming Server → Offline Downloads. Default off. iOS implementation and validation pending.
+Implemented the [Android 418 handoff](Docs/AUTOMATIC-OFFLINE-DOWNLOADS.md) in iOS. Settings → Streaming Server → Offline Downloads starts collapsed and off per account. The initial limit is 5 decimal GB with Wi-Fi only and cleanup enabled. Pin collections from their menus or select Streaming favorites in Manage offline collections. Playlists → Offline songs opens saved copies. Manual downloads remain independent.
+
+RemoteDownloadManager owns OfflineStore. A sync resolves all memberships from the indexed library and targeted server requests before reconciling files. Only owned copies outside the selected union qualify for cleanup. Matching readable local files are borrowed. Disable to stop work and retain selections and copies. Background transfers and refresh requests target roughly six hours with foreground catch-up. iOS controls actual wake times.
+
+Verified signed in-place installation on SaiyanDenwa with the existing 1.2.3 (410) override. Installed bundle location changed and the library database and three cache file sizes and timestamps stayed unchanged. Project defaults remain 1.2.1 (373). No launch, real downloads or Apple upload. Rollback source c18d198.
+
+Device and simulator builds passed. Run bash Tools/OfflineChecks.sh with ffmpeg for the synthetic six-channel FLAC decode, original bytes and filename, account isolation, overlap, smart changes, repair, borrowing, pruning, cancellation, symlink and budget checks. OriginalAudio, SmartPlaylist, QueueGain and MixProvider fixtures passed. The legacy regression script requires agent/alpha-3.7.4-source and older project comments absent at baseline. Swift parsing, plist lint and the lyrics fixture passed separately. Still verify a small pin, disconnected playback, provider history, interruption recovery and background scheduling on a test device. Never select a full library for testing.
+
 
 ## Queue ReplayGain analysis
 

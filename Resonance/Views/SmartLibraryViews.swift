@@ -94,6 +94,7 @@ struct PlaylistCollectionView: View {
                             }
                         }
                         .contextMenu {
+                            OfflinePinButton(pin:.playlist(playlist.id),name:playlist.name)
                             Button(role: .destructive) {
                                 playlistToDelete = playlist
                             } label: {
