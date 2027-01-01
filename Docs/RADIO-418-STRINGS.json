@@ -1,0 +1,191 @@
+{
+  "radio_button": {
+    "en": "Radio",
+    "es": "Radio",
+    "fr": "Radio",
+    "ja": "ラジオ",
+    "zh-Hans": "电台"
+  },
+  "radio_start": {
+    "en": "Start Artist Radio",
+    "es": "Iniciar radio del artista",
+    "fr": "Démarrer la radio de l’artiste",
+    "ja": "アーティストラジオを開始",
+    "zh-Hans": "启动艺人电台"
+  },
+  "radio_download": {
+    "en": "Download Artist",
+    "es": "Descargar artista",
+    "fr": "Télécharger cet artiste",
+    "ja": "アーティストの曲をダウンロード",
+    "zh-Hans": "下载艺人的歌曲"
+  },
+  "radio_select": {
+    "en": "Select Artists",
+    "es": "Seleccionar artistas",
+    "fr": "Sélectionner des artistes",
+    "ja": "アーティストを選択",
+    "zh-Hans": "选择艺人"
+  },
+  "radio_name": {
+    "en": "%1$@ Radio",
+    "es": "Radio de %1$@",
+    "fr": "Radio de %1$@",
+    "ja": "%1$@ ラジオ",
+    "zh-Hans": "%1$@ 电台"
+  },
+  "radio_end": {
+    "en": "End Radio",
+    "es": "Finalizar radio",
+    "fr": "Arrêter la radio",
+    "ja": "ラジオを終了",
+    "zh-Hans": "结束电台"
+  },
+  "radio_continuous": {
+    "en": "Continuous Artist Radio",
+    "es": "Radio continua del artista",
+    "fr": "Radio continue de l’artiste",
+    "ja": "アーティストラジオの連続再生",
+    "zh-Hans": "连续播放艺人电台"
+  },
+  "radio_discovery": {
+    "en": "Radio discovery",
+    "es": "Descubrimiento en la radio",
+    "fr": "Découverte en radio",
+    "ja": "ラジオの選曲",
+    "zh-Hans": "电台选曲"
+  },
+  "radio_familiar": {
+    "en": "Familiar",
+    "es": "Conocido",
+    "fr": "Familier",
+    "ja": "聴き慣れた曲",
+    "zh-Hans": "熟悉"
+  },
+  "radio_balanced": {
+    "en": "Balanced",
+    "es": "Equilibrado",
+    "fr": "Équilibré",
+    "ja": "バランス",
+    "zh-Hans": "均衡"
+  },
+  "radio_explore": {
+    "en": "Discovery",
+    "es": "Descubrir",
+    "fr": "Découverte",
+    "ja": "新しい曲",
+    "zh-Hans": "探索"
+  },
+  "station_edit": {
+    "en": "Edit Radio",
+    "es": "Editar radio",
+    "fr": "Modifier la radio",
+    "ja": "ラジオを編集",
+    "zh-Hans": "编辑电台"
+  },
+  "station_intro": {
+    "en": "Choose which artists belong in this station.",
+    "es": "Elige los artistas de esta emisora.",
+    "fr": "Choisissez les artistes de cette station.",
+    "ja": "このステーションで再生するアーティストを選択します。",
+    "zh-Hans": "选择此电台播放的艺人。"
+  },
+  "station_add": {
+    "en": "Add Artists",
+    "es": "Añadir artistas",
+    "fr": "Ajouter des artistes",
+    "ja": "アーティストを追加",
+    "zh-Hans": "添加艺人"
+  },
+  "station_reset": {
+    "en": "Reset Recommendations",
+    "es": "Restablecer recomendaciones",
+    "fr": "Réinitialiser les recommandations",
+    "ja": "おすすめをリセット",
+    "zh-Hans": "重置推荐"
+  },
+  "station_play": {
+    "en": "Save & Play Radio",
+    "es": "Guardar y reproducir",
+    "fr": "Enregistrer et écouter",
+    "ja": "保存して再生",
+    "zh-Hans": "保存并播放电台"
+  },
+  "station_preferred": {
+    "en": "Preferred",
+    "es": "Preferido",
+    "fr": "Préféré",
+    "ja": "優先",
+    "zh-Hans": "优先"
+  },
+  "station_included": {
+    "en": "Included",
+    "es": "Incluido",
+    "fr": "Inclus",
+    "ja": "含める",
+    "zh-Hans": "包含"
+  },
+  "station_excluded": {
+    "en": "Excluded",
+    "es": "Excluido",
+    "fr": "Exclu",
+    "ja": "除外",
+    "zh-Hans": "排除"
+  },
+  "station_suggestions": {
+    "en": "Suggestions",
+    "es": "Sugerencias",
+    "fr": "Suggestions",
+    "ja": "おすすめ",
+    "zh-Hans": "推荐"
+  },
+  "station_save": {
+    "en": "Save Changes",
+    "es": "Guardar cambios",
+    "fr": "Enregistrer",
+    "ja": "変更を保存",
+    "zh-Hans": "保存更改"
+  },
+  "station_empty": {
+    "en": "Choose at least one artist with playable music.",
+    "es": "Elige al menos un artista con música disponible.",
+    "fr": "Choisissez au moins un artiste avec des titres disponibles.",
+    "ja": "再生できる曲のあるアーティストを選択してください。",
+    "zh-Hans": "请至少选择一位有可播放音乐的艺人。"
+  },
+  "station_confirm": {
+    "en": "Reset this list to the original recommendations? Changes take effect when you save.",
+    "es": "¿Restablecer las recomendaciones? Los cambios se aplicarán al guardar.",
+    "fr": "Rétablir les recommandations initiales ? Les modifications seront appliquées à l’enregistrement.",
+    "ja": "おすすめを初期状態に戻しますか？ 保存すると反映されます。",
+    "zh-Hans": "恢复默认推荐？保存后生效。"
+  },
+  "station_hint": {
+    "en": "Tap an artist to change how often they play.",
+    "es": "Toca un artista para ajustar su frecuencia.",
+    "fr": "Touchez un artiste pour régler sa fréquence.",
+    "ja": "アーティストをタップして再生頻度を変更できます。",
+    "zh-Hans": "点按艺人可更改播放频率。"
+  },
+  "radio_search": {
+    "en": "Search artists",
+    "es": "Buscar artistas",
+    "fr": "Rechercher un artiste",
+    "ja": "アーティストを検索",
+    "zh-Hans": "搜索艺人"
+  },
+  "radio_clear": {
+    "en": "Clear search",
+    "es": "Borrar búsqueda",
+    "fr": "Effacer la recherche",
+    "ja": "検索をクリア",
+    "zh-Hans": "清除搜索"
+  },
+  "radio_empty": {
+    "en": "No matching artists",
+    "es": "No se encontraron artistas",
+    "fr": "Aucun artiste trouvé",
+    "ja": "一致するアーティストがいません",
+    "zh-Hans": "没有匹配的艺人"
+  }
+}

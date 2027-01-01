@@ -1,5 +1,9 @@
 # MeiKyo 鳴響 — Project Resonance
 
+## Artist Radio station editor • iOS implementation pending
+
+Brian approved Android 418 on his Samsung. Follow the [station and continuous playback handoff](Docs/ARTIST-RADIO.md) and [five-language labels](Docs/RADIO-418-STRINGS.json). Extend the existing searchable picker, save Preferred, Included and Excluded choices per artist, and preserve playback and manual entries during live queue edits. Validate the iOS behavior separately.
+
 ## Automatic offline downloads
 
 Implemented the [Android 418 handoff](Docs/AUTOMATIC-OFFLINE-DOWNLOADS.md) in iOS. Settings → Streaming Server → Offline Downloads starts collapsed and off per account. The initial limit is 5 decimal GB with Wi-Fi only and cleanup enabled. Pin collections from their menus or select Streaming favorites in Manage offline collections. Playlists → Offline songs opens saved copies. Manual downloads remain independent.
