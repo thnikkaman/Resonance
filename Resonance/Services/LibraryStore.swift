@@ -1022,6 +1022,18 @@ final class LibraryStore: ObservableObject {
         persistArtistMetadataOverrides()
     }
 
+    // Browse revisions already update membership. A manual page refresh only
+    // needs to rebuild this artist's presentation from those indexed tracks.
+    func refreshArtistModule(_ artist: Artist) -> Artist {
+        let variousKeys = Set(artist.albums.compactMap { album in
+            album.id.hasPrefix("various|") ? String(album.id.dropFirst("various|".count)) : nil
+        })
+        return makeArtist(
+            name: artist.name, tracks: artist.albums.flatMap(\.tracks),
+            useAlbumArtist: artist.usesAlbumArtist, variousAlbumKeys: variousKeys
+        )
+    }
+
     func refreshedArtist(_ artist: Artist) -> Artist {
         let variousKeys = Self.mixedArtistAlbumKeys(in: tracks)
         let source = albumTracks(variousKeys: variousKeys)

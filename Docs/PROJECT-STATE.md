@@ -1,5 +1,11 @@
 # Resonance verified project state
 
+## Artist module refresh
+
+The local artist toolbar now has Refresh artist. Both hero layouts retain the edit pencil. Refresh rebuilds only this artist from the current indexed membership and reloads visible album art without scanning files, changing filters or starting provider searches. The hero and All Albums tile inherit the first available cached album image when custom and indexed artwork are absent. The fallback is never written as an artist override.
+
+Debug 1.2.3 (410) installed in place on iPhone 17 Pro. CoreDevice confirmed a new installation URL and unchanged database and cache sizes and timestamps. Both builds, signatures, parsing, toolbar source checks and synthetic cache tests passed, including a missing first album cover and a subsequent refresh. The legacy branch guard stopped ProjectStateCheck and RegressionChecks. Check both layouts and the new button on hardware. Rollback 53a4bb6.
+
 ## Shared album artwork
 
 Missing local covers use the album artist and title, then the performer and title for older cache entries. Album heroes share the track lookup. Artist album rows, album grids, queue, Smart Playlist results and player can reuse cached covers without launching new provider searches. Existing embedded images and explicit covers remain available. Concurrent thumbnail requests for the same key and size now share a decode.

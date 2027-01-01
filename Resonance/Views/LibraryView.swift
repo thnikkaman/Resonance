@@ -1203,9 +1203,14 @@ struct ArtistDetailView: View {
     @State private var presentedAlbum: Album?
     @State private var showingAllAlbums = false
     @State private var cachedLiveArtist: Artist?
+    @State private var inheritedCover: Data?
+    @State private var refreshGeneration = 0
+    @State private var coverGeneration = 0
     let artist: Artist
 
     private var liveArtist: Artist { cachedLiveArtist ?? artist }
+
+    private var artistCover: Data? { liveArtist.artworkData ?? inheritedCover }
 
     private var liveArtistKey: String {
         "\(artist.id)|\(library.browseRevision)"
@@ -1274,7 +1279,7 @@ struct ArtistDetailView: View {
             ) {
                 VStack(spacing: 4) {
                     if settings.focusAlbumArt {
-                        ArtworkView(data: liveArtist.artworkData, embedded: liveArtist.artworkIsEmbedded, size: 360, showWarningBorder: false)
+                        ArtworkView(data: artistCover, embedded: liveArtist.artworkIsEmbedded, size: 360, showWarningBorder: false)
                         .resonanceHeroArtworkSwipe()
                             .aspectRatio(1, contentMode: .fit)
                             .frame(maxWidth: .infinity)
@@ -1304,7 +1309,7 @@ struct ArtistDetailView: View {
                         }
 
                         ArtworkView(
-                            data: liveArtist.artworkData,
+                            data: artistCover,
                             embedded: liveArtist.artworkIsEmbedded,
                             size: 158,
                             showWarningBorder: false
@@ -1388,7 +1393,7 @@ struct ArtistDetailView: View {
                                                 showingAllAlbums = true
                                             }
                                         } label: {
-                                            AllAlbumsTile(artist: liveArtist)
+                                            AllAlbumsTile(artist: liveArtist, cover: artistCover)
                                         }
                                         .buttonStyle(.plain)
                                         .buttonStyle(ResonanceSwipeAwareButtonStyle())
@@ -1398,7 +1403,7 @@ struct ArtistDetailView: View {
                                         guard !gestureCoordinator.isHorizontalSwipeSuppressed else { return }
                                         layeredNavigationState.showLocalAlbum(album)
                                     } label: {
-                                        AlbumTile(album: album)
+                                        AlbumTile(album: album, refreshGeneration: refreshGeneration)
                                     }
                                     .buttonStyle(.plain)
                                     .buttonStyle(ResonanceSwipeAwareButtonStyle())
@@ -1470,6 +1475,7 @@ struct ArtistDetailView: View {
                                                         borderColor: settings.flacAlert && album.isFlacOnly ? Color(red: 0.95, green: 0.7, blue: 0.1) : nil,
                                                         fallbackTrack: album.tracks.first?.localCoverQuery, cacheOnly: true
                                                     )
+                                                    .id(refreshGeneration)
                                                     VStack(alignment: .leading, spacing: settings.albumLayout == .compact ? 1 : 3) {
                                                         Text(album.title).font(settings.libraryTextSize.font.weight(.semibold)).lineLimit(1)
                                                         Text(album.yearLabel)
@@ -1528,6 +1534,20 @@ struct ArtistDetailView: View {
         }
         .task(id: liveArtistKey) {
             cachedLiveArtist = library.refreshedArtist(artist)
+            inheritedCover = nil
+            coverGeneration &+= 1
+        }
+        .task(id: coverGeneration) {
+            guard let snapshot = cachedLiveArtist else { return }
+            guard snapshot.artworkData == nil else { inheritedCover = nil; return }
+            let cover = await StreamingArtworkCache.shared.inheritedArtistCover(from: snapshot.albums)
+            guard !Task.isCancelled else { return }
+            inheritedCover = cover
+        }
+        .onReceive(NotificationCenter.default.publisher(for: .albumArtworkCached)) { event in
+            guard let title = event.object as? String, artistCover == nil,
+                  liveArtist.albums.contains(where: { $0.title.caseInsensitiveCompare(title) == .orderedSame }) else { return }
+            coverGeneration &+= 1
         }
         .background {
             // This destination owns the page backdrop so the theme remains
@@ -1583,11 +1603,14 @@ struct ArtistDetailView: View {
             ToolbarItem(placement: .topBarTrailing) {
                 HStack(spacing: 4) {
                     ResonanceToolbarIconButton(
-                        accessibilityLabel: "Edit artist metadata",
-                        systemImage: "pencil"
+                        accessibilityLabel: String(localized: "Refresh artist"),
+                        systemImage: "arrow.clockwise"
                     ) {
-                        artistToEdit = liveArtist
+                        cachedLiveArtist = library.refreshArtistModule(liveArtist)
+                        refreshGeneration &+= 1
+                        coverGeneration &+= 1
                     }
+                    .symbolEffect(.bounce, value: refreshGeneration)
 
                     ResonanceToolbarIconButton(
                         accessibilityLabel: library.playlists.isEmpty ? "Add a playlist" : "Add artist to playlist",
@@ -1663,12 +1686,13 @@ struct ArtistDetailView: View {
 private struct AllAlbumsTile: View {
     @EnvironmentObject private var settings: AppSettings
     let artist: Artist
+    let cover: Data?
 
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
             ZStack {
                 ArtworkView(
-                    data: artist.artworkData,
+                    data: cover,
                     embedded: artist.artworkIsEmbedded,
                     size: settings.libraryThumbnailSize.gridArtworkPoints,
                     showWarningBorder: false
@@ -1902,6 +1926,7 @@ struct AlbumCollectionView: View {
 struct AlbumTile: View {
     @EnvironmentObject private var settings: AppSettings
     let album: Album
+    var refreshGeneration = 0
 
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
@@ -1912,6 +1937,7 @@ struct AlbumTile: View {
                 borderColor: settings.flacAlert && album.isFlacOnly ? Color(red: 0.95, green: 0.7, blue: 0.1) : nil,
                 fallbackTrack: album.tracks.first?.localCoverQuery, cacheOnly: true
             )
+            .id(refreshGeneration)
             .frame(maxWidth: .infinity)
             Text(album.title)
                 .font(settings.libraryTextSize.font.weight(.semibold))

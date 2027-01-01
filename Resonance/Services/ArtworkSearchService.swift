@@ -572,6 +572,17 @@ actor StreamingArtworkCache {
         }
     }
 
+    // A borrowed cover is presentation-only. Do not seed an artist portrait
+    // or start a provider search when looking through the open artist's albums.
+    func inheritedArtistCover(from albums: [Album]) async -> Data? {
+        for album in albums {
+            guard !Task.isCancelled else { return nil }
+            guard let query = album.tracks.first?.localCoverQuery else { continue }
+            if let data = await localAlbumArtwork(for: query) { return data }
+        }
+        return nil
+    }
+
     // Older row lookups used the performer. Never substitute an artist portrait
     // or search by title alone when resolving an album.
     func localAlbumArtwork(for track: StreamingArtworkTrackQuery, allowSearch: Bool = false) async -> Data? {
