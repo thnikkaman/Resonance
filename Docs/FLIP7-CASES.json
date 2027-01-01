@@ -1,0 +1,228 @@
+[
+  {
+    "name": "only right charging",
+    "route": "02:00:00:00:00:01",
+    "notifications": [
+      "aa120400422107",
+      "aa1203004464",
+      "aa1203004601",
+      "aa12080048020000000001",
+      "aa12030144e4",
+      "aa1203014602"
+    ],
+    "expectedLeftToRight": [
+      {
+        "percent": 100,
+        "charging": false
+      },
+      {
+        "percent": 100,
+        "charging": true
+      }
+    ]
+  },
+  {
+    "name": "only left charging",
+    "route": "02:00:00:00:00:01",
+    "notifications": [
+      "aa120400422107",
+      "aa12030044e4",
+      "aa1203004601",
+      "aa12080048020000000001",
+      "aa1203014464",
+      "aa1203014602"
+    ],
+    "expectedLeftToRight": [
+      {
+        "percent": 100,
+        "charging": true
+      },
+      {
+        "percent": 100,
+        "charging": false
+      }
+    ]
+  },
+  {
+    "name": "both charging",
+    "route": "02:00:00:00:00:01",
+    "notifications": [
+      "aa120400422107",
+      "aa12030044e4",
+      "aa1203004601",
+      "aa12080048020000000001",
+      "aa12030144c6",
+      "aa1203014602"
+    ],
+    "expectedLeftToRight": [
+      {
+        "percent": 100,
+        "charging": true
+      },
+      {
+        "percent": 70,
+        "charging": true
+      }
+    ]
+  },
+  {
+    "name": "neither charging",
+    "route": "02:00:00:00:00:01",
+    "notifications": [
+      "aa120400422107",
+      "aa1203004464",
+      "aa1203004601",
+      "aa12080048020000000001",
+      "aa1203014446",
+      "aa1203014602"
+    ],
+    "expectedLeftToRight": [
+      {
+        "percent": 100,
+        "charging": false
+      },
+      {
+        "percent": 70,
+        "charging": false
+      }
+    ]
+  },
+  {
+    "name": "primary on right",
+    "route": "02:00:00:00:00:01",
+    "notifications": [
+      "aa120400422107",
+      "aa1203004446",
+      "aa1203004602",
+      "aa12080048020000000001",
+      "aa12030144e4",
+      "aa1203014601"
+    ],
+    "expectedLeftToRight": [
+      {
+        "percent": 100,
+        "charging": true
+      },
+      {
+        "percent": 70,
+        "charging": false
+      }
+    ]
+  },
+  {
+    "name": "solo empty charging",
+    "route": "02:00:00:00:00:01",
+    "notifications": [
+      "aa120400422107",
+      "aa1203004480",
+      "aa1203004601",
+      "aa12080048020000000001"
+    ],
+    "expectedLeftToRight": [
+      {
+        "percent": 0,
+        "charging": true
+      }
+    ]
+  },
+  {
+    "name": "bad peer",
+    "route": "02:00:00:00:00:01",
+    "notifications": [
+      "aa120400422107",
+      "aa1203004464",
+      "aa1203004601",
+      "aa12080048020000000001",
+      "aa12030144ff",
+      "aa1203014602"
+    ],
+    "expectedLeftToRight": [
+      {
+        "percent": 100,
+        "charging": false
+      }
+    ]
+  },
+  {
+    "name": "same channel",
+    "route": "02:00:00:00:00:01",
+    "notifications": [
+      "aa120400422107",
+      "aa1203004464",
+      "aa1203004601",
+      "aa12080048020000000001",
+      "aa12030144e4",
+      "aa1203014601"
+    ],
+    "expectedLeftToRight": [
+      {
+        "percent": 100,
+        "charging": false
+      }
+    ]
+  },
+  {
+    "name": "bad primary",
+    "route": "02:00:00:00:00:01",
+    "notifications": [
+      "aa120400422107",
+      "aa12030044ff",
+      "aa1203004601",
+      "aa12080048020000000001",
+      "aa12030144e4",
+      "aa1203014602"
+    ],
+    "expectedLeftToRight": []
+  },
+  {
+    "name": "wrong route",
+    "route": "02:00:00:00:00:01",
+    "notifications": [
+      "aa120400422107",
+      "aa1203004464",
+      "aa1203004601",
+      "aa12080048020000000002",
+      "aa12030144e4",
+      "aa1203014602"
+    ],
+    "expectedLeftToRight": []
+  },
+  {
+    "name": "wrong model",
+    "route": "02:00:00:00:00:01",
+    "notifications": [
+      "aa120400420024",
+      "aa1203004464",
+      "aa1203004601",
+      "aa12080048020000000001",
+      "aa12030144e4",
+      "aa1203014602"
+    ],
+    "expectedLeftToRight": []
+  },
+  {
+    "name": "ignore malformed frames",
+    "route": "02:00:00:00:00:01",
+    "notifications": [
+      "aa120400422107",
+      "aa1203004464",
+      "aa1203004601",
+      "aa12080048020000000001",
+      "aa12030144e4",
+      "aa1203014602",
+      "aa12030144",
+      "aa12030244e4",
+      "aa1203017f00"
+    ],
+    "expectedLeftToRight": [
+      {
+        "percent": 100,
+        "charging": false
+      },
+      {
+        "percent": 100,
+        "charging": true
+      }
+    ]
+  }
+]

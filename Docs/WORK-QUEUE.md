@@ -1,5 +1,14 @@
 # Resonance work queue
 
+## Android 415 porting queue
+
+Read the [implementation handoff](ANDROID-415.md) and [exact localized copy](ANDROID-415-STRINGS.json) before porting. These are separate changes with separate acceptance tests. Preserve existing Mac work.
+
+- [ ] HeadphoneBatteryMonitor → SpeakerBatteryBackdrop. Validate active Flip 7 identity, publish per-channel charge flags, animate the green mask. Run [12 synthetic cases](FLIP7-CASES.json) and a physical stereo test.
+- [ ] RemoteLibraryStore → RemoteDownloadService. Separate original downloads from stream URLs in foreground, background and restored jobs. Confirm identical source bytes and protected replacement.
+- [ ] LibraryStore → download preflight and Settings → Storage. Apply the metadata match rules before queueing. Require separate verified duplicate review before removing any copy.
+- [ ] Check album collision fixtures, staged art, filters, ReplayGain labels and crossfade scope. Continue the existing AutoEq library task below. Record evidence separately for each port.
+
 [AutoEq profile library handoff](AUTOEQ-LIBRARY.md) · Next iOS step after Advanced EQ. Search, preview, saved presets and optional Bluetooth assignments.
 
 ## Advanced EQ • Android 415 parity

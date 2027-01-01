@@ -1,0 +1,856 @@
+{
+  "choose_artist_image": {
+    "en": "Choose image from phone",
+    "es": "Elegir imagen del teléfono",
+    "fr": "Choisir une image sur le téléphone",
+    "ja": "端末から画像を選択",
+    "zh-Hans": "从手机选择图片"
+  },
+  "artist_image_saved": {
+    "en": "Artist artwork saved in MeiKyo",
+    "es": "Imagen del artista guardada en MeiKyo",
+    "fr": "Image de l’artiste enregistrée dans MeiKyo",
+    "ja": "アーティスト画像を MeiKyo に保存しました",
+    "zh-Hans": "艺术家图片已保存到 MeiKyo"
+  },
+  "artist_image_failed": {
+    "en": "Could not save artist artwork. Choose another image.",
+    "es": "No se pudo guardar la imagen del artista. Elige otra.",
+    "fr": "Impossible d’enregistrer l’image de l’artiste. Choisissez une autre image.",
+    "ja": "アーティスト画像を保存できませんでした。別の画像を選択してください。",
+    "zh-Hans": "无法保存艺术家图片。请选择其他图片。"
+  },
+  "artist_metadata": {
+    "en": "Edit Artist Metadata",
+    "es": "Editar artista",
+    "fr": "Modifier l’artiste",
+    "ja": "アーティスト情報を編集",
+    "zh-Hans": "编辑艺术家信息"
+  },
+  "editor_save": {
+    "en": "Save",
+    "es": "Guardar",
+    "fr": "Enregistrer",
+    "ja": "保存",
+    "zh-Hans": "保存"
+  },
+  "artist_names": {
+    "en": "Artist and Album Artist",
+    "es": "Artista y artista del álbum",
+    "fr": "Artiste et artiste de l’album",
+    "ja": "アーティストとアルバムアーティスト",
+    "zh-Hans": "艺术家和专辑艺术家"
+  },
+  "artist_name_field": {
+    "en": "Artist Name",
+    "es": "Nombre del artista",
+    "fr": "Nom de l’artiste",
+    "ja": "アーティスト名",
+    "zh-Hans": "艺术家名称"
+  },
+  "album_artist_field": {
+    "en": "Album Artist Name",
+    "es": "Artista del álbum",
+    "fr": "Artiste de l’album",
+    "ja": "アルバムアーティスト名",
+    "zh-Hans": "专辑艺术家名称"
+  },
+  "write_artist_names": {
+    "en": "Also write changed names to song files",
+    "es": "Escribir también los cambios de nombre en los archivos",
+    "fr": "Écrire aussi les noms modifiés dans les fichiers",
+    "ja": "変更した名前を音楽ファイルにも書き込む",
+    "zh-Hans": "同时将更改后的名称写入歌曲文件"
+  },
+  "artist_names_help": {
+    "en": "Name changes apply to every track in this artist entry.",
+    "es": "Los cambios de nombre se aplican a todas las pistas de este artista.",
+    "fr": "Les changements de nom concernent toutes les pistes de cet artiste.",
+    "ja": "名前の変更はこのアーティストの全曲に適用されます。",
+    "zh-Hans": "名称更改将应用于该艺术家下的所有曲目。"
+  },
+  "choose_covers": {
+    "en": "Choose from Album Covers",
+    "es": "Elegir entre las portadas",
+    "fr": "Choisir parmi les pochettes",
+    "ja": "アルバムカバーから選択",
+    "zh-Hans": "从专辑封面中选择"
+  },
+  "artist_cover_help": {
+    "en": "Select a cover for the artist display only. The album cover stays unchanged.",
+    "es": "La imagen solo se usará para el artista. La portada del álbum no cambiará.",
+    "fr": "Seule l’image de l’artiste change. La pochette de l’album reste intacte.",
+    "ja": "アーティストの表示画像のみ変更します。アルバムカバーは変わりません。",
+    "zh-Hans": "仅更改艺术家图片，不会更改专辑封面。"
+  },
+  "artist_picture": {
+    "en": "Artist Artwork",
+    "es": "Imagen del artista",
+    "fr": "Image de l’artiste",
+    "ja": "アーティスト画像",
+    "zh-Hans": "艺术家图片"
+  },
+  "search_cover": {
+    "en": "Search Online Artwork",
+    "es": "Buscar imágenes en línea",
+    "fr": "Rechercher en ligne",
+    "ja": "オンラインで画像を検索",
+    "zh-Hans": "在线搜索图片"
+  },
+  "remove_artist_image": {
+    "en": "Remove Artist Artwork",
+    "es": "Quitar imagen del artista",
+    "fr": "Supprimer l’image de l’artiste",
+    "ja": "アーティスト画像を削除",
+    "zh-Hans": "移除艺术家图片"
+  },
+  "default_artist_image": {
+    "en": "Use Album Artwork Again",
+    "es": "Volver a usar la portada del álbum",
+    "fr": "Réutiliser la pochette de l’album",
+    "ja": "アルバムカバーに戻す",
+    "zh-Hans": "重新使用专辑封面"
+  },
+  "affected_albums": {
+    "en": "Albums affected",
+    "es": "Álbumes afectados",
+    "fr": "Albums concernés",
+    "ja": "対象アルバム数",
+    "zh-Hans": "受影响的专辑"
+  },
+  "affected_tracks": {
+    "en": "Tracks affected",
+    "es": "Pistas afectadas",
+    "fr": "Pistes concernées",
+    "ja": "対象曲数",
+    "zh-Hans": "受影响的曲目"
+  },
+  "artist_scope": {
+    "en": "Artwork stays in MeiKyo. Album titles, release years, track titles and track numbers stay unchanged.",
+    "es": "La imagen se guarda en MeiKyo. No cambian los títulos, los años ni los números de pista.",
+    "fr": "L’image reste dans MeiKyo. Les titres, années et numéros de piste ne changent pas.",
+    "ja": "画像は MeiKyo 内に保存されます。アルバム名、発売年、曲名、曲番号は変更されません。",
+    "zh-Hans": "图片仅保存在 MeiKyo 中。专辑名称、发行年份、曲名和曲目编号保持不变。"
+  },
+  "album_image_pick": {
+    "en": "Choose album cover from phone",
+    "es": "Elegir portada del teléfono",
+    "fr": "Choisir une pochette sur le téléphone",
+    "ja": "端末からアルバムカバーを選択",
+    "zh-Hans": "从手机选择专辑封面"
+  },
+  "remote_menu": {
+    "en": "Streaming Library",
+    "es": "Biblioteca en línea",
+    "fr": "Bibliothèque en ligne",
+    "ja": "ストリーミング",
+    "zh-Hans": "流媒体曲库"
+  },
+  "local_menu": {
+    "en": "Local Library",
+    "es": "Biblioteca local",
+    "fr": "Bibliothèque locale",
+    "ja": "端末内ライブラリ",
+    "zh-Hans": "本地曲库"
+  },
+  "menu_filters": {
+    "en": "Filters",
+    "es": "Filtros",
+    "fr": "Filtres",
+    "ja": "フィルター",
+    "zh-Hans": "筛选"
+  },
+  "music_and_books": {
+    "en": "Music and Audiobooks",
+    "es": "Música y audiolibros",
+    "fr": "Musique et livres audio",
+    "ja": "音楽とオーディオブック",
+    "zh-Hans": "音乐和有声书"
+  },
+  "music_content": {
+    "en": "Music",
+    "es": "Música",
+    "fr": "Musique",
+    "ja": "音楽",
+    "zh-Hans": "音乐"
+  },
+  "book_content": {
+    "en": "Audiobooks",
+    "es": "Audiolibros",
+    "fr": "Livres audio",
+    "ja": "オーディオブック",
+    "zh-Hans": "有声书"
+  },
+  "filter_content": {
+    "en": "Content",
+    "es": "Contenido",
+    "fr": "Contenu",
+    "ja": "コンテンツ",
+    "zh-Hans": "内容"
+  },
+  "filter_genre": {
+    "en": "Genre",
+    "es": "Género",
+    "fr": "Genre",
+    "ja": "ジャンル",
+    "zh-Hans": "流派"
+  },
+  "all_genres": {
+    "en": "All Genres",
+    "es": "Todos los géneros",
+    "fr": "Tous les genres",
+    "ja": "すべてのジャンル",
+    "zh-Hans": "所有流派"
+  },
+  "refresh_genres": {
+    "en": "Refresh Genre Tags",
+    "es": "Actualizar géneros",
+    "fr": "Actualiser les genres",
+    "ja": "ジャンルタグを更新",
+    "zh-Hans": "刷新流派标签"
+  },
+  "browse_library_by": {
+    "en": "Browse Library By",
+    "es": "Explorar por",
+    "fr": "Parcourir par",
+    "ja": "表示方法",
+    "zh-Hans": "浏览方式"
+  },
+  "sort_order_menu": {
+    "en": "Sort By",
+    "es": "Ordenar por",
+    "fr": "Trier par",
+    "ja": "並べ替え",
+    "zh-Hans": "排序方式"
+  },
+  "direction_menu": {
+    "en": "Sort Direction",
+    "es": "Dirección",
+    "fr": "Ordre de tri",
+    "ja": "表示順",
+    "zh-Hans": "排序方向"
+  },
+  "density_menu": {
+    "en": "Artists per Row",
+    "es": "Artistas por fila",
+    "fr": "Artistes par ligne",
+    "ja": "1行のアーティスト数",
+    "zh-Hans": "每行艺术家数量"
+  },
+  "import_local_files": {
+    "en": "Import Files",
+    "es": "Importar archivos",
+    "fr": "Importer des fichiers",
+    "ja": "ファイルを読み込む",
+    "zh-Hans": "导入文件"
+  },
+  "tags_current": {
+    "en": "No missing genre tags",
+    "es": "No faltan géneros",
+    "fr": "Aucun genre manquant",
+    "ja": "未設定のジャンルはありません",
+    "zh-Hans": "没有缺失的流派标签"
+  },
+  "metadata_note": {
+    "en": "Artwork stays in MeiKyo. Only changed metadata can be written to song files.",
+    "es": "Las imágenes se guardan en MeiKyo. Solo se escriben los metadatos modificados.",
+    "fr": "Les images restent dans MeiKyo. Seules les métadonnées modifiées peuvent être écrites dans les fichiers.",
+    "ja": "画像は MeiKyo に保存され、変更した情報のみファイルに書き込めます。",
+    "zh-Hans": "图片保存在 MeiKyo 中。只有修改后的元数据可写入歌曲文件。"
+  },
+  "filter_value": {
+    "en": "%1$s    %2$s  ▾",
+    "es": "%1$s    %2$s  ▾",
+    "fr": "%1$s    %2$s  ▾",
+    "ja": "%1$s    %2$s  ▾",
+    "zh-Hans": "%1$s    %2$s  ▾"
+  },
+  "write_metadata_files": {
+    "en": "Apply metadata changes to files",
+    "es": "Aplicar cambios de metadatos a los archivos",
+    "fr": "Appliquer les changements aux fichiers",
+    "ja": "メタデータの変更をファイルに適用",
+    "zh-Hans": "将元数据更改写入文件"
+  },
+  "rg_heading": {
+    "en": "ReplayGain analysis",
+    "es": "Análisis ReplayGain",
+    "fr": "Analyse ReplayGain",
+    "ja": "ReplayGain 解析",
+    "zh-Hans": "ReplayGain 分析"
+  },
+  "rg_charge": {
+    "en": "Plug in your phone before analyzing music. Decoding audio can use a lot of battery and warm up your phone.",
+    "es": "Conecta el teléfono al cargador antes de analizar música. El proceso puede consumir mucha batería y calentar el teléfono.",
+    "fr": "Branchez votre téléphone avant l’analyse. Le décodage peut consommer beaucoup de batterie et faire chauffer le téléphone.",
+    "ja": "音楽を解析する前にスマートフォンを充電器に接続してください。解析は電池を多く消費し、端末が熱くなることがあります。",
+    "zh-Hans": "分析音乐前请连接手机充电器。解码音频可能会消耗大量电量并导致手机发热。"
+  },
+  "rg_start": {
+    "en": "Analyze local music",
+    "es": "Analizar música local",
+    "fr": "Analyser la musique locale",
+    "ja": "端末内の音楽を解析",
+    "zh-Hans": "分析本地音乐"
+  },
+  "rg_library": {
+    "en": "Analyze missing results in library",
+    "es": "Analizar resultados pendientes de la biblioteca",
+    "fr": "Compléter l’analyse de la bibliothèque",
+    "ja": "ライブラリの未解析曲を解析",
+    "zh-Hans": "分析曲库中尚未分析的歌曲"
+  },
+  "rg_album": {
+    "en": "Choose an album",
+    "es": "Elegir un álbum",
+    "fr": "Choisir un album",
+    "ja": "アルバムを選択",
+    "zh-Hans": "选择专辑"
+  },
+  "rg_track": {
+    "en": "Choose a song",
+    "es": "Elegir una canción",
+    "fr": "Choisir un morceau",
+    "ja": "曲を選択",
+    "zh-Hans": "选择歌曲"
+  },
+  "rg_cancel": {
+    "en": "Cancel analysis",
+    "es": "Cancelar análisis",
+    "fr": "Annuler l’analyse",
+    "ja": "解析をキャンセル",
+    "zh-Hans": "取消分析"
+  },
+  "rg_empty": {
+    "en": "Add music to your local library first.",
+    "es": "Añade música a la biblioteca local primero.",
+    "fr": "Ajoutez de la musique à votre bibliothèque locale.",
+    "ja": "端末内ライブラリに音楽を追加してください。",
+    "zh-Hans": "请先向本地曲库添加音乐。"
+  },
+  "rg_explain": {
+    "en": "Keep MeiKyo open. Completed results are saved in the app and reused on later runs. Music files stay unchanged. Album gain needs every song on the album. ReplayGain stays at your chosen setting.",
+    "es": "Mantén MeiKyo abierto. Los resultados se guardan en la app y se reutilizan. No se modifican los archivos. Para calcular la ganancia del álbum se necesitan todas sus pistas. El modo ReplayGain no cambia.",
+    "fr": "Gardez MeiKyo ouvert. Les résultats sont conservés et réutilisés sans modifier les fichiers. Le gain de l’album nécessite toutes ses pistes. Le mode ReplayGain reste inchangé.",
+    "ja": "MeiKyo を開いたままにしてください。解析結果はアプリに保存され、再利用されます。音楽ファイルは変更しません。アルバムゲインには全曲の解析が必要です。ReplayGain の設定は変わりません。",
+    "zh-Hans": "请保持 MeiKyo 打开。分析结果保存在应用中，下次可重复使用，不会修改音乐文件。计算专辑增益需要分析全部曲目。ReplayGain 设置保持不变。"
+  },
+  "rg_begin": {
+    "en": "Start analysis",
+    "es": "Iniciar análisis",
+    "fr": "Lancer l’analyse",
+    "ja": "解析開始",
+    "zh-Hans": "开始分析"
+  },
+  "rg_work": {
+    "en": "%1$d of %2$d · %3$d%% · %4$s",
+    "es": "%1$d de %2$d · %3$d%% · %4$s",
+    "fr": "%1$d sur %2$d · %3$d%% · %4$s",
+    "ja": "%1$d / %2$d · %3$d%% · %4$s",
+    "zh-Hans": "%1$d / %2$d · %3$d%% · %4$s"
+  },
+  "rg_preparing": {
+    "en": "Preparing analysis…",
+    "es": "Preparando análisis…",
+    "fr": "Préparation…",
+    "ja": "準備中…",
+    "zh-Hans": "正在准备分析…"
+  },
+  "rg_stopped": {
+    "en": "Canceled.",
+    "es": "Cancelado.",
+    "fr": "Annulé.",
+    "ja": "キャンセルしました。",
+    "zh-Hans": "已取消。"
+  },
+  "rg_done": {
+    "en": "Finished.",
+    "es": "Finalizado.",
+    "fr": "Terminé.",
+    "ja": "完了。",
+    "zh-Hans": "已完成。"
+  },
+  "rg_error": {
+    "en": "Analysis stopped. Check available storage and try again.",
+    "es": "Análisis interrumpido. Comprueba el almacenamiento e inténtalo de nuevo.",
+    "fr": "Analyse interrompue. Vérifiez le stockage et réessayez.",
+    "ja": "解析が停止しました。空き容量を確認してください。",
+    "zh-Hans": "分析已停止。请检查存储空间后重试。"
+  },
+  "rg_totals": {
+    "en": "Analyzed %1$d · Reused %2$d · Failed %3$d · Complete albums %4$d",
+    "es": "Analizadas %1$d · Reutilizadas %2$d · Fallidas %3$d · Álbumes completos %4$d",
+    "fr": "Analysés %1$d · Réutilisés %2$d · Échecs %3$d · Albums complets %4$d",
+    "ja": "解析済み %1$d · 再利用 %2$d · 失敗 %3$d · アルバム完了 %4$d",
+    "zh-Hans": "已分析 %1$d · 已复用 %2$d · 失败 %3$d · 完整专辑 %4$d"
+  },
+  "gain_help": {
+    "en": "Track matches song loudness. Album keeps relative levels. Embedded tags take priority over local analysis. Reload a song to apply new results. Cast is unaffected.",
+    "es": "Pista iguala el volumen. Álbum conserva las diferencias. Las etiquetas tienen prioridad sobre el análisis local. Vuelve a cargar la canción para aplicar los cambios. No se aplica a Cast.",
+    "fr": "Piste harmonise le volume. Album préserve les écarts. Les balises ont priorité sur l’analyse locale. Rechargez le titre pour appliquer les résultats. Sans effet sur Cast.",
+    "ja": "トラックは音量を揃え、アルバムは曲間の音量差を保ちます。タグは解析結果より優先されます。曲を再度読み込むと反映されます。Cast は対象外です。",
+    "zh-Hans": "曲目模式统一响度，专辑模式保留音量差异。优先使用内嵌标签。重新载入歌曲以应用分析结果。Cast 不受影响。"
+  },
+  "transitions": {
+    "en": "Track transitions",
+    "es": "Transiciones",
+    "fr": "Transitions",
+    "ja": "曲の切り替え",
+    "zh-Hans": "曲目过渡"
+  },
+  "crossfade": {
+    "en": "Crossfade",
+    "es": "Fundido cruzado",
+    "fr": "Fondu enchaîné",
+    "ja": "クロスフェード",
+    "zh-Hans": "交叉淡化"
+  },
+  "fade_time": {
+    "en": "Fade duration",
+    "es": "Duración",
+    "fr": "Durée",
+    "ja": "時間",
+    "zh-Hans": "时长"
+  },
+  "fade_skip": {
+    "en": "Crossfade when skipping tracks",
+    "es": "Fundido cruzado al saltar pistas",
+    "fr": "Fondu enchaîné lors du saut de piste",
+    "ja": "曲をスキップするときにクロスフェード",
+    "zh-Hans": "跳过曲目时交叉淡化"
+  },
+  "fade_album": {
+    "en": "Keep albums gapless",
+    "es": "Mantener álbumes sin pausas",
+    "fr": "Lire les albums sans pause",
+    "ja": "アルバムの曲間を維持",
+    "zh-Hans": "专辑内无缝播放"
+  },
+  "fade_help": {
+    "en": "Consecutive album tracks stay gapless when enabled. Audiobooks and repeat-one always skip crossfade.",
+    "es": "Conserva las pistas consecutivas del álbum sin pausas. No se aplica a audiolibros ni al repetir una pista.",
+    "fr": "Les pistes consécutives du même album restent sans pause. Aucun fondu pour les livres audio ou la répétition du titre.",
+    "ja": "同じアルバムの連続する曲はギャップレス再生します。オーディオブックと1曲リピートは対象外です。",
+    "zh-Hans": "同一专辑的连续曲目保持无缝播放。有声书和单曲循环不使用交叉淡化。"
+  },
+  "speaker_charging": {
+    "en": "Speaker battery %1$d%%, charging",
+    "es": "Batería del altavoz al %1$d%%, cargando",
+    "fr": "Batterie de l’enceinte à %1$d %%, en charge",
+    "ja": "スピーカーの電池残量 %1$d%%、充電中",
+    "zh-Hans": "音箱电量 %1$d%%，正在充电"
+  },
+  "speaker_level": {
+    "en": "Speaker battery %1$d%%",
+    "es": "Batería del altavoz al %1$d%%",
+    "fr": "Batterie de l’enceinte à %1$d %%",
+    "ja": "スピーカーの電池残量 %1$d%%",
+    "zh-Hans": "音箱电量 %1$d%%"
+  },
+  "speaker_unknown": {
+    "en": "Speaker battery level unavailable",
+    "es": "Nivel de batería del altavoz no disponible",
+    "fr": "Niveau de batterie de l’enceinte indisponible",
+    "ja": "スピーカーの電池残量は不明です",
+    "zh-Hans": "无法获取音箱电量"
+  },
+  "eq_basic": {
+    "en": "Basic",
+    "es": "Básico",
+    "fr": "Basique",
+    "ja": "基本",
+    "zh-Hans": "基础"
+  },
+  "eq_advanced": {
+    "en": "Advanced",
+    "es": "Avanzado",
+    "fr": "Avancé",
+    "ja": "詳細",
+    "zh-Hans": "高级"
+  },
+  "eq_pre": {
+    "en": "Preamp",
+    "es": "Preamplificación",
+    "fr": "Préampli",
+    "ja": "プリアンプ",
+    "zh-Hans": "前级增益"
+  },
+  "eq_band": {
+    "en": "Band %1$d",
+    "es": "Banda %1$d",
+    "fr": "Bande %1$d",
+    "ja": "バンド %1$d",
+    "zh-Hans": "频段 %1$d"
+  },
+  "eq_on": {
+    "en": "Enable band",
+    "es": "Activar banda",
+    "fr": "Activer la bande",
+    "ja": "バンドを有効にする",
+    "zh-Hans": "启用频段"
+  },
+  "eq_peak": {
+    "en": "Peak",
+    "es": "Pico",
+    "fr": "Cloche",
+    "ja": "ピーク",
+    "zh-Hans": "峰值"
+  },
+  "eq_low": {
+    "en": "Low shelf",
+    "es": "Graves",
+    "fr": "Plateau bas",
+    "ja": "ローシェルフ",
+    "zh-Hans": "低架"
+  },
+  "eq_high": {
+    "en": "High shelf",
+    "es": "Agudos",
+    "fr": "Plateau haut",
+    "ja": "ハイシェルフ",
+    "zh-Hans": "高架"
+  },
+  "eq_hz": {
+    "en": "Frequency",
+    "es": "Frecuencia",
+    "fr": "Fréquence",
+    "ja": "周波数",
+    "zh-Hans": "频率"
+  },
+  "eq_gain": {
+    "en": "Gain",
+    "es": "Ganancia",
+    "fr": "Gain",
+    "ja": "ゲイン",
+    "zh-Hans": "增益"
+  },
+  "eq_q": {
+    "en": "Q",
+    "es": "Q",
+    "fr": "Q",
+    "ja": "Q",
+    "zh-Hans": "Q"
+  },
+  "eq_reset": {
+    "en": "Reset band",
+    "es": "Restablecer banda",
+    "fr": "Réinitialiser la bande",
+    "ja": "バンドをリセット",
+    "zh-Hans": "重置频段"
+  },
+  "eq_hint": {
+    "en": "Higher Q narrows a peak or steepens a shelf. Cast uses its own EQ.",
+    "es": "Una Q mayor estrecha el pico o acentúa la pendiente. Cast usa su propio ecualizador.",
+    "fr": "Un Q élevé resserre la cloche ou accentue la pente du plateau. Cast utilise son propre égaliseur.",
+    "ja": "Q を上げるとピーク幅が狭まり、シェルフの傾斜が急になります。Cast は独自の EQ を使用します。",
+    "zh-Hans": "Q 值越高，峰值越窄或搁架斜率越陡。Cast 使用自己的均衡器。"
+  },
+  "eq_risk": {
+    "en": "Possible clipping. Lower the preamp by about %1$.1f dB.",
+    "es": "Posible distorsión. Reduce la preamplificación unos %1$.1f dB.",
+    "fr": "Risque de saturation. Baissez le préampli d’environ %1$.1f dB.",
+    "ja": "音割れの可能性があります。プリアンプを約 %1$.1f dB 下げてください。",
+    "zh-Hans": "可能削波。请将前级增益降低约 %1$.1f dB。"
+  },
+  "eq_curve": {
+    "en": "Response at 48 kHz · maximum %1$+.1f dB",
+    "es": "Respuesta a 48 kHz · máximo %1$+.1f dB",
+    "fr": "Réponse à 48 kHz · maximum %1$+.1f dB",
+    "ja": "48 kHz での応答 · 最大 %1$+.1f dB",
+    "zh-Hans": "48 kHz 频响 · 最大 %1$+.1f dB"
+  },
+  "eq_basic_hint": {
+    "en": "Android system EQ for phone, wired and Bluetooth playback. Cast uses its own EQ.",
+    "es": "Ecualizador de Android para teléfono, cable y Bluetooth. Cast usa su propio ecualizador.",
+    "fr": "Égaliseur Android pour téléphone, câble et Bluetooth. Cast utilise son propre égaliseur.",
+    "ja": "端末、有線、Bluetooth 再生に Android の EQ を使用します。Cast は独自の EQ を使用します。",
+    "zh-Hans": "手机、有线和蓝牙播放使用 Android 均衡器。Cast 使用自己的均衡器。"
+  },
+  "eq_import": {
+    "en": "Import AutoEq",
+    "es": "Importar AutoEq",
+    "fr": "Importer AutoEq",
+    "ja": "AutoEq を取り込む",
+    "zh-Hans": "导入 AutoEq"
+  },
+  "eq_invalid": {
+    "en": "Cannot read this profile. Choose a supported AutoEq ParametricEQ.txt file with a preamp and up to 10 filters.",
+    "es": "No se puede leer el perfil. Elige un archivo AutoEq ParametricEQ.txt compatible con preamplificación y hasta 10 filtros.",
+    "fr": "Profil illisible. Choisissez un fichier AutoEq ParametricEQ.txt compatible avec préampli et jusqu’à 10 filtres.",
+    "ja": "読み込めません。プリアンプと最大 10 個のフィルターを含む対応 AutoEq ParametricEQ.txt を選択してください。",
+    "zh-Hans": "无法读取。请选择包含前级增益且不超过 10 个滤波器的兼容 AutoEq ParametricEQ.txt 文件。"
+  },
+  "eq_apply": {
+    "en": "Replace",
+    "es": "Reemplazar",
+    "fr": "Remplacer",
+    "ja": "置き換える",
+    "zh-Hans": "替换"
+  },
+  "eq_more": {
+    "en": "Increase %1$s",
+    "es": "Aumentar %1$s",
+    "fr": "Augmenter %1$s",
+    "ja": "%1$s を上げる",
+    "zh-Hans": "增大%1$s"
+  },
+  "eq_less": {
+    "en": "Decrease %1$s",
+    "es": "Disminuir %1$s",
+    "fr": "Diminuer %1$s",
+    "ja": "%1$s を下げる",
+    "zh-Hans": "减小%1$s"
+  },
+  "bank_browse": {
+    "en": "Browse AutoEq profiles",
+    "es": "Explorar perfiles AutoEq",
+    "fr": "Parcourir les profils AutoEq",
+    "ja": "AutoEq プロファイルを探す",
+    "zh-Hans": "浏览 AutoEq 配置"
+  },
+  "bank_saved": {
+    "en": "Saved profiles",
+    "es": "Perfiles guardados",
+    "fr": "Profils enregistrés",
+    "ja": "保存済みプロファイル",
+    "zh-Hans": "已保存的配置"
+  },
+  "bank_saveas": {
+    "en": "Save as",
+    "es": "Guardar como",
+    "fr": "Enregistrer sous",
+    "ja": "名前を付けて保存",
+    "zh-Hans": "另存为"
+  },
+  "bank_switch": {
+    "en": "Automatically switch profiles",
+    "es": "Cambiar perfiles automáticamente",
+    "fr": "Changer automatiquement de profil",
+    "ja": "プロファイルを自動切替",
+    "zh-Hans": "自动切换配置"
+  },
+  "bank_assign": {
+    "en": "Assign profile to %1$s",
+    "es": "Asignar perfil a %1$s",
+    "fr": "Associer un profil à %1$s",
+    "ja": "%1$s に割り当てる",
+    "zh-Hans": "为 %1$s 分配配置"
+  },
+  "bank_connect": {
+    "en": "Select a Bluetooth audio output to assign a profile.",
+    "es": "Selecciona una salida Bluetooth para asignar un perfil.",
+    "fr": "Sélectionnez une sortie Bluetooth pour associer un profil.",
+    "ja": "割り当てるには Bluetooth 出力を選択してください。",
+    "zh-Hans": "选择蓝牙音频输出以分配配置。"
+  },
+  "bank_none": {
+    "en": "No assignment",
+    "es": "Sin asignar",
+    "fr": "Aucune association",
+    "ja": "割り当てなし",
+    "zh-Hans": "未分配"
+  },
+  "bank_name": {
+    "en": "Profile name",
+    "es": "Nombre del perfil",
+    "fr": "Nom du profil",
+    "ja": "プロファイル名",
+    "zh-Hans": "配置名称"
+  },
+  "bank_custom": {
+    "en": "Custom",
+    "es": "Personalizado",
+    "fr": "Personnalisé",
+    "ja": "カスタム",
+    "zh-Hans": "自定义"
+  },
+  "bank_current": {
+    "en": "Current profile · %1$s",
+    "es": "Perfil actual · %1$s",
+    "fr": "Profil actuel · %1$s",
+    "ja": "現在のプロファイル · %1$s",
+    "zh-Hans": "当前配置 · %1$s"
+  },
+  "bank_search": {
+    "en": "Search by brand or model",
+    "es": "Buscar marca o modelo",
+    "fr": "Rechercher une marque ou un modèle",
+    "ja": "ブランドまたはモデルを検索",
+    "zh-Hans": "搜索品牌或型号"
+  },
+  "bank_empty": {
+    "en": "No matching profiles",
+    "es": "No hay perfiles coincidentes",
+    "fr": "Aucun profil correspondant",
+    "ja": "該当するプロファイルなし",
+    "zh-Hans": "无匹配的配置"
+  },
+  "bank_load": {
+    "en": "Loading…",
+    "es": "Cargando…",
+    "fr": "Chargement…",
+    "ja": "読み込み中…",
+    "zh-Hans": "正在载入…"
+  },
+  "bank_failed": {
+    "en": "Could not load the profile. Check your connection and try again.",
+    "es": "No se pudo cargar el perfil. Comprueba tu conexión e inténtalo de nuevo.",
+    "fr": "Chargement impossible. Vérifiez la connexion et réessayez.",
+    "ja": "接続を確認してもう一度お試しください。",
+    "zh-Hans": "无法加载配置。请检查网络后重试。"
+  },
+  "bank_use": {
+    "en": "Apply",
+    "es": "Aplicar",
+    "fr": "Appliquer",
+    "ja": "適用",
+    "zh-Hans": "应用"
+  },
+  "bank_save": {
+    "en": "Save",
+    "es": "Guardar",
+    "fr": "Enregistrer",
+    "ja": "保存",
+    "zh-Hans": "保存"
+  },
+  "bank_both": {
+    "en": "Save and apply",
+    "es": "Guardar y aplicar",
+    "fr": "Enregistrer et appliquer",
+    "ja": "保存して適用",
+    "zh-Hans": "保存并应用"
+  },
+  "bank_delete": {
+    "en": "Delete",
+    "es": "Eliminar",
+    "fr": "Supprimer",
+    "ja": "削除",
+    "zh-Hans": "删除"
+  },
+  "bank_remove": {
+    "en": "Delete %1$s and remove its device assignments?",
+    "es": "¿Eliminar %1$s y sus asignaciones?",
+    "fr": "Supprimer %1$s et ses associations ?",
+    "ja": "%1$s と割り当てを削除しますか？",
+    "zh-Hans": "删除 %1$s 及其设备关联？"
+  },
+  "bank_overwrite": {
+    "en": "Replace the saved profile %1$s?",
+    "es": "¿Reemplazar el perfil %1$s?",
+    "fr": "Remplacer le profil %1$s ?",
+    "ja": "保存済みの %1$s を置き換えますか？",
+    "zh-Hans": "替换已保存的配置 %1$s？"
+  },
+  "bank_about": {
+    "en": "AutoEq · MIT license",
+    "es": "AutoEq · Licencia MIT",
+    "fr": "AutoEq · Licence MIT",
+    "ja": "AutoEq · MIT ライセンス",
+    "zh-Hans": "AutoEq · MIT 许可"
+  },
+  "bank_help": {
+    "en": "Use Save as to keep edits before switching. Linked profiles load on Bluetooth output changes. Other outputs restore your previous settings.",
+    "es": "Usa Guardar como antes de cambiar. Al cambiar la salida Bluetooth se carga el perfil asignado. Otras salidas restauran tus ajustes.",
+    "fr": "Enregistrez vos modifications avant de changer. Le profil associé suit la sortie Bluetooth. Les autres sorties restaurent vos réglages.",
+    "ja": "切替前に編集内容を保存してください。Bluetooth 出力に応じて切り替え、他の出力では元の設定に戻ります。",
+    "zh-Hans": "切换前请另存修改。蓝牙输出改变时载入关联配置，其他输出恢复之前的设置。"
+  },
+  "bank_suggest": {
+    "en": "Suggested for %1$s",
+    "es": "Sugerencias para %1$s",
+    "fr": "Suggestions pour %1$s",
+    "ja": "%1$s の候補",
+    "zh-Hans": "推荐给 %1$s"
+  },
+  "bank_imported": {
+    "en": "Imported profile",
+    "es": "Perfil importado",
+    "fr": "Profil importé",
+    "ja": "読み込んだプロファイル",
+    "zh-Hans": "导入的配置"
+  },
+  "dupe_review": {
+    "en": "Review duplicate tracks",
+    "es": "Revisar pistas duplicadas",
+    "fr": "Examiner les doublons",
+    "ja": "重複曲を確認",
+    "zh-Hans": "检查重复曲目"
+  },
+  "dupe_skipped": {
+    "en": "Already in library · %1$d. Filename conflicts skipped · %2$d.",
+    "es": "En la biblioteca · %1$d. Conflictos de nombre omitidos · %2$d.",
+    "fr": "Déjà présents · %1$d. Conflits de noms ignorés · %2$d.",
+    "ja": "保存済み %1$d 件、同名のためスキップ %2$d 件",
+    "zh-Hans": "库中已有 %1$d 项，跳过同名冲突 %2$d 项。"
+  },
+  "dupe_checking": {
+    "en": "Checking matching tracks for identical file contents…",
+    "es": "Verificando el contenido de las pistas coincidentes…",
+    "fr": "Comparaison du contenu des fichiers correspondants…",
+    "ja": "一致する曲の内容を比較中…",
+    "zh-Hans": "正在比对匹配曲目的文件内容…"
+  },
+  "dupe_empty": {
+    "en": "No identical copies found among matching tracks.",
+    "es": "No se encontraron copias idénticas entre las pistas coincidentes.",
+    "fr": "Aucune copie identique parmi les pistes correspondantes.",
+    "ja": "一致する曲に同一のコピーはありません。",
+    "zh-Hans": "未在匹配的曲目中发现完全相同的副本。"
+  },
+  "dupe_hint": {
+    "en": "Select files to delete. Keep at least one copy in each group.",
+    "es": "Selecciona los archivos que quieras eliminar. Conserva una copia por grupo.",
+    "fr": "Sélectionnez les fichiers à supprimer. Gardez une copie par groupe.",
+    "ja": "削除するファイルを選び、各組に 1 つ以上残してください。",
+    "zh-Hans": "选择要删除的文件。每组至少保留一份。"
+  },
+  "dupe_unread": {
+    "en": "Files that could not be checked · %1$d",
+    "es": "Archivos sin verificar · %1$d",
+    "fr": "Fichiers non vérifiés · %1$d",
+    "ja": "確認できなかったファイル · %1$d",
+    "zh-Hans": "无法验证的文件 · %1$d"
+  },
+  "dupe_confirm": {
+    "en": "Permanently delete these files from this device? This cannot be undone.",
+    "es": "¿Eliminar estos archivos del dispositivo para siempre? No se puede deshacer.",
+    "fr": "Supprimer définitivement ces fichiers de cet appareil ? Cette action est irréversible.",
+    "ja": "この端末から次のファイルを完全に削除しますか？元に戻せません。",
+    "zh-Hans": "要从此设备永久删除这些文件吗？此操作无法撤销。"
+  },
+  "dupe_result": {
+    "en": "Deleted · %1$d. Skipped · %2$d.",
+    "es": "Eliminados · %1$d. Omitidos · %2$d.",
+    "fr": "Supprimés · %1$d. Ignorés · %2$d.",
+    "ja": "削除 %1$d 件、スキップ %2$d 件",
+    "zh-Hans": "已删除 %1$d 项，跳过 %2$d 项。"
+  },
+  "dupe_remove": {
+    "en": "Delete selected (%1$d)",
+    "es": "Eliminar selección (%1$d)",
+    "fr": "Supprimer (%1$d)",
+    "ja": "選択分を削除 (%1$d)",
+    "zh-Hans": "删除所选项 (%1$d)"
+  },
+  "dupe_again": {
+    "en": "Review the files again before deleting.",
+    "es": "Vuelve a revisar los archivos antes de eliminarlos.",
+    "fr": "Vérifiez à nouveau les fichiers avant la suppression.",
+    "ja": "削除前にもう一度ファイルを確認してください。",
+    "zh-Hans": "请在删除前重新检查文件。"
+  },
+  "filter_local": {
+    "en": "Filter local library",
+    "es": "Filtrar biblioteca local",
+    "fr": "Filtrer la bibliothèque locale",
+    "ja": "端末の曲を絞り込む",
+    "zh-Hans": "筛选本地曲库"
+  },
+  "filter_stream": {
+    "en": "Filter streaming library",
+    "es": "Filtrar biblioteca en línea",
+    "fr": "Filtrer la bibliothèque en ligne",
+    "ja": "ストリーミングを絞り込む",
+    "zh-Hans": "筛选流媒体曲库"
+  }
+}

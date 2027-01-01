@@ -1,5 +1,7 @@
 # Speaker battery meters for MeiKyo on iPhone
 
+For Flip 7 stereo, use the [separate BLE report and charging contract](ANDROID-415.md#flip-7-stereo-and-charging) and [parser cases](FLIP7-CASES.json). Preserve the Xtreme and Pop Party behavior below.
+
 Implementation handoff from Android test 415, 2026-12-30. iOS baseline `d312341` (crossfade test 1.2.3 build 410). This is a documentation and reference asset update. No iOS implementation, build, hardware validation or release is implied. Android test 415 has multiple revisions. The installed Pop Party revision had SHA-256 `c26da16bc0feec04d8ba99d73e69fbd5acd8a0ffbca6472f69691f887f2f3bc1`. The earlier Play bundle does not contain these changes.
 
 ## Start here on the Mac

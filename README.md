@@ -1,5 +1,7 @@
 # MeiKyo 鳴響 — Project Resonance
 
+[Android 415 implementation handoff](Docs/ANDROID-415.md) · Flip 7 stereo and charging, original downloads, duplicate review, album identity and playback parity. Includes five-language copy and hardware parser fixtures. Pending iOS verification.
+
 [AutoEq profile library handoff](Docs/AUTOEQ-LIBRARY.md) · Next iOS step after Advanced EQ. Search, preview, saved presets and optional Bluetooth assignments.
 
 ## Advanced EQ • Android 415 parity

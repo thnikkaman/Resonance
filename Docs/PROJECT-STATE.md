@@ -1,5 +1,9 @@
 # Resonance verified project state
 
+## Android 415 handoff only
+
+Baseline main 99806dc, clean before documentation changes. [Porting details](ANDROID-415.md). All 12 synthetic Bluetooth cases passed the Android 415 release parser and all 122 label keys include five locales. Git Bash source-only ProjectStateCheck and RegressionChecks stopped at the existing branch guard on main. No bypass. No iOS code, build settings or installed artifacts changed. Mac-only handoff and iOS runtime remain for the Mac agent to check.
+
 ## Advanced EQ • Android 415 parity
 
 Settings → Playback → Equalizer now offers Basic and Advanced before ReplayGain. Basic stays the default and retains User settings. Advanced stores one ten-band profile with shared preamp. AutoEq import stages a local file for confirmation. Only Replace commits. The engine applies the profile per deck during overlap and once on the single path. AVPlayer prefers the actual audio track and keeps ReplayGain on player volume until the tap prepares supported PCM. Cast and legacy AVAudioPlayer remain outside the DSP path.
