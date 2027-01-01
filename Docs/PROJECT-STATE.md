@@ -1,5 +1,14 @@
 # Resonance verified project state
 
+## Streaming artist plus signs
+
+The shared streaming name key preserves plus signs in Artists and Album Artists, including the final alphabet list. Queen and Queen+ now have distinct identities. Case and width differences still fold together. No file edits, local grouping changes or special cases for individual artists.
+
+Baseline and rollback 23308f2. Verified both grouping modes and final list deduplication with synthetic credits. AlbumArtistChecks, AlphabetStripChecks, Swift parsing and both Debug builds passed. The legacy regression gate rejects detached main. This change has not been installed or uploaded.
+
+Apple accepted the earlier 23308f2 internal TestFlight archive as 1.2.4 (410) with test diagnostics and the export declaration. The user took over site management during processing. Keep project defaults unchanged. The archive is backed up on SaiyanServer. Vendor symbols remain missing for Google Cast and five JieLi frameworks.
+
+
 ## Alphabet clearance
 
 RootView measures the floating mini player and supplies its dock clearance in page coordinates. The shared alphabet picker in LibraryView fits letters, the selection bubble and touch handling below the header and outside either player position. Applies to local and streaming artists, albums and artist album lists on either edge. No changes to scrolling content or player placement.

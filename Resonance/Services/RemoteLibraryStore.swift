@@ -2425,7 +2425,8 @@ nonisolated func resonanceNormalizedRemoteKey(_ value: String) -> String {
     return String(
         folded
             .map { character -> Character in
-                character.isLetter || character.isNumber ? character : " "
+                // A plus can distinguish artist credits in both streaming browse modes.
+                character.isLetter || character.isNumber || character == "+" ? character : " "
             }
             .split(whereSeparator: { $0.isWhitespace })
             .joined(separator: " ")

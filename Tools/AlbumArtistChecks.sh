@@ -8,11 +8,15 @@ localStore=Resonance/Services/LibraryStore.swift
 {
   sed -n '1,/^struct Album:/ { /^struct Album:/!p; }; /^struct TrackMetadataOverride:/,/^}/p' Resonance/Models/Track.swift
   sed -n '/^private struct SubsonicAlbumSummary:/,/^}/p; /^private struct SubsonicAlbumEnvelope:/,/^}/p; /^private struct SubsonicItemGenre:/,/^}/p; /^private struct SubsonicSong:/,/^}/p; /^private struct SubsonicErrorInfo:/,/^}/p; /^private extension String {/,/^}/p' "$remote"
+  sed -n '/^nonisolated func resonanceNormalizedRemoteKey(/,/^}/p' "$remote"
   echo 'enum MetadataReader { static func renderableArtworkData(from data: Data) -> Data? { data } }'
   echo 'struct Fixture { var metadataOverrides = [UUID: TrackMetadataOverride]()'
   sed -n '/^    private func preservingIdentity(/,/^    }/p; /^    private func applyMetadataOverride(/,/^    }/p' "$localStore"
   cat <<'SWIFT'
     mutating func run() throws {
+        let groups = Dictionary(grouping: ["Queen", " QUEEN ", "Queen+", "queen＋"], by: resonanceNormalizedRemoteKey)
+        precondition(groups["queen"]?.count == 2 && groups["queen+"]?.count == 2)
+        precondition(resonanceNormalizedRemoteKey("A+B") != resonanceNormalizedRemoteKey("A B"))
         let decoder = JSONDecoder()
         let summary = try decoder.decode(SubsonicAlbumSummary.self, from: Data(#"{"id":"1","name":"Album","albumArtist":"Band","artist":"Solo"}"#.utf8))
         let detail = try decoder.decode(SubsonicAlbumEnvelope.Album.self, from: Data(#"{"id":"1","name":"Album","artist":"Other","song":[{"id":"a","title":"A","artist":"Solo","albumArtist":"Solo"},{"id":"b","title":"B","artist":"Guest","albumArtist":"Unknown Artist"}]}"#.utf8))
