@@ -26,6 +26,18 @@ Match included conditions with AND or OR. Zero positive conditions includes ever
 
 Use Both libraries and Match all. Recently Added and Recently Played show up to 100 known records newest first. Most Played uses positive counts descending, up to 100. Never Played requires no recorded plays. Forgotten Favorites means favorite and no play within 90 days, including never played. Random 100 samples again on open. High-Resolution Audio matches >48000 Hz or >16 bits. Surround Sound matches at least six channels. Default ordering otherwise is artist, album, disc and track. Preserve album order on ties.
 
+## Playlist track artwork
+
+Show **each song’s album art** in every track row inside smart, ordinary and server playlists, including results from **Both libraries**. Match Android 417’s shared `trackRow` layout from left to right:
+
+1. Track number or a bullet if unknown.
+2. Circular album artwork, 58 pt square by default or 36 pt with Focus Album Art enabled. Fit the image without stretching. Leave 12 pt before the labels.
+3. Bold single-line title above an artist — album caption. Omit the separator when the album is unknown.
+
+Use the individual track’s artwork when available, then the album fallback. Reserve the artwork space while loading. Key asynchronous results by source and track identity so fast scrolling cannot put another song’s cover on a reused row. Tapping the thumbnail plays the row, just like tapping the title. The downward navigation gesture belongs to the large detail cover only.
+
+Verify with two albums that share a title but have different artists and covers, a song with unique artwork, and a mixed local and streaming playlist. Scroll away and back, then reopen the playlist and confirm every cover still matches its song.
+
 ## Playlist navigation and artwork gestures
 
 Android 417 follow-up, confirmed working on the Samsung by its owner. Use this behavior for smart, ordinary and server playlists. Keep playlist editing and the playback queue unchanged.
