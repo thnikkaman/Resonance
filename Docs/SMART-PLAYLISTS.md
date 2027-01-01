@@ -26,6 +26,31 @@ Match included conditions with AND or OR. Zero positive conditions includes ever
 
 Use Both libraries and Match all. Recently Added and Recently Played show up to 100 known records newest first. Most Played uses positive counts descending, up to 100. Never Played requires no recorded plays. Forgotten Favorites means favorite and no play within 90 days, including never played. Random 100 samples again on open. High-Resolution Audio matches >48000 Hz or >16 bits. Surround Sound matches at least six channels. Default ordering otherwise is artist, album, disc and track. Preserve album order on ties.
 
+## Playlist navigation and artwork gestures
+
+Android 417 follow-up, confirmed working on the Samsung by its owner. Use this behavior for smart, ordinary and server playlists. Keep playlist editing and the playback queue unchanged.
+
+| User action | Expected result |
+| --- | --- |
+| Open the player from a playlist or expand the mini-player over it, then dismiss the player | Return to the same playlist, row order and scroll position. Do not regenerate random results or replace the underlying list with an album during player entry. |
+| Choose **Album** in the player | Resolve the currently playing track at tap time, including after a skip. Show its full album in the correct local or streaming library. Use the track's source even when a **Both libraries** playlist was opened from the other library. |
+| Tap **Artist** on that album or swipe down on its visible cover | Show the album's artist and their albums. Both actions share one destination. The album header must say **Artist** even when playback began in Playlists. |
+| Tap the parent control on the artist page or swipe down on its artwork | Return to the artist's library. Preserve the existing tile animation and scroll restoration. |
+
+### Swift implementation notes
+
+- In `RootView.swift`, keep `layerBeforePlayer` for dismissal. Check `showPlayer(returningTo:)` call sites for a stale selected album overriding the playlist. In `PlayerViews.swift`, reuse `openCurrentAlbum()` for explicit Album navigation. Set the matching root, album and artist together. Preserve track-ID matching and the unique owner fallback for remote albums. Never resolve by title alone or use the playlist subset as the album.
+- Reuse `resonanceHeroArtworkSwipe()` and the shared `heroDismissGesture` in `RootView.swift`. Check both artwork layouts in `AlbumDetailView.swift`, `LibraryView.swift` and `StreamingLibraryView.swift`. Attach the gesture to the moving image. At touch-down, accept only its visible portion after clipping and excluding the pinned toolbar. A partly scrolled cover still works. A fully hidden one has no active area.
+- Android commits on release with downward travel ≥64 dp and greater than 1.15 × absolute horizontal travel. Start with 64 pt on iOS. Once an upward or sideways drag passes touch slop, let native scrolling or horizontal gestures continue. A reversal in that same drag cannot navigate. Cancel on multitouch or interruption. Avoid a screen-wide overlay, a fixed hit rectangle or extra top padding.
+
+### Regression checks
+
+1. Start midway through a long album from a playlist. Dismiss the expanded mini-player and verify the same rows and offset. Reopen it, choose Album and verify tracks outside the playlist are present.
+2. Scroll the cover offscreen. Drag down where it used to be. Only the rows should move. Repeat with the cover partially visible, starting inside its shifted visible portion. Expect Artist. Reopen the album and verify the header reaches the same artist, then Library.
+3. Test quick upward flicks starting on artwork, direction reversals, toolbar taps, focused and compact covers, mixed-source lists, two artists with identically titled albums, and skipping to a different artist before choosing Album.
+
+Android evidence — Recently Added, track 9 of a 20-track local album. The emulator confirmed list dismissal, scrolling at the old position, a successful cover swipe after 158 px of scroll, and header navigation. That offset is a test observation only. The Samsung owner confirmed the fix. Live Navidrome and iOS still need independent verification.
+
 ## State and verification
 
 Track actions → Rate song. Offer one through five stars and Clear rating. Store local ratings in the app, keep source IDs separate, send explicit remote ratings through setRating (0 clears) when supported. Preserve local changes on failure and tell the user. Never infer past play counts from how many times an item appears in the queue. Count a playback start once per active transition, ignore stalls and pause/resume. Test rules and exclusions, unknown fields, date boundaries, limits, metadata collisions, source identity, all templates, persistence, rating change, cancellation, back navigation, manual playlist isolation and no implicit downloads. Verify with synthetic fixtures before hardware tests.
