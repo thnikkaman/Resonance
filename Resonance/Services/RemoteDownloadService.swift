@@ -1,5 +1,46 @@
 import Foundation
 
+enum OriginalAudio {
+    static func leaf(_ name: String) -> String? {
+        guard !name.isEmpty, !name.contains("/"), !name.contains("\\"), !name.contains("\0"),
+              MetadataReader.supportedExtensions.contains((name as NSString).pathExtension.lowercased()) else { return nil }
+        return name
+    }
+
+    static func valid(_ response: HTTPURLResponse, bytes: Int64, catalog: Int64) -> Bool {
+        let mime = response.mimeType?.lowercased() ?? ""
+        let length = response.expectedContentLength
+        return response.statusCode == 200 && response.url?.scheme == "https" && bytes > 0
+            && !mime.hasPrefix("text/") && !mime.contains("json") && !mime.contains("xml")
+            && (catalog <= 0 || catalog == bytes) && (length <= 0 || length == bytes)
+    }
+
+    static func commit(_ source: URL, _ target: URL, consent: LocalCopies.Identity?) throws {
+        let fm = FileManager.default
+        let parent = target.deletingLastPathComponent()
+        try fm.createDirectory(at: parent, withIntermediateDirectories: true)
+        let staged = parent.appendingPathComponent(".resonance-" + UUID().uuidString + ".part")
+        defer { try? fm.removeItem(at: staged) }
+        try Task.checkCancellation()
+        guard let original = LocalCopies.Identity(source) else { throw RemoteDownloadError.emptyResponse }
+        if source.deletingLastPathComponent() == parent {
+            try fm.moveItem(at: source, to: staged)
+        } else {
+            try fm.copyItem(at: source, to: staged)
+        }
+        guard LocalCopies.Identity(staged)?.bytes == original.bytes else { throw RemoteDownloadError.fileWriteFailed }
+        try Task.checkCancellation()
+        if let consent {
+            guard LocalCopies.Identity(target) == consent, rename(staged.path, target.path) == 0 else {
+                throw RemoteDownloadError.fileWriteFailed
+            }
+        } else {
+            guard renamex_np(staged.path, target.path, UInt32(RENAME_EXCL)) == 0 else { throw RemoteDownloadError.fileWriteFailed }
+        }
+        try? fm.removeItem(at: source)
+    }
+}
+
 struct RemoteDownloadProgress: Identifiable, Sendable {
     let id: UUID
     let title: String
@@ -66,6 +107,8 @@ struct RemoteBackgroundDownloadRecord: Codable, Sendable {
     let replacingExisting: Bool
     var inboxFileName: String?
     var suggestedFileName: String?
+    var originalSize: Int64?
+    var consent: LocalCopies.Identity?
 }
 
 struct RemoteBackgroundTaskSnapshot: Sendable {
@@ -238,6 +281,7 @@ final class RemoteBackgroundDownloadSession: NSObject, URLSessionDownloadDelegat
     func enqueue(
         trackID: UUID,
         url: URL,
+        size: Int64, consent: LocalCopies.Identity?,
         replacingExisting: Bool
     ) -> Int? {
         guard url.scheme?.lowercased() == "https" else {
@@ -252,7 +296,7 @@ final class RemoteBackgroundDownloadSession: NSObject, URLSessionDownloadDelegat
             trackID: trackID,
             replacingExisting: replacingExisting,
             inboxFileName: nil,
-            suggestedFileName: nil
+            suggestedFileName: nil, originalSize: size, consent: consent
         )
         updateRecord(record)
         task.resume()
@@ -348,7 +392,8 @@ final class RemoteBackgroundDownloadSession: NSObject, URLSessionDownloadDelegat
     ) {
         guard let record = record(for: downloadTask.taskIdentifier) else { return }
         guard let http = downloadTask.response as? HTTPURLResponse,
-              (200..<300).contains(http.statusCode) else {
+              let size = record.originalSize, let bytes = LocalCopies.Identity(location)?.bytes,
+              OriginalAudio.valid(http, bytes: bytes, catalog: size) else {
             try? FileManager.default.removeItem(at: location)
             postFailure(for: record, code: (downloadTask.response as? HTTPURLResponse)?.statusCode ?? -1)
             return
@@ -374,7 +419,7 @@ final class RemoteBackgroundDownloadSession: NSObject, URLSessionDownloadDelegat
                     trackID: record.trackID,
                     replacingExisting: record.replacingExisting,
                     inboxFileName: fileName,
-                    suggestedFileName: suggestedFileName
+                    suggestedFileName: suggestedFileName, originalSize: record.originalSize, consent: record.consent
                 )
             )
             NotificationCenter.default.post(
@@ -752,27 +797,75 @@ final class RemoteDownloadManager: ObservableObject {
         )
     }
 
+    var originalURL: (RemoteTrackItem) -> URL? = { _ in nil }
+    private var approved = [UUID:LocalCopies.Identity]()
+    private var skips = ""
+    private var planning = false
+    private var commits = [Int:Task<Bool,Error>]()
+
+    struct Plan: Sendable {
+        var tracks = [RemoteTrackItem]()
+        var occupied = [UUID:LocalCopies.Identity]()
+        var present = 0
+        var conflicts = 0
+        var notice: String {
+            guard present + conflicts > 0 else { return "" }
+            return String(format: String(localized: "Already in library · %lld. Filename conflicts skipped · %lld."), Int64(present), Int64(conflicts))
+        }
+    }
+
+    nonisolated static func plan(_ rows: [RemoteTrackItem], local: [Track], root: URL) -> Plan {
+        var index = [SongKey:[Track]]()
+        for t in local where t.fileURL?.isFileURL == true {
+            if let k = SongKey(t) { index[k, default: []].append(t) }
+        }
+        var ids = Set<String>(), paths = Set<String>()
+        var result = Plan()
+        for t in rows {
+            guard ids.insert(t.sourceID.flatMap { $0.isEmpty ? nil : $0 } ?? t.id.uuidString).inserted else { continue }
+            guard t.originalFileName.flatMap(OriginalAudio.leaf) != nil else { result.conflicts += 1; continue }
+            let target = destinationURL(for: t, in: root).standardizedFileURL
+            let path = target.path.lowercased()
+            let matches = SongKey(t).flatMap { index[$0] } ?? []
+            var same: LocalCopies.Identity?
+            var elsewhere = false
+            for match in matches where SongKey.compatible(t.trackNumber, match.trackNumber) {
+                guard let url = match.fileURL?.standardizedFileURL, let identity = LocalCopies.Identity(url) else { continue }
+                if url.path.lowercased() == path && LocalCopies.Identity(target) == identity { same = identity }
+                else { elsewhere = true; break }
+            }
+            if elsewhere { result.present += 1; continue }
+            guard paths.insert(path).inserted else { result.conflicts += 1; continue }
+            if FileManager.default.fileExists(atPath: target.path) {
+                guard let same else { result.conflicts += 1; continue }
+                result.occupied[t.id] = same
+            }
+            result.tracks.append(t)
+        }
+        return result
+    }
+
     func requestDownload(_ remoteTracks: [RemoteTrackItem], into library: LibraryStore) {
-        let tracks = remoteTracks.reduce(into: [RemoteTrackItem]()) { result, track in
-            if !result.contains(where: { $0.id == track.id }) { result.append(track) }
+        guard !planning, !isDownloading, pendingTracks.isEmpty, !remoteTracks.isEmpty else { return }
+        planning = true
+        let local = library.tracks, root = library.sharedMusicFolderURL
+        Task {
+            let plan = await Task.detached(priority: .utility) { Self.plan(remoteTracks, local: local, root: root) }.value
+            planning = false
+            guard !isDownloading, root == library.sharedMusicFolderURL else { return }
+            approved = plan.occupied
+            skips = plan.notice
+            guard !plan.tracks.isEmpty else {
+                lastMessage = skips
+                completedDownloadNotice = skips
+                return
+            }
+            present(plan.tracks, into: library)
         }
-        guard !tracks.isEmpty, !isDownloading else {
-            if isDownloading { lastMessage = "A download is already in progress" }
-            return
-        }
+    }
 
-        ResonanceDiagnostics.shared.recordDeferred(
-            "download.request",
-            details: ["trackCount": String(tracks.count), "active": String(isDownloading)]
-        )
-
-        let duplicates = tracks.filter {
-            Self.existingDestinationURL(
-                for: $0,
-                in: library.sharedMusicFolderURL,
-                coordinatedAccess: library.usesPersistentMusicFolder
-            ) != nil
-        }
+    private func present(_ tracks: [RemoteTrackItem], into library: LibraryStore) {
+        let duplicates = tracks.filter { approved[$0.id] != nil }
         ResonanceDiagnostics.shared.recordDeferred(
             "download.duplicate_detection",
             details: [
@@ -794,7 +887,7 @@ final class RemoteDownloadManager: ObservableObject {
             let newText = pendingNewTracks.isEmpty
                 ? ""
                 : " \(pendingNewTracks.count) other download\(pendingNewTracks.count == 1 ? "" : "s") will be available either way."
-            pendingReplacementDescription = "\(duplicateText) Replace the existing file\(duplicates.count == 1 ? "" : "s")?\(newText)"
+            pendingReplacementDescription = (skips.isEmpty ? "" : skips + " ") + "\(duplicateText) Replace the existing file\(duplicates.count == 1 ? "" : "s")?\(newText)"
             return
         }
 
@@ -806,7 +899,7 @@ final class RemoteDownloadManager: ObservableObject {
             cancelPendingReplacement()
             return
         }
-        let tracks = pendingTracks
+        let tracks = pendingTracks + pendingNewTracks
         cancelPendingReplacement()
         startDownload(tracks, into: library, replacingExisting: true)
     }
@@ -836,6 +929,7 @@ final class RemoteDownloadManager: ObservableObject {
     func cancel() {
         guard isDownloading else { return }
         if !backgroundTaskIdentifiers.isEmpty {
+            commits.values.forEach { $0.cancel() }
             backgroundSession.cancelAll()
             let cancellable = itemProgress.values.filter {
                 $0.state == .queued || $0.state == .downloading
@@ -872,6 +966,7 @@ final class RemoteDownloadManager: ObservableObject {
         individuallyCancelledTrackIDs.insert(id)
         removePersistedTrack(id)
         if let taskIdentifier = backgroundTaskIdentifiers.removeValue(forKey: id) {
+            commits[taskIdentifier]?.cancel()
             backgroundTrackIDsByTask[taskIdentifier] = id
             backgroundSession.cancel(taskIdentifier: taskIdentifier)
             setProgress(
@@ -951,7 +1046,7 @@ final class RemoteDownloadManager: ObservableObject {
                 "remoteTrackCount": String(remoteTracks.count)
             ]
         )
-        guard !isDownloading else { return }
+        guard !isDownloading, !planning else { return }
         guard !remoteTracks.isEmpty else {
             ResonanceDiagnostics.shared.recordDeferredAlways(
                 "download.resume.deferred",
@@ -977,13 +1072,10 @@ final class RemoteDownloadManager: ObservableObject {
             )
             return
         }
-        let candidates = matchedTracks.filter {
-            Self.existingDestinationURL(
-                for: $0,
-                in: library.sharedMusicFolderURL,
-                coordinatedAccess: library.usesPersistentMusicFolder
-            ) == nil
-        }
+        let plan = Self.plan(matchedTracks, local: library.tracks, root: library.sharedMusicFolderURL)
+        skips = plan.notice
+        approved = [:]
+        let candidates = plan.tracks.filter { plan.occupied[$0.id] == nil }
         ResonanceDiagnostics.shared.recordDeferredAlways(
             "download.resume.selection",
             details: [
@@ -994,6 +1086,7 @@ final class RemoteDownloadManager: ObservableObject {
             ]
         )
         guard !candidates.isEmpty else {
+            if !skips.isEmpty { lastMessage = skips; completedDownloadNotice = skips }
             clearPersistedQueue()
             return
         }
@@ -1116,13 +1209,14 @@ final class RemoteDownloadManager: ObservableObject {
                 )
             let destinationRoot = library.sharedMusicFolderURL
             let coordinatedAccess = library.usesPersistentMusicFolder
+            guard let original = originalURL(track) else { throw RemoteDownloadError.invalidURL }
+            let consent = replacingExisting ? approved[track.id] : nil
             let worker = Task.detached(priority: .utility) {
                     defer { progressStream.continuation.finish() }
                     return try await Self.downloadOne(
-                        track,
+                        track, original: original, consent: consent,
                         into: destinationRoot,
-                        coordinatedAccess: coordinatedAccess,
-                        replacingExisting: replacingExisting
+                        coordinatedAccess: coordinatedAccess
                     ) { completed, total in
                         progressStream.continuation.yield(DownloadByteProgress(completed: completed, total: total))
                     }
@@ -1154,21 +1248,9 @@ final class RemoteDownloadManager: ObservableObject {
                 clearLiveProgress(matching: track.id)
                 completedCount += 1
                 removeProgress(track.id)
-                var fileTrack = await Self.parseDownloadedTrack(at: result.destination)
+                let fileTrack = await Self.parseDownloadedTrack(at: result.destination)
                 let artworkData = await downloadArtwork(for: track, parsed: fileTrack, skipped: result.skipped)
-                var embeddedArtwork = false
-                if let artworkData {
-                    embeddedArtwork = await library.writeArtworkToFile(
-                        at: result.destination,
-                        from: track.asTrack(artworkData: nil),
-                        data: artworkData
-                    )
-                }
                 let libraryRefreshStart = CACurrentMediaTime()
-                if embeddedArtwork {
-                    fileTrack?.artworkData = artworkData
-                    fileTrack?.artworkIsEmbedded = true
-                }
                 let catalogTrack = track.asDownloadedTrack(
                     at: result.destination,
                     artworkData: fileTrack?.artworkData
@@ -1186,7 +1268,7 @@ final class RemoteDownloadManager: ObservableObject {
                     catalogTrack: catalogTrack,
                     library: library
                 )
-                if let artworkData, !embeddedArtwork {
+                if let artworkData {
                     library.applyArtworkToApp(for: track.id, data: artworkData)
                 }
                 removePersistedTrack(track.id)
@@ -1261,6 +1343,7 @@ final class RemoteDownloadManager: ObservableObject {
             ? "Downloaded \(succeeded) track\(succeeded == 1 ? "" : "s") to the local library"
             : "Downloaded \(succeeded) of \(tracks.count) tracks; review failed items"
         }
+        if !skips.isEmpty { lastMessage += " " + skips; skips = "" }
         completedDownloadNotice = lastMessage
         UserDefaults.standard.set(lastMessage, forKey: Self.completedNoticeKey)
         ResonanceDiagnostics.shared.recordDeferredAlways(
@@ -1335,9 +1418,9 @@ final class RemoteDownloadManager: ObservableObject {
     }
 
     private func enqueueBackgroundTrack(_ track: RemoteTrackItem, replacingExisting: Bool) {
-        guard let taskIdentifier = backgroundSession.enqueue(
+        guard let url = originalURL(track), let taskIdentifier = backgroundSession.enqueue(
             trackID: track.id,
-            url: track.streamURL,
+            url: url, size: track.fileSizeBytes, consent: replacingExisting ? approved[track.id] : nil,
             replacingExisting: replacingExisting
         ) else {
             completedCount += 1
@@ -1426,13 +1509,15 @@ final class RemoteDownloadManager: ObservableObject {
             return
         }
         let recordIDs = Set(records.map(\.trackID))
-        let candidates = matchedTracks.filter {
-            recordIDs.contains($0.id)
-                || Self.existingDestinationURL(
-                    for: $0,
-                    in: library.sharedMusicFolderURL,
-                    coordinatedAccess: library.usesPersistentMusicFolder
-                ) == nil
+        let plan = Self.plan(matchedTracks, local: library.tracks, root: library.sharedMusicFolderURL)
+        skips = plan.notice
+        approved = [:]
+        let candidates = plan.tracks.filter { plan.occupied[$0.id] == nil || recordIDs.contains($0.id) }
+        let allowed = Set(candidates.map(\.id))
+        for record in records where !allowed.contains(record.trackID) && byID[record.trackID] != nil {
+            backgroundSession.cancel(taskIdentifier: record.taskIdentifier)
+            backgroundSession.acknowledge(taskIdentifier: record.taskIdentifier)
+            if let file = record.inboxFileName { backgroundSession.removeInboxFile(named: file) }
         }
         ResonanceDiagnostics.shared.recordDeferredAlways(
             "download.resume.selection",
@@ -1445,6 +1530,7 @@ final class RemoteDownloadManager: ObservableObject {
             ]
         )
         guard !candidates.isEmpty else {
+            if !skips.isEmpty { lastMessage = skips; completedDownloadNotice = skips }
             clearPersistedQueue()
             return
         }
@@ -1485,7 +1571,7 @@ final class RemoteDownloadManager: ObservableObject {
         var retainedRecord: (track: RemoteTrackItem, record: RemoteBackgroundDownloadRecord)?
         for track in candidates {
             guard let record = recordsByTrackID[track.id] else { continue }
-            if retainedRecord == nil {
+            if retainedRecord == nil && record.originalSize != nil {
                 retainedRecord = (track, record)
             } else {
                 backgroundSession.cancel(taskIdentifier: record.taskIdentifier)
@@ -1499,6 +1585,7 @@ final class RemoteDownloadManager: ObservableObject {
         if let retainedRecord {
             let track = retainedRecord.track
             let record = retainedRecord.record
+            approved[track.id] = record.consent
             backgroundReplacingExisting[track.id] = record.replacingExisting
             backgroundTrackIDsByTask[record.taskIdentifier] = track.id
             backgroundTaskIdentifiers[track.id] = record.taskIdentifier
@@ -1594,41 +1681,27 @@ final class RemoteDownloadManager: ObservableObject {
     ) async {
         guard let library = pendingLibrary else { return }
         let replacingExisting = backgroundReplacingExisting[track.id] ?? false
-        let destination = Self.destinationURL(
-            for: track,
-            in: library.sharedMusicFolderURL,
-            preferredFileName: preferredFileName,
-            extensionName: inboxURL.pathExtension
-        )
+        let destination = Self.destinationURL(for: track, in: library.sharedMusicFolderURL)
         do {
             let attributes = try FileManager.default.attributesOfItem(atPath: inboxURL.path)
             let byteCount = (attributes[.size] as? NSNumber)?.int64Value ?? 0
-            guard byteCount > 0 else { throw RemoteDownloadError.emptyResponse }
-            let skipped = try Self.moveDownloadedFile(
-                from: inboxURL,
-                to: destination,
-                replacingExisting: replacingExisting,
-                coordinatedAccess: library.usesPersistentMusicFolder
-            )
+            guard byteCount > 0, track.fileSizeBytes <= 0 || track.fileSizeBytes == byteCount, backgroundTaskIdentifiers[track.id] == taskIdentifier else { throw RemoteDownloadError.emptyResponse }
+            let consent = replacingExisting ? approved[track.id] : nil
+            let coordinated = library.usesPersistentMusicFolder
+            let worker = Task.detached(priority: .utility) {
+                try Self.moveDownloadedFile(from: inboxURL, to: destination, consent: consent, coordinatedAccess: coordinated)
+            }
+            commits[taskIdentifier] = worker
+            defer { commits[taskIdentifier] = nil }
+            let skipped = try await worker.value
             if skipped {
                 try? FileManager.default.removeItem(at: inboxURL)
             }
             backgroundSession.acknowledge(taskIdentifier: taskIdentifier)
             backgroundSession.removeInboxFile(named: inboxURL.lastPathComponent)
-            var fileTrack = await Self.parseDownloadedTrack(at: destination)
+            let fileTrack = await Self.parseDownloadedTrack(at: destination)
             let artworkData = await downloadArtwork(for: track, parsed: fileTrack, skipped: skipped)
-            var embeddedArtwork = false
-            if let artworkData {
-                embeddedArtwork = await library.writeArtworkToFile(
-                    at: destination,
-                    from: track.asTrack(artworkData: nil),
-                    data: artworkData
-                )
-            }
-            if embeddedArtwork {
-                fileTrack?.artworkData = artworkData
-                fileTrack?.artworkIsEmbedded = true
-            }
+
             let catalogTrack = track.asDownloadedTrack(
                 at: destination,
                 artworkData: fileTrack?.artworkData
@@ -1646,7 +1719,7 @@ final class RemoteDownloadManager: ObservableObject {
                 catalogTrack: catalogTrack,
                 library: library
             )
-            if let artworkData, !embeddedArtwork {
+            if let artworkData {
                 library.applyArtworkToApp(for: track.id, data: artworkData)
             }
             removePersistedTrack(track.id)
@@ -1666,6 +1739,7 @@ final class RemoteDownloadManager: ObservableObject {
         } catch {
             backgroundSession.acknowledge(taskIdentifier: taskIdentifier)
             backgroundSession.removeInboxFile(named: inboxURL.lastPathComponent)
+            guard backgroundTaskIdentifiers[track.id] == taskIdentifier else { backgroundFinalizing.remove(track.id); return }
             markBackgroundFailure(track.id)
         }
         clearLiveProgress(matching: track.id)
@@ -1745,9 +1819,10 @@ final class RemoteDownloadManager: ObservableObject {
         backgroundTaskIdentifiers.removeAll()
         backgroundReplacingExisting.removeAll()
         backgroundFinalizing.removeAll()
-        lastMessage = message
-        completedDownloadNotice = message
-        UserDefaults.standard.set(message, forKey: Self.completedNoticeKey)
+        lastMessage = skips.isEmpty ? message : message + " " + skips
+        skips = ""
+        completedDownloadNotice = lastMessage
+        UserDefaults.standard.set(lastMessage, forKey: Self.completedNoticeKey)
         ResonanceDiagnostics.shared.recordDeferredAlways(
             "download.batch.end",
             details: ["succeeded": String(max(0, totalCount - itemProgress.values.filter { $0.state == .failed || $0.state == .cancelled }.count)), "totalCount": String(totalCount), "background": "true"]
@@ -1865,51 +1940,45 @@ final class RemoteDownloadManager: ObservableObject {
     }
 
     private nonisolated static func downloadOne(
-        _ track: RemoteTrackItem,
+        _ track: RemoteTrackItem, original: URL, consent: LocalCopies.Identity?,
         into root: URL,
         coordinatedAccess: Bool,
-        replacingExisting: Bool,
         progress: @escaping @Sendable (Int64, Int64) -> Void
     ) async throws -> DownloadResult {
-        guard let scheme = track.streamURL.scheme?.lowercased(), scheme == "https" else {
-            if track.streamURL.scheme?.lowercased() == "http" {
+        guard let scheme = original.scheme?.lowercased(), scheme == "https" else {
+            if original.scheme?.lowercased() == "http" {
                 throw RemoteDownloadError.insecureURL
             }
             throw RemoteDownloadError.invalidURL
         }
 
-        let directory = Self.destinationURL(for: track, in: root, extensionName: "part")
+        let directory = Self.destinationURL(for: track, in: root)
             .deletingLastPathComponent()
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
 
         let temporaryURL = directory.appendingPathComponent(".resonance-\(UUID().uuidString).part")
+        defer { try? FileManager.default.removeItem(at: temporaryURL) }
         let transfer = ForegroundDownloadSession(destination: temporaryURL, progress: progress)
-        let (downloadedURL, response) = try await transfer.download(from: track.streamURL)
+        let (downloadedURL, response) = try await transfer.download(from: original)
 
         do {
             guard let http = response as? HTTPURLResponse else {
                 throw RemoteDownloadError.invalidResponse
             }
-            guard (200..<300).contains(http.statusCode) else {
+            guard http.statusCode == 200 else {
                 throw RemoteDownloadError.httpStatus(http.statusCode)
             }
 
-            let extensionName = Self.fileExtension(for: response, fallback: track.streamURL.pathExtension)
-            let destination = Self.destinationURL(
-                for: track,
-                in: root,
-                preferredFileName: response.suggestedFilename,
-                extensionName: extensionName
-            )
+            let destination = Self.destinationURL(for: track, in: root)
             let expectedBytes = max(0, max(response.expectedContentLength, track.fileSizeBytes))
             let completedBytes = (try FileManager.default.attributesOfItem(atPath: downloadedURL.path)[.size] as? NSNumber)?.int64Value ?? 0
-            guard completedBytes > 0 else { throw RemoteDownloadError.emptyResponse }
+            guard OriginalAudio.valid(http, bytes: completedBytes, catalog: track.fileSizeBytes) else { throw RemoteDownloadError.emptyResponse }
             progress(completedBytes, expectedBytes)
 
             let skipped = try Self.moveDownloadedFile(
                 from: downloadedURL,
                 to: destination,
-                replacingExisting: replacingExisting,
+                consent: consent,
                 coordinatedAccess: coordinatedAccess
             )
             if skipped {
@@ -1924,117 +1993,41 @@ final class RemoteDownloadManager: ObservableObject {
 
     private nonisolated static func destinationURL(
         for track: RemoteTrackItem,
-        in root: URL,
-        preferredFileName: String? = nil,
-        extensionName: String? = nil
+        in root: URL
     ) -> URL {
         let artistFolder = Self.safeComponent(track.albumArtist.isEmpty ? track.artist : track.albumArtist)
         let albumFolder = Self.safeComponent(track.album.isEmpty ? "Unknown Album" : track.album)
-        let trackNumber = track.trackNumber > 0 ? String(format: "%02d", track.trackNumber) : "00"
-        let discPrefix = track.discNumber > 1 ? "D\(track.discNumber)-" : ""
-        let ext = extensionName ?? Self.fileExtension(for: nil, fallback: track.streamURL.pathExtension)
-        // The catalog/path filename is the server's durable identity. A
-        // response-suggested name can be a rewritten presentation name (as
-        // with the numbered audiobook filenames), so it is only a fallback.
-        let fileName = [track.originalFileName, preferredFileName]
-            .compactMap { $0 }
-            .lazy
-            .compactMap(Self.preservedServerFileName)
-            .first
-            ?? (Self.safeComponent("\(discPrefix)\(trackNumber) - \(track.title)") + ".\(ext)")
+        let fileName = track.originalFileName.flatMap(OriginalAudio.leaf) ?? ".invalid"
         return root
             .appendingPathComponent(artistFolder, isDirectory: true)
             .appendingPathComponent(albumFolder, isDirectory: true)
             .appendingPathComponent(fileName)
     }
 
-    private nonisolated static func existingDestinationURL(
-        for track: RemoteTrackItem,
-        in root: URL,
-        coordinatedAccess: Bool
-    ) -> URL? {
-        let findExisting: (URL) -> URL? = { searchRoot in
-            var extensions = MetadataReader.supportedExtensions
-            let streamExtension = track.streamURL.pathExtension.lowercased()
-            if !streamExtension.isEmpty { extensions.insert(streamExtension) }
-            for extensionName in extensions {
-                let candidate = destinationURL(for: track, in: searchRoot, extensionName: extensionName)
-                if FileManager.default.fileExists(atPath: candidate.path) {
-                    return candidate
-                }
-            }
-            return nil
-        }
-        if coordinatedAccess {
-            return try? ExternalFileCoordinator.read(at: root) { coordinatedRoot in
-                findExisting(coordinatedRoot)
-            } ?? nil
-        }
-        return findExisting(root)
-    }
-
     private nonisolated static func moveDownloadedFile(
         from sourceURL: URL,
         to destinationURL: URL,
-        replacingExisting: Bool,
+        consent: LocalCopies.Identity?,
         coordinatedAccess: Bool
     ) throws -> Bool {
-        do {
-            try FileManager.default.createDirectory(
-                at: destinationURL.deletingLastPathComponent(),
-                withIntermediateDirectories: true
-            )
-            if FileManager.default.fileExists(atPath: destinationURL.path) {
-                guard replacingExisting else { return true }
-                try FileManager.default.removeItem(at: destinationURL)
+        guard OriginalAudio.leaf(destinationURL.lastPathComponent) != nil else { throw RemoteDownloadError.invalidURL }
+        if coordinatedAccess {
+            try ExternalFileCoordinator.write(at: destinationURL.deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()) { root in
+                let album = destinationURL.deletingLastPathComponent()
+                let target = root.appendingPathComponent(album.deletingLastPathComponent().lastPathComponent)
+                    .appendingPathComponent(album.lastPathComponent).appendingPathComponent(destinationURL.lastPathComponent)
+                try OriginalAudio.commit(sourceURL, target, consent: consent)
             }
-            try FileManager.default.moveItem(at: sourceURL, to: destinationURL)
-            return false
-        } catch {
-            guard coordinatedAccess else { throw error }
-            return try ExternalFileCoordinator.moveItem(
-                from: sourceURL,
-                to: destinationURL,
-                replacingExisting: replacingExisting
-            )
-        }
-    }
-
-    private nonisolated static func fileExtension(for response: URLResponse?, fallback: String) -> String {
-        let mime = response?.mimeType?.lowercased() ?? ""
-        let mapped: String
-        switch mime {
-        case "audio/flac", "audio/x-flac": mapped = "flac"
-        case "audio/mpeg", "audio/mp3": mapped = "mp3"
-        case "audio/mp4", "audio/x-m4a": mapped = "m4a"
-        case "audio/aac": mapped = "aac"
-        case "audio/wav", "audio/x-wav": mapped = "wav"
-        case "audio/aiff", "audio/x-aiff": mapped = "aiff"
-        case "audio/ogg", "audio/opus": mapped = "ogg"
-        default: mapped = ""
-        }
-        let candidate = mapped.isEmpty ? fallback.lowercased() : mapped
-        return MetadataReader.supportedExtensions.contains(candidate) ? candidate : "mp3"
+        } else { try OriginalAudio.commit(sourceURL, destinationURL, consent: consent) }
+        return false
     }
 
     private nonisolated static func safeComponent(_ value: String) -> String {
         let forbidden = CharacterSet(charactersIn: "/\\:?%*|\"<>\n\r")
         let cleaned = value.unicodeScalars.map { forbidden.contains($0) ? "_" : String($0) }.joined()
         let trimmed = cleaned.trimmingCharacters(in: .whitespacesAndNewlines)
-        return trimmed.isEmpty ? "Unknown" : String(trimmed.prefix(180))
+        return trimmed.isEmpty || trimmed == "." || trimmed == ".." ? "Unknown" : String(trimmed.prefix(180))
     }
 
-    private nonisolated static func preservedServerFileName(_ value: String) -> String? {
-        let decoded = value.removingPercentEncoding ?? value
-        let fileName = URL(fileURLWithPath: decoded).lastPathComponent
-            .trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !fileName.isEmpty, fileName != ".", fileName != ".." else { return nil }
-        guard MetadataReader.supportedExtensions.contains(
-            URL(fileURLWithPath: fileName).pathExtension.lowercased()
-        ) else { return nil }
-        let withoutControls = String(fileName.unicodeScalars.filter {
-            !CharacterSet.controlCharacters.contains($0)
-        })
-        return withoutControls.isEmpty ? nil : String(withoutControls.prefix(240))
-    }
+
 }

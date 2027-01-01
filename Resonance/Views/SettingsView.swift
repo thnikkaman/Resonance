@@ -498,6 +498,7 @@ struct SettingsView: View {
                 key: "music-library-storage",
                 isExpanded: $settings.settingsMusicLibraryExpanded
             ) {
+                DuplicateReviewButton(library: library).tint(settings.accentColor)
                 if library.usesPersistentMusicFolder && library.persistentMusicFolderIsConnected {
                     Label("Persistent Files folder connected", systemImage: "externaldrive.fill.badge.checkmark")
                         .foregroundStyle(.green)
@@ -3041,5 +3042,103 @@ private struct GainAnalysisConfirmation: View {
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         .background(MeiKyoMenuStyle.surface.ignoresSafeArea())
         .preferredColorScheme(.dark)
+    }
+}
+
+private struct DuplicateReviewButton: View {
+    @ObservedObject var library: LibraryStore
+    @State private var showing = false
+    var body: some View {
+        Button("Review duplicate tracks") { showing = true }.buttonStyle(.bordered)
+            .sheet(isPresented: $showing) { DuplicateReviewSheet(library: library) }
+    }
+}
+
+private struct DuplicateReviewSheet: View {
+    @EnvironmentObject private var player: PlayerController
+    @ObservedObject var library: LibraryStore
+    @Environment(\.dismiss) private var dismiss
+    @State private var review: LocalCopies.Review?
+    @State private var selected = Set<UUID>()
+    @State private var confirming = false
+    @State private var removing = false
+    @State private var result: String?
+    private let teal = Color(red: 0, green: 0.4, blue: 0.6)
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 16) {
+            Text("Review duplicate tracks").font(.title2.bold())
+            if let result { Text(verbatim: result) }
+            else if let review {
+                if confirming { Text("Permanently delete these files from this device? This cannot be undone.").bold() }
+                else if review.groups.isEmpty { Text("No identical copies found among matching tracks.") }
+                else { Text("Select files to delete. Keep at least one copy in each group.") }
+                if review.unread > 0 {
+                    Text(verbatim: String(format: String(localized: "Files that could not be checked · %lld"), Int64(review.unread)))
+                }
+                ScrollView {
+                    LazyVStack(alignment: .leading, spacing: 14) {
+                        ForEach(review.groups) { group in
+                            if !confirming || group.copies.contains(where: { selected.contains($0.id) }) {
+                                Text(verbatim: group.title).font(.headline)
+                                ForEach(Array(group.copies.enumerated()), id: \.element.id) { i, copy in
+                                    if !confirming || selected.contains(copy.id) {
+                                        row(group, copy, i)
+                                    }
+                                }
+                                Divider()
+                            }
+                        }
+                    }
+                }
+            } else { ProgressView("Checking matching tracks for identical file contents…") }
+            Spacer(minLength: 0)
+            HStack {
+                Button(result == nil ? "Cancel" : "Done") { dismiss() }.disabled(removing)
+                if let review, !review.groups.isEmpty, result == nil {
+                    Button {
+                        guard confirming else { confirming = true; return }
+                        removing = true
+                        Task {
+                            let deleted = await library.removeConfirmedCopies(review.groups, selected: selected)
+                            let indexes = IndexSet(player.upcomingTracks.enumerated().compactMap { deleted.contains($0.element.id) ? $0.offset : nil })
+                            if !indexes.isEmpty { player.removeUpcoming(atOffsets: indexes) }
+                            let count = deleted.count
+                            result = String(format: String(localized: "Deleted · %lld. Skipped · %lld."), Int64(count), Int64(selected.count-count))
+                            removing = false
+                        }
+                    } label: {
+                        if removing { ProgressView() }
+                        else if confirming { Text("Delete") }
+                        else { Text(verbatim: String(format: String(localized: "Delete selected (%lld)"), Int64(selected.count))) }
+                    }.disabled(selected.isEmpty || removing)
+                }
+            }.buttonStyle(.bordered).controlSize(.large)
+        }
+        .interactiveDismissDisabled(removing)
+        .padding().foregroundStyle(.white).tint(.white).background(teal.ignoresSafeArea())
+        .presentationBackground(teal).preferredColorScheme(.dark)
+        .task {
+            let tracks = library.tracks
+            let worker = Task.detached(priority: .utility) { try LocalCopies.review(tracks) }
+            await withTaskCancellationHandler {
+                do { review = try await worker.value }
+                catch { if !Task.isCancelled { result = String(localized: "Review the files again before deleting.") } }
+            } onCancel: { worker.cancel() }
+        }
+    }
+
+    private func row(_ group: LocalCopies.Group, _ copy: LocalCopies.Entry, _ i: Int) -> some View {
+        let checked = selected.contains(copy.id)
+        let last = !checked && group.copies.filter { !selected.contains($0.id) }.count <= 1
+        return Button {
+            if checked { selected.remove(copy.id) } else if !last { selected.insert(copy.id) }
+        } label: {
+            HStack {
+                if !confirming { Image(systemName: checked ? "checkmark.circle.fill" : "circle") }
+                Text(verbatim: "#"+String(i+1)+" · "+ByteCountFormatter.string(fromByteCount: copy.identity.bytes, countStyle: .file)+"\\n"+copy.url.path)
+                    .multilineTextAlignment(.leading).font(.footnote).fixedSize(horizontal: false, vertical: true)
+            }
+        }.buttonStyle(.plain).disabled(last || confirming)
     }
 }

@@ -2,13 +2,9 @@ import Foundation
 import CryptoKit
 
 private func remoteOriginalFileName(fromPath path: String?) -> String? {
-    guard let path = path?.trimmingCharacters(in: .whitespacesAndNewlines), !path.isEmpty else {
-        return nil
-    }
-    let decoded = path.removingPercentEncoding ?? path
-    let fileName = URL(fileURLWithPath: decoded).lastPathComponent
-        .trimmingCharacters(in: .whitespacesAndNewlines)
-    return fileName.isEmpty ? nil : fileName
+    guard let path, let part = path.replacingOccurrences(of: "\\", with: "/")
+        .split(separator: "/", omittingEmptySubsequences: false).last else { return nil }
+    return OriginalAudio.leaf(String(part).removingPercentEncoding ?? String(part))
 }
 
 struct RemoteLibraryManifest: Decodable, Sendable {
@@ -60,9 +56,14 @@ struct RemoteTrackItem: Identifiable, Hashable, Codable, Sendable {
     let dateAdded: Date?
     let lastPlayed: Date?
     var replayGain: ReplayGainTags? = nil
+    var serverAlbumID: String? = nil
 
     var isFavorite: Bool { starred == true }
-    var albumKey: String { "\(resonanceNormalizedRemoteKey(albumArtist))|\(resonanceNormalizedRemoteKey(album))" }
+    var albumKey: String {
+        if let id = serverAlbumID?.nonEmpty { return "album|" + id }
+        let owner = albumArtist.nonEmpty ?? artist
+        return [SongKey.normalized(album), SongKey.normalized(owner), String(releaseYear)].joined(separator: "|")
+    }
 
     func asTrack(artworkData: Data?) -> Track {
         Track(
@@ -129,7 +130,7 @@ struct RemoteTrackItem: Identifiable, Hashable, Codable, Sendable {
             starred: value,
             dateAdded: dateAdded,
             lastPlayed: lastPlayed,
-            replayGain: replayGain
+            replayGain: replayGain, serverAlbumID: serverAlbumID
         )
     }
 
@@ -157,7 +158,7 @@ struct RemoteTrackItem: Identifiable, Hashable, Codable, Sendable {
             starred: starred,
             dateAdded: dateAdded,
             lastPlayed: date,
-            replayGain: replayGain
+            replayGain: replayGain, serverAlbumID: serverAlbumID
         )
     }
 
@@ -185,7 +186,7 @@ struct RemoteTrackItem: Identifiable, Hashable, Codable, Sendable {
             starred: starred,
             dateAdded: dateAdded,
             lastPlayed: lastPlayed,
-            replayGain: replayGain
+            replayGain: replayGain, serverAlbumID: serverAlbumID
         )
     }
 }
@@ -265,6 +266,7 @@ private struct CachedRemoteTrack: Codable, Sendable {
     let dateAdded: Date?
     let lastPlayed: Date?
     var replayGain: ReplayGainTags? = nil
+    var serverAlbumID: String? = nil
 
     init?(_ track: RemoteTrackItem) {
         guard let sourceID = track.sourceID?.nonEmpty else { return nil }
@@ -288,6 +290,7 @@ private struct CachedRemoteTrack: Codable, Sendable {
         self.dateAdded = track.dateAdded
         self.lastPlayed = track.lastPlayed
         self.replayGain = track.replayGain
+        self.serverAlbumID = track.serverAlbumID
     }
 }
 
@@ -394,11 +397,15 @@ final class RemoteLibraryStore: ObservableObject {
         didSet { UserDefaults.standard.set(grouping.rawValue, forKey: Self.groupingPersistenceKey) }
     }
     @Published var sortDirection: SortDirection = .ascending {
-        didSet { invalidateBrowseSelection() }
+        didSet { UserDefaults.standard.set(sortDirection.rawValue, forKey: "resonance.remoteLibrary.direction"); invalidateBrowseSelection() }
     }
-    @Published var content: LibraryContent = .all { didSet { invalidateBrowseSelection() } }
-    @Published var genreID: String? { didSet { invalidateBrowseSelection() } }
-    @Published var sort: LibrarySort? { didSet { invalidateBrowseSelection() } }
+    @Published var content: LibraryContent = .all {
+        didSet { UserDefaults.standard.set(content.rawValue, forKey: "resonance.remoteLibrary.content"); invalidateBrowseSelection() }
+    }
+    @Published var genreID: String? {
+        didSet { UserDefaults.standard.set(genreID, forKey: "resonance.remoteLibrary.genreID"); invalidateBrowseSelection() }
+    }
+    @Published var sort: LibrarySort? { didSet { UserDefaults.standard.set(sort?.rawValue, forKey: "resonance.remoteLibrary.sort"); invalidateBrowseSelection() } }
     @Published private(set) var genres: [LibraryGenre] = []
     @Published private(set) var taggedAudiobookAlbumKeys: Set<String> = []
 
@@ -506,6 +513,10 @@ final class RemoteLibraryStore: ObservableObject {
     private nonisolated static let groupingPersistenceKey = "resonance.remoteLibrary.grouping"
 
     init() {
+        sort = UserDefaults.standard.string(forKey: "resonance.remoteLibrary.sort").flatMap(LibrarySort.init(rawValue:))
+        sortDirection = UserDefaults.standard.string(forKey: "resonance.remoteLibrary.direction").flatMap(SortDirection.init(rawValue:)) ?? .ascending
+        content = UserDefaults.standard.string(forKey: "resonance.remoteLibrary.content").flatMap(LibraryContent.init(rawValue:)) ?? .all
+        genreID = UserDefaults.standard.string(forKey: "resonance.remoteLibrary.genreID")
         grouping = UserDefaults.standard.string(forKey: Self.groupingPersistenceKey)
             .flatMap(RemoteBrowseGrouping.init(rawValue:)) ?? .artists
     }
@@ -726,7 +737,7 @@ final class RemoteLibraryStore: ObservableObject {
 
     private nonisolated static func populate(_ cache: inout BrowseCache, tracks: [RemoteTrackItem], need: BrowseNeed) {
         guard !cache.contains(need) else { return }
-        let mixedArtistAlbumKeys = Self.multiArtistAlbumKeys(in: tracks)
+        let mixedArtistAlbumKeys = Self.compilationAlbumKeys(in: tracks)
         switch need {
         case .filtered:
             break
@@ -740,10 +751,7 @@ final class RemoteLibraryStore: ObservableObject {
             let direction = SortDirection(rawValue: cache.key.sortDirection) ?? .ascending
             cache.albums = cache.key.sort?.ordered(albums, direction: direction) ?? albums
         case .artists, .albumArtists:
-            let explicitCompilationAlbumKeys = cache.key.groupCompilationArtists
-                ? Self.compilationAlbumKeys(in: tracks)
-                : Set<String>()
-            let variousAlbumKeys = mixedArtistAlbumKeys.union(explicitCompilationAlbumKeys)
+            let variousAlbumKeys = cache.key.groupCompilationArtists ? mixedArtistAlbumKeys : []
             let source = albumTracks(tracks, filter: cache.key.filter, variousAlbumKeys: variousAlbumKeys)
             let artists = remoteArtists(
                 usingAlbumArtist: need == .albumArtists,
@@ -871,7 +879,7 @@ final class RemoteLibraryStore: ObservableObject {
                 if variousAlbumKeys.contains(Self.compilationAlbumIdentity(track)) {
                     return Self.compilationAlbumIdentity(track)
                 }
-                return usingAlbumArtist ? track.albumKey : resonanceNormalizedRemoteKey(track.album)
+                return track.albumKey
             }
             let artistAlbums = Dictionary(grouping: unique) { track in
                 albumGroupingKey(track)
@@ -902,7 +910,7 @@ final class RemoteLibraryStore: ObservableObject {
                     if variousAlbumKeys.contains(Self.compilationAlbumIdentity(track)) {
                         return Self.compilationAlbumIdentity(track)
                     }
-                    return usingAlbumArtist ? track.albumKey : resonanceNormalizedRemoteKey(track.album)
+                    return track.albumKey
                 }.compactMap { albumKey, albumTracks -> RemoteAlbum? in
                     let sorted = Self.uniqueTracks(albumTracks).sorted {
                         ($0.discNumber, $0.trackNumber, $0.title) < ($1.discNumber, $1.trackNumber, $1.title)
@@ -929,13 +937,7 @@ final class RemoteLibraryStore: ObservableObject {
     }
 
     nonisolated private static func compilationAlbumIdentity(_ track: RemoteTrackItem) -> String {
-        // albumKey includes albumArtist. Compilation tags often vary that field
-        // from track to track, so using albumKey would split one compilation
-        // before it can be recognized and grouped.
-        [
-            resonanceNormalizedRemoteKey(track.album),
-            track.releaseYear > 0 ? String(track.releaseYear) : ""
-        ].joined(separator: "|")
+        track.albumKey
     }
 
     nonisolated private static func compilationAlbumKeys(in tracks: [RemoteTrackItem]) -> Set<String> {
@@ -946,31 +948,8 @@ final class RemoteLibraryStore: ObservableObject {
         }
     }
 
-    nonisolated private static func multiArtistAlbumKeys(in tracks: [RemoteTrackItem]) -> Set<String> {
-        LibraryBrowseGrouping.mixedArtistAlbumKeys(
-            in: tracks,
-            albumIdentity: compilationAlbumIdentity,
-            artistIdentity: { resonanceNormalizedRemoteKey($0.artist) }
-        )
-    }
-
     nonisolated private static func isVariousArtistsAlbum(_ tracks: [RemoteTrackItem]) -> Bool {
-        let albumArtistKeys = Set(
-            tracks.map { resonanceNormalizedRemoteKey($0.albumArtist) }
-                .filter { !$0.isEmpty }
-        )
-        if albumArtistKeys.contains(where: isVariousArtistsLabel) { return true }
-
-        let trackArtistKeys = Set(
-            tracks.map { resonanceNormalizedRemoteKey($0.artist) }
-                .filter { !$0.isEmpty }
-        )
-        guard trackArtistKeys.count > 1 else { return false }
-        // Multiple album-artist values on the same normalized album are a
-        // common Navidrome representation of a compilation.
-        if albumArtistKeys.count > 1 { return true }
-        guard let albumArtistKey = albumArtistKeys.first else { return true }
-        return !trackArtistKeys.contains(albumArtistKey)
+        tracks.contains { isVariousArtistsLabel(resonanceNormalizedRemoteKey($0.albumArtist)) }
     }
 
     nonisolated private static func isVariousArtistsLabel(_ value: String) -> Bool {
@@ -1004,7 +983,7 @@ final class RemoteLibraryStore: ObservableObject {
 
     nonisolated fileprivate static func canonicalizeAlbumArtists(_ values: [RemoteTrackItem]) -> [RemoteTrackItem] {
         let grouped = Dictionary(grouping: values) {
-            "\(resonanceNormalizedRemoteKey($0.artist))|\(resonanceNormalizedRemoteKey($0.album))"
+            $0.albumKey
         }
         var canonicalNames: [UUID: String] = [:]
 
@@ -1562,7 +1541,7 @@ final class RemoteLibraryStore: ObservableObject {
             starred: cached.starred,
             dateAdded: cached.dateAdded,
             lastPlayed: cached.lastPlayed,
-            replayGain: cached.replayGain
+            replayGain: cached.replayGain, serverAlbumID: cached.serverAlbumID
         )
     }
 
@@ -1585,6 +1564,17 @@ final class RemoteLibraryStore: ObservableObject {
               track.id == Self.stableUUID(for: "subsonic|\(client.apiBaseURL.absoluteString)|\(id)")
         else { return nil }
         return try? await client.replayGain(for: id)
+    }
+
+    func originalURL(for track: RemoteTrackItem, using settings: AppSettings) throws -> URL? {
+        guard activeServerIdentity == serverIdentity(using: settings) else { return nil }
+        guard settings.streamBackend == .subsonic else { return track.streamURL }
+        guard let id = track.sourceID?.nonEmpty else { return nil }
+        let client = try makeSubsonicClient(using: settings)
+        guard track.id == Self.stableUUID(for: "subsonic|\(client.apiBaseURL.absoluteString)|\(id)") else { return nil }
+        return try client.endpointURL("download.view", queryItems: [
+            URLQueryItem(name: "id", value: id), URLQueryItem(name: "format", value: "raw")
+        ])
     }
 
     private func makeSubsonicClient(using settings: AppSettings) throws -> SubsonicClient {
@@ -1719,7 +1709,7 @@ final class RemoteLibraryStore: ObservableObject {
             starred: track.starred,
             dateAdded: track.dateAdded,
             lastPlayed: track.lastPlayed,
-            replayGain: track.replayGain
+            replayGain: track.replayGain, serverAlbumID: track.serverAlbumID
         )
     }
 
@@ -1857,7 +1847,7 @@ private struct SubsonicClient: Sendable {
         return try (album.song ?? []).map { song in
             try makeRemoteTrack(
                 from: song,
-                fallbackAlbum: album.name,
+                fallbackAlbum: album.name, fallbackAlbumID: album.id,
                 fallbackArtist: album.artist ?? summary.artist,
                 fallbackCoverArt: album.coverArt ?? summary.coverArt,
                 fallbackYear: album.year ?? summary.year,
@@ -1940,7 +1930,7 @@ private struct SubsonicClient: Sendable {
 
     private func makeRemoteTrack(
         from song: SubsonicSong,
-        fallbackAlbum: String?,
+        fallbackAlbum: String?, fallbackAlbumID: String? = nil,
         fallbackArtist: String?,
         fallbackCoverArt: String?,
         fallbackYear: Int?,
@@ -1990,7 +1980,7 @@ private struct SubsonicClient: Sendable {
             starred: song.starred != nil,
             dateAdded: parseSubsonicDate(song.created),
             lastPlayed: parseSubsonicDate(song.played),
-            replayGain: song.replayGain
+            replayGain: song.replayGain, serverAlbumID: song.albumId ?? fallbackAlbumID
         )
     }
 
@@ -2027,7 +2017,7 @@ private struct SubsonicClient: Sendable {
             starred: cached.starred,
             dateAdded: cached.dateAdded,
             lastPlayed: cached.lastPlayed,
-            replayGain: cached.replayGain
+            replayGain: cached.replayGain, serverAlbumID: cached.serverAlbumID
         )
     }
 
@@ -2070,7 +2060,7 @@ private struct SubsonicClient: Sendable {
         }
     }
 
-    private func endpointURL(_ endpoint: String, queryItems: [URLQueryItem]) throws -> URL {
+    func endpointURL(_ endpoint: String, queryItems: [URLQueryItem]) throws -> URL {
         guard RemoteURLSupport.isHTTPS(apiBaseURL),
               let baseComponents = URLComponents(url: apiBaseURL, resolvingAgainstBaseURL: false),
               let endpointURL = RemoteURLSupport.appendingPath(endpoint, to: baseComponents),
@@ -2194,6 +2184,7 @@ private struct ReplayGainEnvelope: Decodable, Sendable {
 
 private struct SubsonicSong: Decodable, Sendable {
     let replayGain: ReplayGainTags?
+    let albumId: String?
     let id: String
     let title: String
     let album: String?

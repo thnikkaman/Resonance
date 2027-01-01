@@ -1,3 +1,4 @@
+import CryptoKit
 import Foundation
 import UniformTypeIdentifiers
 
@@ -1457,7 +1458,7 @@ final class LibraryStore: ObservableObject {
         persistArtistMetadataOverrides()
     }
 
-    func removeTracks(_ tracksToRemove: [Track], deletingFiles: Bool) async {
+    func removeTracks(_ tracksToRemove: [Track], deletingFiles: Bool, alreadyRemoved: Bool = false) async {
         let requestedIDs = Set(tracksToRemove.map(\.id))
         let requestedTracks = tracks.filter { requestedIDs.contains($0.id) }
         guard !requestedTracks.isEmpty else { return }
@@ -1466,7 +1467,7 @@ final class LibraryStore: ObservableObject {
         // Expand removals back to every local record for the selected logical
         // track so deleting an album also removes copies hidden by that view.
         let requestedTrackKeys = Set(requestedTracks.map(Self.albumArtistTrackIdentity))
-        let removed = tracks.filter { requestedTrackKeys.contains(Self.albumArtistTrackIdentity($0)) }
+        let removed = alreadyRemoved ? requestedTracks : tracks.filter { requestedTrackKeys.contains(Self.albumArtistTrackIdentity($0)) }
         let ids = Set(removed.map(\.id))
         guard !removed.isEmpty else { return }
         libraryMutationGeneration &+= 1
@@ -1489,6 +1490,7 @@ final class LibraryStore: ObservableObject {
         for track in removed {
             guard let url = track.fileURL else { continue }
             let path = normalizedPath(url)
+            if alreadyRemoved { ignoredLocalPaths.remove(path); continue }
             if deletingFiles {
                 ignoredLocalPaths.remove(path)
                 do {
@@ -2583,5 +2585,135 @@ final class GainAnalysisJob: ObservableObject {
         state.fraction = 0
         state.current = ""
         return state
+    }
+}
+
+// Metadata is sufficient to avoid a download, never to authorize a deletion.
+struct SongKey: Hashable, Sendable {
+    let fields: [String]
+    let disc: Int
+    static func normalized(_ value: String) -> String {
+        value.precomposedStringWithCanonicalMapping.split(whereSeparator: \.isWhitespace).joined(separator: " ").lowercased()
+    }
+    init?(_ artist: String, _ owner: String, _ album: String, _ title: String, _ disc: Int) {
+        let a = Self.normalized(artist), o = Self.normalized(owner)
+        fields = [a, o.isEmpty ? a : o, Self.normalized(album), Self.normalized(title)]
+        self.disc = disc
+        guard !fields.contains(where: { ["","unknown artist","unknown album","unknown track"].contains($0) }) else { return nil }
+    }
+    init?(_ t: Track) { self.init(t.artist,t.albumArtist,t.album,t.title,t.discNumber) }
+    init?(_ t: RemoteTrackItem) { self.init(t.artist,t.albumArtist,t.album,t.title,t.discNumber) }
+    static func compatible(_ x: Int, _ y: Int) -> Bool { x <= 0 || y <= 0 || x == y }
+}
+
+enum LocalCopies {
+    struct Identity: Hashable, Codable, Sendable {
+        let device: UInt64
+        let inode: UInt64
+        let bytes: Int64
+        let modified: Date
+        init?(_ url: URL) {
+            guard url.isFileURL, FileManager.default.isReadableFile(atPath: url.path),
+                  let a = try? FileManager.default.attributesOfItem(atPath: url.path),
+                  a[.type] as? FileAttributeType == .typeRegular,
+                  let dev = a[.systemNumber] as? NSNumber, let ino = a[.systemFileNumber] as? NSNumber,
+                  let size = a[.size] as? NSNumber, size.int64Value > 0, let date = a[.modificationDate] as? Date else { return nil }
+            device = dev.uint64Value
+            inode = ino.uint64Value
+            bytes = size.int64Value
+            modified = date
+        }
+    }
+    struct Entry: Identifiable, Sendable {
+        let id: UUID
+        let url: URL
+        let identity: Identity
+        let digest: Data
+    }
+    struct Group: Identifiable, Sendable {
+        let id = UUID()
+        let title: String
+        let copies: [Entry]
+    }
+    struct Review: Sendable {
+        var groups: [Group] = []
+        var unread = 0
+    }
+    private static func read(_ id: UUID, _ url: URL) throws -> Entry {
+        let scoped = url.startAccessingSecurityScopedResource()
+        defer { if scoped { url.stopAccessingSecurityScopedResource() } }
+        guard let identity = Identity(url) else { throw CocoaError(.fileReadUnknown) }
+        let file = try FileHandle(forReadingFrom: url)
+        defer { try? file.close() }
+        var hash = SHA256()
+        var count: Int64 = 0
+        while true {
+            try Task.checkCancellation()
+            guard let data = try file.read(upToCount: 128 * 1024), !data.isEmpty else { break }
+            count += Int64(data.count)
+            hash.update(data: data)
+        }
+        guard count == identity.bytes, Identity(url) == identity else { throw CocoaError(.fileReadCorruptFile) }
+        return Entry(id: id, url: url, identity: identity, digest: Data(hash.finalize()))
+    }
+    static func review(_ tracks: [Track]) throws -> Review {
+        var buckets = [SongKey: [Track]]()
+        for t in tracks where t.fileURL?.isFileURL == true {
+            if let key = SongKey(t) { buckets[key,default: []].append(t) }
+        }
+        var result = Review()
+        for list in buckets.values where list.count > 1 {
+            var seen = Set<Identity>()
+            var matches = [Data: [Entry]]()
+            for t in list {
+                try Task.checkCancellation()
+                guard let url = t.fileURL else { continue }
+                do {
+                    let entry = try ExternalFileCoordinator.read(at: url) { try read(t.id,$0) }
+                    if seen.insert(entry.identity).inserted { matches[entry.digest,default: []].append(entry) }
+                } catch is CancellationError { throw CancellationError() }
+                catch { result.unread += 1 }
+            }
+            for copies in matches.values where copies.count > 1 {
+                result.groups.append(Group(title: list[0].title + " · " + list[0].artist, copies: copies))
+            }
+        }
+        try Task.checkCancellation()
+        return result
+    }
+    static func remove(_ groups: [Group], selected: Set<UUID>) -> Set<UUID> {
+        var deleted = Set<UUID>()
+        for group in groups {
+            guard let keeper = group.copies.first(where: { !selected.contains($0.id) }) else { continue }
+            for target in group.copies where selected.contains(target.id) {
+                guard !Task.isCancelled, target.identity != keeper.identity,
+                      target.digest == keeper.digest, target.identity.bytes == keeper.identity.bytes else { continue }
+                var error: NSError?
+                NSFileCoordinator().coordinate(readingItemAt: keeper.url, options: [], writingItemAt: target.url,
+                                              options: .forDeleting, error: &error) { kept, removed in
+                    guard kept.standardizedFileURL == keeper.url.standardizedFileURL,
+                          removed.standardizedFileURL == target.url.standardizedFileURL,
+                          let a = try? read(keeper.id, kept), a.identity == keeper.identity, a.digest == keeper.digest,
+                          let b = try? read(target.id, removed), b.identity == target.identity, b.digest == target.digest,
+                          Identity(kept) == keeper.identity, Identity(removed) == target.identity, !Task.isCancelled else { return }
+                    do { try FileManager.default.removeItem(at: removed); deleted.insert(target.id) } catch { return }
+                }
+            }
+        }
+        return deleted
+    }
+}
+
+extension LibraryStore {
+    func removeConfirmedCopies(_ groups: [LocalCopies.Group], selected: Set<UUID>) async -> Set<UUID> {
+        let current = Dictionary(tracks.compactMap { track in track.fileURL.map { (track.id,$0) } }, uniquingKeysWith: { a,_ in a })
+        let valid = groups.filter { $0.copies.allSatisfy { current[$0.id] == $0.url } }
+        let ids = await Task.detached(priority: .utility) { LocalCopies.remove(valid, selected: selected) }.value
+        let removed = tracks.filter { track in
+            guard ids.contains(track.id), let url = track.fileURL, url == current[track.id] else { return false }
+            return !FileManager.default.fileExists(atPath: url.path)
+        }
+        await removeTracks(removed, deletingFiles: false, alreadyRemoved: true)
+        return ids
     }
 }

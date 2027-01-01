@@ -9,7 +9,7 @@ struct ResonanceApp: App {
     @StateObject private var player: PlayerController
     @StateObject private var settings: AppSettings
     @StateObject private var remoteLibrary: RemoteLibraryStore
-    @StateObject private var remoteDownloads = RemoteDownloadManager()
+    @StateObject private var remoteDownloads: RemoteDownloadManager
     @StateObject private var errorLog = AppErrorLog()
     @StateObject private var lyricsStore = LyricsStore()
     @StateObject private var accessoryBatteries = AccessoryBatteryStore()
@@ -24,6 +24,12 @@ struct ResonanceApp: App {
         _settings = StateObject(wrappedValue: settings)
         let remoteLibrary = RemoteLibraryStore()
         _remoteLibrary = StateObject(wrappedValue: remoteLibrary)
+        let downloads = RemoteDownloadManager()
+        downloads.originalURL = { [weak remoteLibrary, weak settings] track in
+            guard let settings else { return nil }
+            return try? remoteLibrary?.originalURL(for: track, using: settings)
+        }
+        _remoteDownloads = StateObject(wrappedValue: downloads)
         player.fetchLocalGain = { [weak library] url in
             guard let library else { return ReplayGainTags() }
             return await library.playbackGain(at: url)
