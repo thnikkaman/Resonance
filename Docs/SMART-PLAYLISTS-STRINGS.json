@@ -1,0 +1,621 @@
+{
+  "smart_playlists": {
+    "en": "Playlists",
+    "es": "Listas",
+    "fr": "Playlists",
+    "ja": "プレイリスト",
+    "zh-Hans": "播放列表"
+  },
+  "smart_up": {
+    "en": "↑ Playlists",
+    "es": "↑ Listas",
+    "fr": "↑ Playlists",
+    "ja": "↑ プレイリスト",
+    "zh-Hans": "↑ 播放列表"
+  },
+  "smart_heading": {
+    "en": "Smart Playlists",
+    "es": "Listas inteligentes",
+    "fr": "Playlists intelligentes",
+    "ja": "スマートプレイリスト",
+    "zh-Hans": "智能播放列表"
+  },
+  "smart_create": {
+    "en": "New Smart Playlist",
+    "es": "Nueva lista inteligente",
+    "fr": "Nouvelle playlist intelligente",
+    "ja": "スマートプレイリストを作成",
+    "zh-Hans": "新建智能播放列表"
+  },
+  "smart_edit": {
+    "en": "Edit Smart Playlist",
+    "es": "Editar lista inteligente",
+    "fr": "Modifier la playlist intelligente",
+    "ja": "スマートプレイリストを編集",
+    "zh-Hans": "编辑智能播放列表"
+  },
+  "smart_copy": {
+    "en": "Customize a copy",
+    "es": "Personalizar una copia",
+    "fr": "Personnaliser une copie",
+    "ja": "コピーをカスタマイズ",
+    "zh-Hans": "自定义副本"
+  },
+  "smart_delete": {
+    "en": "Delete Smart Playlist",
+    "es": "Eliminar lista inteligente",
+    "fr": "Supprimer la playlist intelligente",
+    "ja": "スマートプレイリストを削除",
+    "zh-Hans": "删除智能播放列表"
+  },
+  "smart_confirm": {
+    "en": "Delete this Smart Playlist? Your songs and regular playlists will stay in place.",
+    "es": "¿Eliminar esta lista inteligente? Se conservarán tus canciones y listas normales.",
+    "fr": "Supprimer cette playlist intelligente ? Vos morceaux et vos playlists classiques seront conservés.",
+    "ja": "このスマートプレイリストを削除しますか？曲と通常のプレイリストは残ります。",
+    "zh-Hans": "要删除此智能播放列表吗？歌曲和普通播放列表将保留。"
+  },
+  "smart_name": {
+    "en": "Playlist name",
+    "es": "Nombre de la lista",
+    "fr": "Nom de la playlist",
+    "ja": "プレイリスト名",
+    "zh-Hans": "播放列表名称"
+  },
+  "smart_scope": {
+    "en": "Library",
+    "es": "Biblioteca",
+    "fr": "Bibliothèque",
+    "ja": "ライブラリ",
+    "zh-Hans": "媒体库"
+  },
+  "smart_mode": {
+    "en": "Match",
+    "es": "Coincidencia",
+    "fr": "Correspondance",
+    "ja": "一致条件",
+    "zh-Hans": "匹配方式"
+  },
+  "smart_sort": {
+    "en": "Sort by",
+    "es": "Ordenar por",
+    "fr": "Trier par",
+    "ja": "並べ替え",
+    "zh-Hans": "排序方式"
+  },
+  "smart_limit": {
+    "en": "Limit (blank for unlimited)",
+    "es": "Límite (en blanco para no limitar)",
+    "fr": "Limite (vide pour aucune limite)",
+    "ja": "曲数の上限（空欄で無制限）",
+    "zh-Hans": "歌曲数量上限（留空则不限）"
+  },
+  "smart_rules": {
+    "en": "Rules",
+    "es": "Reglas",
+    "fr": "Règles",
+    "ja": "ルール",
+    "zh-Hans": "规则"
+  },
+  "smart_add": {
+    "en": "Add rule",
+    "es": "Añadir regla",
+    "fr": "Ajouter une règle",
+    "ja": "ルールを追加",
+    "zh-Hans": "添加规则"
+  },
+  "smart_exclude": {
+    "en": "Add exclusion",
+    "es": "Añadir exclusión",
+    "fr": "Ajouter une exclusion",
+    "ja": "除外条件を追加",
+    "zh-Hans": "添加排除条件"
+  },
+  "smart_remove": {
+    "en": "Remove rule",
+    "es": "Quitar regla",
+    "fr": "Retirer la règle",
+    "ja": "ルールを削除",
+    "zh-Hans": "移除规则"
+  },
+  "smart_except": {
+    "en": "Exclude",
+    "es": "Excluir",
+    "fr": "Exclure",
+    "ja": "除外",
+    "zh-Hans": "排除"
+  },
+  "smart_value": {
+    "en": "Value",
+    "es": "Valor",
+    "fr": "Valeur",
+    "ja": "値",
+    "zh-Hans": "值"
+  },
+  "smart_end": {
+    "en": "Through",
+    "es": "Hasta",
+    "fr": "Jusqu’à",
+    "ja": "上限",
+    "zh-Hans": "至"
+  },
+  "smart_invalid": {
+    "en": "Check the value and range.",
+    "es": "Comprueba el valor y el intervalo.",
+    "fr": "Vérifiez la valeur et la plage.",
+    "ja": "値と範囲を確認してください。",
+    "zh-Hans": "请检查输入值和范围。"
+  },
+  "smart_empty": {
+    "en": "No matching tracks. Edit the rules or add music to your library.",
+    "es": "No hay coincidencias. Edita las reglas o añade música a la biblioteca.",
+    "fr": "Aucun morceau ne correspond. Modifiez les règles ou ajoutez de la musique.",
+    "ja": "該当する曲がありません。ルールを変更するか、曲を追加してください。",
+    "zh-Hans": "没有符合条件的歌曲。请编辑规则或添加音乐。"
+  },
+  "smart_work": {
+    "en": "Finding matching tracks…",
+    "es": "Buscando canciones…",
+    "fr": "Recherche de morceaux…",
+    "ja": "曲を検索中…",
+    "zh-Hans": "正在查找歌曲…"
+  },
+  "smart_rate": {
+    "en": "Rate song",
+    "es": "Puntuar canción",
+    "fr": "Noter le morceau",
+    "ja": "曲を評価",
+    "zh-Hans": "为歌曲评分"
+  },
+  "smart_clear": {
+    "en": "Clear rating",
+    "es": "Quitar puntuación",
+    "fr": "Effacer la note",
+    "ja": "評価をクリア",
+    "zh-Hans": "清除评分"
+  },
+  "smart_localonly": {
+    "en": "Rating saved on this phone. Server sync unavailable.",
+    "es": "Puntuación guardada en el teléfono. No se pudo sincronizar con el servidor.",
+    "fr": "Note enregistrée sur ce téléphone. Synchronisation avec le serveur indisponible.",
+    "ja": "この端末に評価を保存しました。サーバーに同期できませんでした。",
+    "zh-Hans": "评分已保存到手机，无法同步到服务器。"
+  },
+  "smart_saved": {
+    "en": "Rating saved",
+    "es": "Puntuación guardada",
+    "fr": "Note enregistrée",
+    "ja": "評価を保存しました",
+    "zh-Hans": "已保存评分"
+  },
+  "smart_refresh": {
+    "en": "Refresh results",
+    "es": "Actualizar resultados",
+    "fr": "Actualiser les résultats",
+    "ja": "結果を更新",
+    "zh-Hans": "刷新结果"
+  },
+  "smart_more": {
+    "en": "Show more tracks",
+    "es": "Mostrar más canciones",
+    "fr": "Afficher plus de morceaux",
+    "ja": "さらに表示",
+    "zh-Hans": "显示更多歌曲"
+  },
+  "smart_index": {
+    "en": "Read missing audio details",
+    "es": "Leer datos de audio que faltan",
+    "fr": "Lire les données audio manquantes",
+    "ja": "不足している音声情報を読み込む",
+    "zh-Hans": "读取缺失的音频信息"
+  },
+  "smart_load": {
+    "en": "Load missing streaming tracks",
+    "es": "Cargar pistas remotas que faltan",
+    "fr": "Charger les titres distants manquants",
+    "ja": "未取得の配信曲リストを読み込む",
+    "zh-Hans": "加载缺失的在线曲目"
+  },
+  "smart_index_help": {
+    "en": "Uses indexed songs. Read missing local audio headers or load uncached album track lists only when needed. No music is downloaded.",
+    "es": "Usa canciones indexadas. Lee las cabeceras locales o carga las listas de pistas que faltan solo cuando sea necesario. No se descarga música.",
+    "fr": "Utilise les morceaux indexés. Lit les en-têtes locaux ou charge les listes manquantes à la demande. Aucun fichier audio téléchargé.",
+    "ja": "登録済みの曲を使います。必要な場合のみ端末の音声ヘッダーや未取得のアルバム曲目を読み込みます。楽曲のダウンロードは行いません。",
+    "zh-Hans": "使用已编入索引的歌曲。仅在需要时读取本地音频文件头或加载缺失的专辑曲目列表。不会下载音乐。"
+  },
+  "smart_progress": {
+    "en": "Checked %1$d of %2$d · Unavailable %3$d",
+    "es": "Revisadas %1$d de %2$d · No disponibles %3$d",
+    "fr": "Vérifiés %1$d sur %2$d · Indisponibles %3$d",
+    "ja": "確認済み %1$d / %2$d · 取得不可 %3$d",
+    "zh-Hans": "已检查 %1$d / %2$d · 不可用 %3$d"
+  },
+  "smart_note": {
+    "en": "Dates use days ago. Exclusions always win. Without rules, all tracks in the selected library match.",
+    "es": "Las fechas se expresan en días transcurridos. Las exclusiones tienen prioridad. Sin reglas, se incluye toda la biblioteca elegida.",
+    "fr": "Les dates indiquent le nombre de jours écoulés. Les exclusions priment. Sans règle, toute la bibliothèque choisie est incluse.",
+    "ja": "日付は経過日数です。除外条件が優先されます。ルールがなければ選択したライブラリの全曲が対象です。",
+    "zh-Hans": "日期以距今天数表示。排除条件优先。若没有规则，则包含所选媒体库的所有歌曲。"
+  },
+  "smart_edit_rule": {
+    "en": "Edit rule",
+    "es": "Editar regla",
+    "fr": "Modifier la règle",
+    "ja": "ルールを編集",
+    "zh-Hans": "编辑规则"
+  },
+  "smart_sources": {
+    "en": [
+      "Both",
+      "Local",
+      "Streaming"
+    ],
+    "es": [
+      "Ambas",
+      "Local",
+      "En línea"
+    ],
+    "fr": [
+      "Les deux",
+      "Locale",
+      "En ligne"
+    ],
+    "ja": [
+      "両方",
+      "端末",
+      "ストリーミング"
+    ],
+    "zh-Hans": [
+      "全部",
+      "本地",
+      "在线"
+    ]
+  },
+  "smart_modes": {
+    "en": [
+      "Match all",
+      "Match any"
+    ],
+    "es": [
+      "Todas las reglas",
+      "Cualquier regla"
+    ],
+    "fr": [
+      "Toutes les règles",
+      "Au moins une règle"
+    ],
+    "ja": [
+      "すべてに一致",
+      "いずれかに一致"
+    ],
+    "zh-Hans": [
+      "匹配所有规则",
+      "匹配任一规则"
+    ]
+  },
+  "smart_orders": {
+    "en": [
+      "Artist and album",
+      "Title",
+      "Newest added",
+      "Last played",
+      "Most played",
+      "Highest rated",
+      "Random"
+    ],
+    "es": [
+      "Artista y álbum",
+      "Título",
+      "Añadidas recientemente",
+      "Última reproducción",
+      "Más reproducidas",
+      "Mejor puntuadas",
+      "Aleatorio"
+    ],
+    "fr": [
+      "Artiste et album",
+      "Titre",
+      "Ajouts récents",
+      "Dernière écoute",
+      "Les plus écoutés",
+      "Les mieux notés",
+      "Aléatoire"
+    ],
+    "ja": [
+      "アーティストとアルバム",
+      "タイトル",
+      "追加が新しい順",
+      "最近再生した順",
+      "再生回数順",
+      "評価が高い順",
+      "ランダム"
+    ],
+    "zh-Hans": [
+      "艺人与专辑",
+      "标题",
+      "最近添加",
+      "最近播放",
+      "播放次数最多",
+      "评分最高",
+      "随机"
+    ]
+  },
+  "smart_presets": {
+    "en": [
+      "Recently Added",
+      "Most Played",
+      "Never Played",
+      "Forgotten Favorites",
+      "Recently Played",
+      "Random 100",
+      "High-Resolution Audio",
+      "Surround Sound"
+    ],
+    "es": [
+      "Añadidas recientemente",
+      "Más reproducidas",
+      "Nunca reproducidas",
+      "Favoritas olvidadas",
+      "Reproducidas recientemente",
+      "100 al azar",
+      "Audio de alta resolución",
+      "Sonido envolvente"
+    ],
+    "fr": [
+      "Ajouts récents",
+      "Les plus écoutés",
+      "Jamais écoutés",
+      "Favoris oubliés",
+      "Écoutes récentes",
+      "100 au hasard",
+      "Audio haute résolution",
+      "Son surround"
+    ],
+    "ja": [
+      "最近追加した曲",
+      "よく聴く曲",
+      "未再生の曲",
+      "しばらく聴いていないお気に入り",
+      "最近再生した曲",
+      "ランダム100曲",
+      "ハイレゾ音源",
+      "サラウンド"
+    ],
+    "zh-Hans": [
+      "最近添加",
+      "播放次数最多",
+      "从未播放",
+      "被遗忘的收藏",
+      "最近播放",
+      "随机 100 首",
+      "高解析度音频",
+      "环绕声"
+    ]
+  },
+  "smart_fields": {
+    "en": [
+      "Title",
+      "Artist",
+      "Album artist",
+      "Album",
+      "Genre",
+      "Audio format",
+      "Year",
+      "Decade (e.g. 1980)",
+      "Date added (days ago)",
+      "Last played (days ago)",
+      "Play count",
+      "Rating (0–5)",
+      "Duration (seconds)",
+      "Channels",
+      "Sample rate (Hz)",
+      "Bit depth",
+      "Favorite",
+      "Content",
+      "Availability"
+    ],
+    "es": [
+      "Título",
+      "Artista",
+      "Artista del álbum",
+      "Álbum",
+      "Género",
+      "Formato de audio",
+      "Año",
+      "Década (p. ej. 1980)",
+      "Añadida hace (días)",
+      "Última reproducción hace (días)",
+      "Reproducciones",
+      "Puntuación (0–5)",
+      "Duración (segundos)",
+      "Canales",
+      "Frecuencia de muestreo (Hz)",
+      "Profundidad de bits",
+      "Favorita",
+      "Contenido",
+      "Disponibilidad"
+    ],
+    "fr": [
+      "Titre",
+      "Artiste",
+      "Artiste de l’album",
+      "Album",
+      "Genre",
+      "Format audio",
+      "Année",
+      "Décennie (ex. 1980)",
+      "Ajout (jours écoulés)",
+      "Dernière écoute (jours écoulés)",
+      "Nombre d’écoutes",
+      "Note (0–5)",
+      "Durée (secondes)",
+      "Canaux",
+      "Fréquence d’échantillonnage (Hz)",
+      "Profondeur en bits",
+      "Favori",
+      "Contenu",
+      "Disponibilité"
+    ],
+    "ja": [
+      "タイトル",
+      "アーティスト",
+      "アルバムアーティスト",
+      "アルバム",
+      "ジャンル",
+      "音声形式",
+      "年",
+      "年代（例 1980）",
+      "追加からの日数",
+      "前回再生からの日数",
+      "再生回数",
+      "評価（0～5）",
+      "長さ（秒）",
+      "チャンネル数",
+      "サンプリング周波数（Hz）",
+      "ビット深度",
+      "お気に入り",
+      "コンテンツ",
+      "再生元"
+    ],
+    "zh-Hans": [
+      "标题",
+      "艺人",
+      "专辑艺人",
+      "专辑",
+      "流派",
+      "音频格式",
+      "年份",
+      "年代（例如 1980）",
+      "添加至今天数",
+      "上次播放至今天数",
+      "播放次数",
+      "评分（0–5）",
+      "时长（秒）",
+      "声道数",
+      "采样率（Hz）",
+      "位深度",
+      "收藏",
+      "内容",
+      "来源"
+    ]
+  },
+  "smart_ops": {
+    "en": [
+      "is",
+      "contains",
+      "starts with",
+      "at least",
+      "at most",
+      "between"
+    ],
+    "es": [
+      "es",
+      "contiene",
+      "empieza por",
+      "como mínimo",
+      "como máximo",
+      "entre"
+    ],
+    "fr": [
+      "est",
+      "contient",
+      "commence par",
+      "au moins",
+      "au plus",
+      "entre"
+    ],
+    "ja": [
+      "一致",
+      "含む",
+      "前方一致",
+      "以上",
+      "以下",
+      "範囲"
+    ],
+    "zh-Hans": [
+      "等于",
+      "包含",
+      "开头为",
+      "至少",
+      "至多",
+      "介于"
+    ]
+  },
+  "smart_flags": {
+    "en": [
+      "No",
+      "Yes",
+      "Music",
+      "Audiobooks",
+      "Downloaded",
+      "Streaming"
+    ],
+    "es": [
+      "No",
+      "Sí",
+      "Música",
+      "Audiolibros",
+      "Descargada",
+      "En línea"
+    ],
+    "fr": [
+      "Non",
+      "Oui",
+      "Musique",
+      "Livres audio",
+      "Téléchargé",
+      "En ligne"
+    ],
+    "ja": [
+      "いいえ",
+      "はい",
+      "音楽",
+      "オーディオブック",
+      "ダウンロード済み",
+      "ストリーミング"
+    ],
+    "zh-Hans": [
+      "否",
+      "是",
+      "音乐",
+      "有声书",
+      "已下载",
+      "在线"
+    ]
+  },
+  "smart_listen": {
+    "en": "Play",
+    "es": "Reproducir",
+    "fr": "Lire",
+    "ja": "再生",
+    "zh-Hans": "播放"
+  },
+  "smart_shuffle": {
+    "en": "Shuffle",
+    "es": "Aleatorio",
+    "fr": "Aléatoire",
+    "ja": "シャッフル",
+    "zh-Hans": "随机播放"
+  },
+  "smart_queue": {
+    "en": "Add to Queue",
+    "es": "Añadir a la cola",
+    "fr": "Ajouter à la file",
+    "ja": "キューに追加",
+    "zh-Hans": "添加到队列"
+  },
+  "smart_options": {
+    "en": "Options",
+    "es": "Opciones",
+    "fr": "Options",
+    "ja": "オプション",
+    "zh-Hans": "选项"
+  },
+  "smart_changed": {
+    "en": "Library changed. Reopen the playlist.",
+    "es": "La biblioteca ha cambiado. Vuelve a abrir la lista.",
+    "fr": "La bibliothèque a changé. Rouvrez la playlist.",
+    "ja": "ライブラリが変更されました。プレイリストを開き直してください。",
+    "zh-Hans": "媒体库已更改。请重新打开播放列表。"
+  }
+}

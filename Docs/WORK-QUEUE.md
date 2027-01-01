@@ -1,5 +1,7 @@
 # Resonance work queue
 
+[Smart Playlists parity contract](SMART-PLAYLISTS.md) • Phase 2. Android 417, pending iOS implementation.
+
 ## iPhone test port of Android 415
 
 Source 5859dba on baseline 62aa8b6. Debug 1.2.3 (410) uses build overrides. Project defaults remain 1.2.1 (373). Device and simulator builds passed signature checks. After reconnecting, the direct in-place install succeeded on iPhone 17 Pro. CoreDevice confirmed a changed installation URL and 1.2.3 (410). The library database, both display caches and the streaming catalog retained their reported sizes and modification times. No app launch or physical feature testing performed. No App Store or TestFlight changes.
