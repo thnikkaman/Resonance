@@ -1,5 +1,14 @@
 # Resonance work queue
 
+## Album artist parity
+
+Track falls back to Artist for empty or exact Unknown Artist credits regardless of case or surrounding whitespace. RemoteLibraryStore assigns the Navidrome album list credit before filtering and keeps each song's performer. Album details supply missing credits. LibraryStore prefers parsed file tags on downloads and replacements, keeps stable IDs and manual edits, and uses catalog metadata if parsing fails. Old download markers remain readable for duplicate selection. Compilation and duplicate policies are unchanged.
+
+For existing libraries run Scan Shared Music Folder and Check for Remote Changes once in Settings. No new startup scans. Compare Album Artists after both finish, including guest performances and previously downloaded albums. Android master available for comparison documented build 414. The explicit placeholder behavior follows the requested 417 rule.
+
+Verified signed in-place iPhone install of 1.2.3 (410) and unchanged database and cache sizes and timestamps. Simulator and device builds, AlbumArtistChecks, SmartPlaylistChecks, Android415Checks, Swift parsing, plist lint and the lyrics fixture passed. Legacy regression gates still require a different branch and old Xcode project entries. Live cross-device comparison pending. Baseline and rollback 18207ac.
+
+
 ## Artwork service availability
 
 MusicBrainz requests retry temporary network and server errors up to twice. The shared limiter rechecks spacing after sleep and respects server delays. Long cooldowns show an unavailable state instead of holding the screen open. The search distinguishes no matches, provider failure and images that could not load. Canceled cards are no longer counted as failed images. Keep successful partial results and avoid recording outages as missing covers.

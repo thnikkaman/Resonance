@@ -622,7 +622,7 @@ final class LibraryStore: ObservableObject {
             let path = normalizedDownloadPath(url)
             let parsed: Track?
             if let catalogTrack = refresh.catalogTrack {
-                parsed = catalogTrack
+                parsed = refresh.parsedTrack ?? catalogTrack
                 catalogMetadataCount += 1
                 if let fileTrack = refresh.parsedTrack {
                     if fileTrack.artist.localizedCaseInsensitiveCompare(catalogTrack.artist) != .orderedSame {
@@ -649,7 +649,7 @@ final class LibraryStore: ObservableObject {
                 return normalizedDownloadPath(fileURL) == path
             }
             let existing = existingIndex.map { updatedTracks[$0] }
-            let refreshed = applyMetadataOverride(preservingIdentity(of: parsed, existing: existing))
+            let refreshed = applyMetadataOverride(preservingIdentity(of: parsed, existing: existing ?? refresh.catalogTrack))
 
             if let existingIndex {
                 updatedTracks[existingIndex] = refreshed
@@ -660,7 +660,8 @@ final class LibraryStore: ObservableObject {
             ignoredLocalPaths.remove(path)
             knownModificationDates[path] = modificationDate(for: url)
             if refresh.catalogTrack != nil {
-                downloadedCatalogMetadata[refreshed.id] = Self.catalogMetadataOverride(from: parsed)
+                // Keep the download marker for duplicate selection, without shadowing file tags.
+                downloadedCatalogMetadata[refreshed.id] = TrackMetadataOverride()
             }
             databaseUpdates.append(refreshed)
             refreshedCount += 1
@@ -1721,7 +1722,9 @@ final class LibraryStore: ObservableObject {
             fileURL: parsed.fileURL,
             artworkData: artworkData,
             artworkIsEmbedded: artworkData != nil,
-            dateAdded: existing.dateAdded
+            dateAdded: existing.dateAdded,
+            sourceByteSize: parsed.sourceByteSize > 0 ? parsed.sourceByteSize : existing.sourceByteSize,
+            replayGain: parsed.replayGain, replayGainSourceID: parsed.replayGainSourceID
         )
     }
 
@@ -2007,22 +2010,10 @@ final class LibraryStore: ObservableObject {
     }
 
     private func applyMetadataOverride(_ track: Track) -> Track {
-        let catalogTrack = downloadedCatalogMetadata[track.id]?.applying(to: track) ?? track
-        return metadataOverrides[track.id]?.applying(to: catalogTrack) ?? catalogTrack
-    }
-
-    private static func catalogMetadataOverride(from track: Track) -> TrackMetadataOverride {
-        return TrackMetadataOverride(
-            title: track.title,
-            artist: track.artist,
-            albumArtist: track.albumArtist,
-            album: track.album,
-            trackNumber: track.trackNumber,
-            discNumber: track.discNumber,
-            releaseYear: track.releaseYear,
-            artworkData: nil,
-            artworkFileName: nil
-        )
+        var result = metadataOverrides[track.id]?.applying(to: track) ?? track
+        // Codable snapshots can predate placeholder handling in the Track initializer.
+        result.albumArtist = Track.resolvedAlbumArtist(result.albumArtist, artist: result.artist)
+        return result
     }
 
     private nonisolated static var downloadedCatalogMetadataURL: URL {

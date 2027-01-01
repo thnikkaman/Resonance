@@ -995,13 +995,14 @@ final class RemoteLibraryStore: ObservableObject {
     }
 
     nonisolated fileprivate static func canonicalizeAlbumArtists(_ values: [RemoteTrackItem]) -> [RemoteTrackItem] {
-        let grouped = Dictionary(grouping: values) {
-            $0.albumKey
-        }
+        // Subsonic already assigned the album owner before filtering. Never infer it
+        // from the performers, even when every track features the same guest.
+        let unscoped = values.filter { $0.serverAlbumID?.nonEmpty == nil }
+        guard !unscoped.isEmpty else { return values }
+        let grouped = Dictionary(grouping: unscoped, by: \.albumKey)
         var canonicalNames: [UUID: String] = [:]
 
         for albumTracks in grouped.values {
-            guard !albumTracks.isEmpty else { continue }
             let artistKeys = Set(albumTracks.map { resonanceNormalizedRemoteKey($0.artist) })
             guard artistKeys.count == 1, let first = albumTracks.first else { continue }
 
@@ -1009,7 +1010,6 @@ final class RemoteLibraryStore: ObservableObject {
             let albumArtistsMatchTrackArtist = albumArtistKeys.allSatisfy { artistKeys.contains($0) }
             let containsDisplayComposite = albumTracks.contains {
                 $0.albumArtist.contains("•")
-                    || $0.albumArtist.localizedCaseInsensitiveContains("unknown artist")
             }
             guard albumArtistsMatchTrackArtist || containsDisplayComposite else { continue }
 
@@ -1030,7 +1030,7 @@ final class RemoteLibraryStore: ObservableObject {
 
     nonisolated private static func albumFingerprint(_ albums: [SubsonicAlbumSummary]) -> String {
         albums
-            .map { "\($0.id)|\($0.songCount ?? 0)|\($0.coverArt ?? "")|\($0.year ?? 0)" }
+            .map { "\($0.id)|\($0.songCount ?? 0)|\($0.coverArt ?? "")|\($0.year ?? 0)|\($0.owner)" }
             .sorted()
             .joined(separator: "\n")
             .data(using: .utf8)
@@ -1536,7 +1536,7 @@ final class RemoteLibraryStore: ObservableObject {
             sourceID: cached.sourceID,
             title: cached.title,
             artist: cached.artist,
-            albumArtist: cached.albumArtist.nonEmpty ?? cached.artist,
+            albumArtist: Track.resolvedAlbumArtist(cached.albumArtist, artist: cached.artist),
             album: cached.album,
             trackNumber: cached.trackNumber,
             discNumber: cached.discNumber,
@@ -1800,7 +1800,7 @@ final class RemoteLibraryStore: ObservableObject {
             sourceID: record.id?.nonEmpty ?? record.path,
             title: record.title.nonEmpty ?? streamURL.deletingPathExtension().lastPathComponent,
             artist: record.artist.nonEmpty ?? "Unknown Artist",
-            albumArtist: record.albumArtist?.nonEmpty ?? record.artist.nonEmpty ?? "Unknown Artist",
+            albumArtist: Track.resolvedAlbumArtist(record.albumArtist, artist: record.artist.nonEmpty ?? "Unknown Artist"),
             album: record.album.nonEmpty ?? "Unknown Album",
             trackNumber: max(0, record.trackNumber ?? 0),
             discNumber: max(1, record.discNumber ?? 1),
@@ -1915,10 +1915,12 @@ private struct SubsonicClient: Sendable {
         try validate(status: envelope.response.status, error: envelope.response.error)
         guard let album = envelope.response.album else { return [] }
 
+        // Resolve once per album, including guest performances. Playlists lack an album summary.
+        let owner = summary.resolvedOwner(detail: album)
         return try (album.song ?? []).map { song in
             try makeRemoteTrack(
                 from: song,
-                fallbackAlbum: album.name, fallbackAlbumID: album.id,
+                fallbackAlbum: album.name, fallbackAlbumID: album.id, albumOwner: owner,
                 fallbackArtist: album.artist ?? summary.artist,
                 fallbackCoverArt: album.coverArt ?? summary.coverArt,
                 fallbackYear: album.year ?? summary.year,
@@ -2001,7 +2003,7 @@ private struct SubsonicClient: Sendable {
 
     private func makeRemoteTrack(
         from song: SubsonicSong,
-        fallbackAlbum: String?, fallbackAlbumID: String? = nil,
+        fallbackAlbum: String?, fallbackAlbumID: String? = nil, albumOwner: String? = nil,
         fallbackArtist: String?,
         fallbackCoverArt: String?,
         fallbackYear: Int?,
@@ -2023,8 +2025,7 @@ private struct SubsonicClient: Sendable {
             ?? song.albumArtist?.nonEmpty
             ?? song.displayAlbumArtist?.nonEmpty
             ?? "Unknown Artist"
-        let albumArtist = song.albumArtist?.nonEmpty
-            ?? artist
+        let albumArtist = albumOwner ?? Track.resolvedAlbumArtist(song.albumArtist, artist: artist)
         let albumTitle = song.album?.nonEmpty ?? fallbackAlbum?.nonEmpty ?? "Unknown Album"
         let stableSource = "subsonic|\(apiBaseURL.absoluteString)|\(song.id)"
 
@@ -2074,7 +2075,7 @@ private struct SubsonicClient: Sendable {
             sourceID: cached.sourceID,
             title: cached.title,
             artist: cached.artist,
-            albumArtist: cached.albumArtist.nonEmpty ?? cached.artist,
+            albumArtist: Track.resolvedAlbumArtist(cached.albumArtist, artist: cached.artist),
             album: cached.album,
             trackNumber: cached.trackNumber,
             discNumber: cached.discNumber,
@@ -2226,6 +2227,18 @@ private struct SubsonicAlbumSummary: Decodable, Sendable {
     let id: String
     let name: String
     let artist: String?
+    let albumArtist: String?
+
+    var owner: String {
+        Track.resolvedAlbumArtist(albumArtist, artist: Track.resolvedAlbumArtist(artist, artist: ""))
+    }
+
+    func resolvedOwner(detail: SubsonicAlbumEnvelope.Album) -> String? {
+        if !owner.isEmpty { return owner }
+        let fallback = Track.resolvedAlbumArtist(detail.artist, artist: "")
+        return Track.resolvedAlbumArtist(detail.albumArtist, artist: fallback).nonEmpty
+    }
+
     let coverArt: String?
     let songCount: Int?
     let year: Int?
@@ -2245,6 +2258,7 @@ private struct SubsonicAlbumEnvelope: Decodable, Sendable {
         let id: String
         let name: String
         let artist: String?
+        let albumArtist: String?
         let coverArt: String?
         let year: Int?
         let genre: String?

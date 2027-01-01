@@ -91,7 +91,7 @@ struct Track: Identifiable, Hashable, Codable, Sendable {
         self.id = id
         self.title = title
         self.artist = artist
-        self.albumArtist = albumArtist.isEmpty ? artist : albumArtist
+        self.albumArtist = Self.resolvedAlbumArtist(albumArtist, artist: artist)
         self.album = album
         self.trackNumber = trackNumber
         self.discNumber = discNumber
@@ -106,6 +106,15 @@ struct Track: Identifiable, Hashable, Codable, Sendable {
         self.replayGain = replayGain
         self.replayGainSourceID = replayGainSourceID
     }
+
+    nonisolated static func resolvedAlbumArtist(_ value: String?, artist: String) -> String {
+        guard let name = value?.trimmingCharacters(in: .whitespacesAndNewlines),
+              !name.isEmpty, name.caseInsensitiveCompare("Unknown Artist") != .orderedSame else {
+            return artist
+        }
+        return name
+    }
+
     var isRemote: Bool {
         guard let scheme = fileURL?.scheme?.lowercased() else { return false }
         return scheme == "https"
@@ -486,7 +495,7 @@ struct TrackMetadataOverride: Codable, Sendable {
         var updated = track
         if let title, !title.isEmpty { updated.title = title }
         if let artist, !artist.isEmpty { updated.artist = artist }
-        if let albumArtist, !albumArtist.isEmpty { updated.albumArtist = albumArtist }
+        if let albumArtist, !albumArtist.isEmpty { updated.albumArtist = Track.resolvedAlbumArtist(albumArtist, artist: updated.artist) }
         if let album, !album.isEmpty { updated.album = album }
         if let trackNumber { updated.trackNumber = max(0, trackNumber) }
         if let discNumber { updated.discNumber = max(1, discNumber) }
