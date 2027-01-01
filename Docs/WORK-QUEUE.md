@@ -2,7 +2,7 @@
 
 ## iPhone test port of Android 415
 
-Source 5859dba on baseline 62aa8b6. Debug 1.2.3 (410) uses build overrides. Project defaults remain 1.2.1 (373). Device and simulator builds passed signature checks. The phone reported its previous 410 before disconnecting. CoreDevice returned 4016 on the direct update. Verify a new installation receipt before treating this port as installed. No App Store or TestFlight changes.
+Source 5859dba on baseline 62aa8b6. Debug 1.2.3 (410) uses build overrides. Project defaults remain 1.2.1 (373). Device and simulator builds passed signature checks. After reconnecting, the direct in-place install succeeded on iPhone 17 Pro. CoreDevice confirmed a changed installation URL and 1.2.3 (410). The library database, both display caches and the streaming catalog retained their reported sizes and modification times. No app launch or physical feature testing performed. No App Store or TestFlight changes.
 
 - **Playback** — d60d754 adds the 6,033-entry pinned catalog, MIT attribution, named local profiles, preview, import, and explicit Bluetooth UID assignments. Switching defaults off. The existing iOS Previous and remote skip controls still share the in-app transition path. Manual skips now respect album protection and nonstandard speed. Basic remains available.
 - **Speakers** — a477230 verifies the primary EDR address and product before accepting Flip 7 reports. Missing identity falls back. The charge pulse affects the green fill only. No change to reported Xtreme levels.
