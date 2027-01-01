@@ -35,11 +35,32 @@
     "zh-Hans": "编辑智能播放列表"
   },
   "smart_copy": {
-    "en": "Customize a copy",
-    "es": "Personalizar una copia",
-    "fr": "Personnaliser une copie",
-    "ja": "コピーをカスタマイズ",
-    "zh-Hans": "自定义副本"
+    "en": "Duplicate Smart Playlist",
+    "es": "Duplicar lista inteligente",
+    "fr": "Dupliquer la playlist intelligente",
+    "ja": "スマートプレイリストを複製",
+    "zh-Hans": "复制智能播放列表"
+  },
+  "smart_copy_name": {
+    "en": "Copy of %1$s",
+    "es": "Copia de %1$s",
+    "fr": "Copie de %1$s",
+    "ja": "%1$s のコピー",
+    "zh-Hans": "%1$s 的副本"
+  },
+  "smart_restore": {
+    "en": "Restore Defaults",
+    "es": "Restaurar valores predeterminados",
+    "fr": "Rétablir les valeurs par défaut",
+    "ja": "初期設定に戻す",
+    "zh-Hans": "恢复默认设置"
+  },
+  "smart_restore_confirm": {
+    "en": "Restore the original name, library, rules, sort order and limit for this playlist? Your other playlists and music will stay unchanged.",
+    "es": "¿Restaurar el nombre, la biblioteca, las reglas, el orden y el límite originales de esta lista? Las demás listas y la música no cambiarán.",
+    "fr": "Rétablir le nom, la bibliothèque, les règles, le tri et la limite d’origine de cette playlist ? Vos autres playlists et votre musique resteront intactes.",
+    "ja": "このプレイリストの名前、ライブラリ、ルール、並び順、曲数の上限を初期設定に戻しますか？他のプレイリストや音楽は変更されません。",
+    "zh-Hans": "要恢复此播放列表原来的名称、媒体库、规则、排序和曲目数量上限吗？其他播放列表和音乐将保持不变。"
   },
   "smart_delete": {
     "en": "Delete Smart Playlist",
@@ -98,18 +119,11 @@
     "zh-Hans": "规则"
   },
   "smart_add": {
-    "en": "Add rule",
+    "en": "Add Rule",
     "es": "Añadir regla",
     "fr": "Ajouter une règle",
     "ja": "ルールを追加",
     "zh-Hans": "添加规则"
-  },
-  "smart_exclude": {
-    "en": "Add exclusion",
-    "es": "Añadir exclusión",
-    "fr": "Ajouter une exclusion",
-    "ja": "除外条件を追加",
-    "zh-Hans": "添加排除条件"
   },
   "smart_remove": {
     "en": "Remove rule",
@@ -117,13 +131,6 @@
     "fr": "Retirer la règle",
     "ja": "ルールを削除",
     "zh-Hans": "移除规则"
-  },
-  "smart_except": {
-    "en": "Exclude",
-    "es": "Excluir",
-    "fr": "Exclure",
-    "ja": "除外",
-    "zh-Hans": "排除"
   },
   "smart_value": {
     "en": "Value",
@@ -246,27 +253,27 @@
   },
   "smart_sources": {
     "en": [
-      "Both",
+      "Both libraries",
       "Local",
       "Streaming"
     ],
     "es": [
-      "Ambas",
+      "Ambas bibliotecas",
       "Local",
       "En línea"
     ],
     "fr": [
-      "Les deux",
+      "Les deux bibliothèques",
       "Locale",
       "En ligne"
     ],
     "ja": [
-      "両方",
+      "両方のライブラリ",
       "端末",
       "ストリーミング"
     ],
     "zh-Hans": [
-      "全部",
+      "两个媒体库",
       "本地",
       "在线"
     ]
@@ -501,44 +508,94 @@
   },
   "smart_ops": {
     "en": [
-      "is",
-      "contains",
-      "starts with",
-      "at least",
-      "at most",
-      "between"
+      "Is",
+      "Is not",
+      "Contains",
+      "Does not contain",
+      "Starts with",
+      "Does not start with",
+      "Equals",
+      "Does not equal",
+      "Greater than",
+      "Less than",
+      "At least",
+      "At most",
+      "Between",
+      "Exclude at least",
+      "Exclude at most",
+      "Exclude between"
     ],
     "es": [
-      "es",
-      "contiene",
-      "empieza por",
-      "como mínimo",
-      "como máximo",
-      "entre"
+      "Es",
+      "No es",
+      "Contiene",
+      "No contiene",
+      "Empieza por",
+      "No empieza por",
+      "Igual a",
+      "Distinto de",
+      "Mayor que",
+      "Menor que",
+      "Como mínimo",
+      "Como máximo",
+      "Entre",
+      "Excluir desde",
+      "Excluir hasta",
+      "Excluir entre"
     ],
     "fr": [
-      "est",
-      "contient",
-      "commence par",
-      "au moins",
-      "au plus",
-      "entre"
+      "Est",
+      "N’est pas",
+      "Contient",
+      "Ne contient pas",
+      "Commence par",
+      "Ne commence pas par",
+      "Égal à",
+      "Différent de",
+      "Supérieur à",
+      "Inférieur à",
+      "Au moins",
+      "Au plus",
+      "Entre",
+      "Exclure à partir de",
+      "Exclure jusqu’à",
+      "Exclure entre"
     ],
     "ja": [
       "一致",
+      "一致しない",
       "含む",
+      "含まない",
       "前方一致",
+      "前方一致しない",
+      "等しい",
+      "等しくない",
+      "より大きい",
+      "より小さい",
       "以上",
       "以下",
-      "範囲"
+      "範囲内",
+      "指定値以上を除外",
+      "指定値以下を除外",
+      "範囲内を除外"
     ],
     "zh-Hans": [
-      "等于",
+      "是",
+      "不是",
       "包含",
+      "不包含",
       "开头为",
+      "开头不是",
+      "等于",
+      "不等于",
+      "大于",
+      "小于",
       "至少",
       "至多",
-      "介于"
+      "介于",
+      "排除大于或等于",
+      "排除小于或等于",
+      "排除区间"
     ]
   },
   "smart_flags": {

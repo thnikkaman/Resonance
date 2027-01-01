@@ -1,6 +1,6 @@
 # Resonance work queue
 
-[Smart Playlists parity contract](SMART-PLAYLISTS.md) • Phase 2. Android 417, pending iOS implementation.
+[Smart Playlists parity contract](SMART-PLAYLISTS.md) • Phase 2. Android 417 now supports editing built-ins, independent duplicates, per-list reset, Both libraries and a unified Add Rule menu with exclusions. Pending iOS implementation.
 
 ## iPhone test port of Android 415
 
