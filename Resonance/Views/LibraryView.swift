@@ -496,7 +496,29 @@ func resonanceArtistIndexOrder(for keys: [String], ascending: Bool) -> [String] 
     return ascending ? order : Array(order.reversed())
 }
 
+struct AlphabetStripLayout {
+    let origin: CGFloat
+    let height: CGFloat
+    let rowHeight: CGFloat
+    let topInset: CGFloat
+
+    init(frame: CGRect, bounds: ClosedRange<CGFloat>?, count: Int) {
+        // The library reserves 84 points for its overlaid title and menu rows.
+        let top = max(84, (bounds?.lowerBound ?? frame.minY) - frame.minY)
+        let bottom = min(frame.maxY - 24, bounds?.upperBound ?? frame.maxY) - frame.minY
+        origin = top
+        height = max(0, bottom - top)
+        let rows = CGFloat(max(1, count))
+        let available = max(0, height - 16)
+        rowHeight = min(18, available / rows)
+        // Keep the original center until the player or header would cover a letter.
+        let slack = max(0, available - rows * rowHeight)
+        topInset = min(8 + slack, max(8, (frame.height - rows * rowHeight) / 2 - top))
+    }
+}
+
 struct VerticalArtistIndex: View {
+    @Environment(\.alphabetPlayerBounds) private var playerBounds
     @EnvironmentObject private var settings: AppSettings
 
     let keys: [String]
@@ -530,7 +552,6 @@ struct VerticalArtistIndex: View {
     // container overlaps the first content cells in left-handed mode and
     // steals ordinary browse scrolling near the edge.
     private let bubbleSize: CGFloat = 86
-    private let verticalInset: CGFloat = 8
 
     private var indexAlignment: Alignment {
         settings.leftHandedAlphabet ? .topLeading : .topTrailing
@@ -543,17 +564,32 @@ struct VerticalArtistIndex: View {
     }
 
     var body: some View {
+        GeometryReader { container in
+            let layout = AlphabetStripLayout(
+                frame: container.frame(in: .named(BrowseOverlaySpace.page)),
+                bounds: playerBounds, count: keys.count
+            )
+            if layout.rowHeight > 0 {
+                strip(layout)
+                    .frame(width: hitWidth, height: layout.height)
+                    .offset(y: layout.origin)
+            }
+        }
+        .frame(width: hitWidth)
+        .frame(maxHeight: .infinity)
+    }
+
+    private func strip(_ layout: AlphabetStripLayout) -> some View {
         GeometryReader { geometry in
-            let availableHeight = max(1, geometry.size.height - verticalInset * 2)
-            let rowHeight = min(18, max(9, floor(availableHeight / CGFloat(max(keys.count, 1)))))
-            let indexHeight = rowHeight * CGFloat(keys.count)
-            let topInset = max(verticalInset, (geometry.size.height - indexHeight) / 2)
+            let rowHeight = layout.rowHeight
+            let topInset = layout.topInset
+            let bubbleSize = min(self.bubbleSize, layout.height)
 
             ZStack(alignment: indexAlignment) {
                 VStack(spacing: 0) {
                     ForEach(keys, id: \.self) { key in
                         Text(key)
-                            .font(.system(size: rowHeight < 11 ? 8 : 10, weight: .semibold, design: .rounded))
+                            .font(.system(size: min(10, rowHeight * 0.82), weight: .semibold, design: .rounded))
                             .minimumScaleFactor(0.7)
                             .foregroundStyle(settings.textAccentColor)
                             .frame(width: indexColumnWidth, height: rowHeight)
@@ -611,7 +647,9 @@ struct VerticalArtistIndex: View {
                         .shadow(color: .black.opacity(0.18), radius: 5, y: 2)
                         .offset(
                             x: bubbleHorizontalOffset,
-                            y: topInset + CGFloat(selectedRow) * rowHeight + (rowHeight - bubbleSize) / 2
+                            y: min(layout.height - bubbleSize, max(0,
+                                topInset + CGFloat(selectedRow) * rowHeight + (rowHeight - bubbleSize) / 2
+                            ))
                         )
                         .transition(.opacity.combined(with: .scale(scale: 0.92)))
                         .allowsHitTesting(false)
@@ -620,7 +658,7 @@ struct VerticalArtistIndex: View {
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: indexAlignment)
             .contentShape(Rectangle())
-            // Hit-test in the full-height index container. The previous build
+            // Hit-test only inside the unobstructed index container. The previous build
             // attached the gesture to a positioned VStack, which made y values
             // dependent on the transformed child coordinate space. A high
             // priority gesture keeps the system scroll indicator from claiming
@@ -714,8 +752,6 @@ struct VerticalArtistIndex: View {
                     }
             )
         }
-        .frame(width: hitWidth)
-        .frame(maxHeight: .infinity)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel("Jump to a letter")
         .accessibilityValue(keys.indices.contains(selectedRow) ? keys[selectedRow] : "")
@@ -747,7 +783,7 @@ struct VerticalArtistIndex: View {
             max(0, y - topInset),
             max(0, rowHeight * CGFloat(keys.count) - 0.001)
         )
-        let index = min(keys.count - 1, max(0, Int(floor(relativeY / max(1, rowHeight)))))
+        let index = min(keys.count - 1, max(0, Int(floor(relativeY / rowHeight))))
         let key = keys[index]
         selectedRow = index
         selectedKey = key

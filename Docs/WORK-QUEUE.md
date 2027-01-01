@@ -1,5 +1,12 @@
 # Resonance work queue
 
+## Alphabet clearance
+
+RootView measures the floating mini player and supplies its dock clearance in page coordinates. The shared alphabet picker in LibraryView fits letters, the selection bubble and touch handling below the header and outside either player position. Applies to local and streaming artists, albums and artist album lists on either edge. No changes to scrolling content or player placement.
+
+Baseline and rollback b6edc0b. AlphabetStripChecks passed 540 layouts. Swift parsing, simulator and device builds and signing passed. Legacy regression gate still rejects detached main. Installed the signed 1.2.3 (410) update directly over the existing phone build. Project default remains 1.2.1 (373). On-device visual confirmation pending. Check A through C and the final keys while switching docks, then verify menu taps and dragging on both sides.
+
+
 ## Album artist parity
 
 Track falls back to Artist for empty or exact Unknown Artist credits regardless of case or surrounding whitespace. RemoteLibraryStore assigns the Navidrome album list credit before filtering and keeps each song's performer. Album details supply missing credits. LibraryStore prefers parsed file tags on downloads and replacements, keeps stable IDs and manual edits, and uses catalog metadata if parsing fails. Old download markers remain readable for duplicate selection. Compilation and duplicate policies are unchanged.

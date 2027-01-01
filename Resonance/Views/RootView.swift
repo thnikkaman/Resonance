@@ -52,6 +52,14 @@ final class ResonanceGestureCoordinator: ObservableObject {
 
 enum PlayerSwipeAxis { case horizontal, vertical }
 
+enum BrowseOverlaySpace: Hashable {
+  case page
+}
+
+extension EnvironmentValues {
+  @Entry var alphabetPlayerBounds: ClosedRange<CGFloat>? = nil
+}
+
 private struct ResonanceMiniPlayerBottomInsetKey: EnvironmentKey {
   static let defaultValue: CGFloat = 0
 }
@@ -313,6 +321,19 @@ private struct ResonanceLayeredNavigationView: View {
   @EnvironmentObject private var miniPlayerNavigation: ResonanceMiniPlayerNavigation
   @StateObject private var navigation = ResonanceLayerNavigation()
 
+  @State private var playerOverlayHeight: CGFloat = 66
+  private let topDockOffset: CGFloat = 150
+  private let bottomDockLift: CGFloat = 29
+
+  private func alphabetBounds(height: CGFloat) -> ClosedRange<CGFloat>? {
+    guard navigation.hasCurrentTrack else { return nil }
+    switch miniPlayerNavigation.dock {
+    case .top: return (topDockOffset + playerOverlayHeight)...max(height, topDockOffset + playerOverlayHeight)
+    case .bottom: return 0...(max(0, height - bottomDockLift - playerOverlayHeight))
+    case .leading, .trailing: return nil
+    }
+  }
+
   var body: some View {
     ZStack {
       // Extend the active page surface behind the home-indicator area while
@@ -469,6 +490,7 @@ private struct ResonanceLayeredNavigationView: View {
         }
       }
       .frame(maxWidth: .infinity, maxHeight: .infinity)
+      .environment(\.alphabetPlayerBounds, alphabetBounds(height: proxy.size.height))
       .background {
         // The page backdrop owns the full phone surface, including the
         // status-bar safe area. The layer header remains inside the safe area
@@ -482,9 +504,10 @@ private struct ResonanceLayeredNavigationView: View {
            navigation.layer != .player,
            navigation.layer != .settings {
           ResonanceLayeredMiniPlayerOverlay(navigation: navigation)
+            .onGeometryChange(for: CGFloat.self, of: { $0.size.height }) { playerOverlayHeight = $0 }
             // Keep the top-docked player at one consistent position below
             // each module's navigation/header controls and above its content.
-            .padding(.top, 150)
+            .padding(.top, topDockOffset)
         }
       }
       .overlay(alignment: .bottom) {
@@ -493,11 +516,13 @@ private struct ResonanceLayeredNavigationView: View {
            navigation.layer != .player,
            navigation.layer != .settings {
           ResonanceLayeredMiniPlayerOverlay(navigation: navigation)
+            .onGeometryChange(for: CGFloat.self, of: { $0.size.height }) { playerOverlayHeight = $0 }
             // The compact mini player is 58 points tall at its standard size.
             // Translate it up by half that height without changing its layout size.
-            .offset(y: -29)
+            .offset(y: -bottomDockLift)
         }
       }
+      .coordinateSpace(name: BrowseOverlaySpace.page)
         }
     }
     .ignoresSafeArea(edges: .bottom)
