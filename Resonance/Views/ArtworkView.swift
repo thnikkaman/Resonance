@@ -12,6 +12,7 @@ private final class LocalArtworkImageBox: NSObject, @unchecked Sendable {
 private actor LocalArtworkLoader {
     static let shared = LocalArtworkLoader()
 
+    private var pending: [String: Task<LocalArtworkImageBox?, Never>] = [:]
     private let thumbnails = NSCache<NSString, LocalArtworkImageBox>()
 
     init() {
@@ -24,9 +25,14 @@ private actor LocalArtworkLoader {
         let key = "\(sourceKey)|\(boundedPixelSize)" as NSString
         if let cached = thumbnails.object(forKey: key) { return cached }
 
-        let box = await Task.detached(priority: .utility) {
+        let identifier = key as String
+        if let task = pending[identifier] { return await task.value }
+        let task = Task.detached(priority: .utility) {
             Self.downsample(data: data, maxPixelSize: boundedPixelSize)
-        }.value
+        }
+        pending[identifier] = task
+        let box = await task.value
+        pending[identifier] = nil
         guard let box else { return nil }
         let cost = max(1, box.image.bytesPerRow * box.image.height)
         thumbnails.setObject(box, forKey: key, cost: cost)
@@ -57,6 +63,7 @@ struct ArtworkView: View {
     let showWarningBorder: Bool
     let borderColor: Color?
     let fallbackTrack: StreamingArtworkTrackQuery?
+    let cacheOnly: Bool
 
     init(
         data: Data?,
@@ -64,7 +71,8 @@ struct ArtworkView: View {
         size: CGFloat,
         showWarningBorder: Bool = true,
         borderColor: Color? = nil,
-        fallbackTrack: StreamingArtworkTrackQuery? = nil
+        fallbackTrack: StreamingArtworkTrackQuery? = nil,
+        cacheOnly: Bool = false
     ) {
         self.data = data
         self.embedded = embedded
@@ -72,6 +80,7 @@ struct ArtworkView: View {
         self.showWarningBorder = showWarningBorder
         self.borderColor = borderColor
         self.fallbackTrack = fallbackTrack
+        self.cacheOnly = cacheOnly
     }
 
     @State private var image: UIImage?
@@ -114,7 +123,20 @@ struct ArtworkView: View {
                 RoundedRectangle(cornerRadius: max(8, size * 0.08)).stroke(.red, lineWidth: 1)
             }
         }
-        .task(id: taskKey) { await loadArtwork() }
+        .task(id: taskKey) {
+            guard cacheOnly, data == nil, let query = fallbackTrack else {
+                await loadArtwork()
+                return
+            }
+            let updates = NotificationCenter.default.notifications(named: .albumArtworkCached)
+                .compactMap { $0.object as? String }
+            await loadArtwork()
+            guard image == nil, !Task.isCancelled else { return }
+            for await title in updates where title.caseInsensitiveCompare(query.album) == .orderedSame {
+                await loadArtwork()
+                if image != nil || Task.isCancelled { return }
+            }
+        }
     }
 
     @MainActor
@@ -126,10 +148,8 @@ struct ArtworkView: View {
 
             isLoading = true
             defer { isLoading = false }
-            let fallbackData = await StreamingArtworkCache.shared.artwork(
-                artist: fallbackTrack.artist,
-                album: fallbackTrack.album,
-                trackQueries: [fallbackTrack]
+            let fallbackData = await StreamingArtworkCache.shared.localAlbumArtwork(
+                for: fallbackTrack, allowSearch: !cacheOnly
             )
             guard !Task.isCancelled, let fallbackData else {
                 didFail = true
@@ -138,7 +158,7 @@ struct ArtworkView: View {
             let pixels = Int((size * displayScale).rounded(.up))
             let loaded = await LocalArtworkLoader.shared.image(
                 data: fallbackData,
-                sourceKey: sourceKey,
+                sourceKey: "album|\(fallbackTrack.owner)|\(fallbackTrack.album)|\(fallbackTrack.artist)|\(fallbackData.count)",
                 maxPixelSize: pixels
             )
             guard !Task.isCancelled, let loaded else {

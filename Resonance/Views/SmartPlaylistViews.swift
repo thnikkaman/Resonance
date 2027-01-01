@@ -257,6 +257,7 @@ private struct SmartResults: View {
                             let albumCover = t.isRemote ? nil : library.albumCover(t)
                             CachedPagerArtwork(
                                 source: t.remoteArtworkSource,
+                                fallback: t.localCoverQuery,
                                 data: albumCover ?? t.artworkData,
                                 embedded: albumCover == nil && t.artworkIsEmbedded,
                                 size: settings.libraryThumbnailSize.points

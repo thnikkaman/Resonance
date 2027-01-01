@@ -494,6 +494,24 @@ struct StreamingArtworkTrackQuery: Sendable, Hashable {
     let title: String
 }
 
+extension Track {
+    var localCoverQuery: StreamingArtworkTrackQuery? {
+        guard fileURL?.isFileURL == true else { return nil }
+        return StreamingArtworkTrackQuery(artist: artist, albumArtist: albumArtist, album: album, title: title)
+    }
+}
+
+extension Notification.Name {
+    static let albumArtworkCached = Notification.Name("MeiKyo.albumArtworkCached")
+}
+
+extension StreamingArtworkTrackQuery {
+    var owner: String {
+        let value = albumArtist?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        return value.isEmpty ? artist : value
+    }
+}
+
 /// Resolves one best artwork candidate for Streaming tiles when the remote
 /// catalog has no usable embedded or hosted image. Album artwork is shared by
 /// every track in the album, while artist-only lookups are shared by the
@@ -547,8 +565,33 @@ actor StreamingArtworkCache {
                 cache(data, for: albumKey)
                 persist(data, for: albumKey)
                 misses.remove(albumKey)
+                Task { @MainActor in
+                    NotificationCenter.default.post(name: .albumArtworkCached, object: album)
+                }
             }
         }
+    }
+
+    // Older row lookups used the performer. Never substitute an artist portrait
+    // or search by title alone when resolving an album.
+    func localAlbumArtwork(for track: StreamingArtworkTrackQuery, allowSearch: Bool = false) async -> Data? {
+        guard !Self.normalize(track.album).isEmpty, !Self.normalize(track.owner).isEmpty else { return nil }
+        var checked = Set<String>()
+        for name in [track.owner, track.artist] where !name.isEmpty {
+            let key = Self.key(artist: name, album: track.album)
+            guard checked.insert(key).inserted else { continue }
+            if let data = cachedData[key] {
+                touch(key)
+                return data
+            }
+            if let data = loadPersistedData(for: key) {
+                cache(data, for: key)
+                return data
+            }
+            if let task = inFlight[key], let data = await task.value { return data }
+        }
+        guard allowSearch, !Task.isCancelled else { return nil }
+        return await artwork(artist: track.owner, album: track.album, trackQueries: [track])
     }
 
     func artwork(

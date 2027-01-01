@@ -1467,7 +1467,8 @@ struct ArtistDetailView: View {
                                                         data: album.artworkData,
                                                         embedded: album.artworkIsEmbedded,
                                                         size: settings.albumLayout == .compact ? 42 : settings.albumLayout == .large ? 76 : 58,
-                                                        borderColor: settings.flacAlert && album.isFlacOnly ? Color(red: 0.95, green: 0.7, blue: 0.1) : nil
+                                                        borderColor: settings.flacAlert && album.isFlacOnly ? Color(red: 0.95, green: 0.7, blue: 0.1) : nil,
+                                                        fallbackTrack: album.tracks.first?.localCoverQuery, cacheOnly: true
                                                     )
                                                     VStack(alignment: .leading, spacing: settings.albumLayout == .compact ? 1 : 3) {
                                                         Text(album.title).font(settings.libraryTextSize.font.weight(.semibold)).lineLimit(1)
@@ -1733,7 +1734,8 @@ struct AlbumCollectionView: View {
                         data: album.artworkData,
                         embedded: album.artworkIsEmbedded,
                         size: settings.libraryThumbnailSize.points,
-                        borderColor: settings.flacAlert && album.isFlacOnly ? Color(red: 0.95, green: 0.7, blue: 0.1) : nil
+                        borderColor: settings.flacAlert && album.isFlacOnly ? Color(red: 0.95, green: 0.7, blue: 0.1) : nil,
+                        fallbackTrack: album.tracks.first?.localCoverQuery, cacheOnly: true
                     )
                     Text(album.title)
                         .font(settings.libraryTextSize.font.weight(.medium))
@@ -1750,7 +1752,8 @@ struct AlbumCollectionView: View {
                         data: album.artworkData,
                         embedded: album.artworkIsEmbedded,
                         size: max(76, settings.libraryThumbnailSize.points * 2),
-                        borderColor: settings.flacAlert && album.isFlacOnly ? Color(red: 0.95, green: 0.7, blue: 0.1) : nil
+                        borderColor: settings.flacAlert && album.isFlacOnly ? Color(red: 0.95, green: 0.7, blue: 0.1) : nil,
+                        fallbackTrack: album.tracks.first?.localCoverQuery, cacheOnly: true
                     )
                     VStack(alignment: .leading, spacing: 3) {
                         Text(album.title).font(settings.libraryTextSize.font.weight(.semibold))
@@ -1906,7 +1909,8 @@ struct AlbumTile: View {
                 data: album.artworkData,
                 embedded: album.artworkIsEmbedded,
                 size: settings.libraryThumbnailSize.gridArtworkPoints,
-                borderColor: settings.flacAlert && album.isFlacOnly ? Color(red: 0.95, green: 0.7, blue: 0.1) : nil
+                borderColor: settings.flacAlert && album.isFlacOnly ? Color(red: 0.95, green: 0.7, blue: 0.1) : nil,
+                fallbackTrack: album.tracks.first?.localCoverQuery, cacheOnly: true
             )
             .frame(maxWidth: .infinity)
             Text(album.title)

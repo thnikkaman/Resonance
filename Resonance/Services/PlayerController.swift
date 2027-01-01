@@ -111,6 +111,8 @@ final class PlayerController: NSObject, ObservableObject {
       }
     }
   }
+  var localAlbumOverride: (@MainActor (Track) -> Data?)?
+  @Published private var localCover: (id: UUID, data: Data)?
   private var currentCoverTask: Task<Void, Never>?
   @Published private var currentCover: (source: RemoteArtworkSource, data: Data)?
   @Published private(set) var nowPlayingPresentationRequest = 0
@@ -616,8 +618,32 @@ final class PlayerController: NSObject, ObservableObject {
     }
   }
 
+  func refreshMissingAlbumCover(_ title: String) {
+    guard let track = currentTrack, track.fileURL?.isFileURL == true,
+          track.album.caseInsensitiveCompare(title) == .orderedSame,
+          artworkData(for: track) == nil else { return }
+    resolveCurrentCover()
+  }
+
   private func resolveCurrentCover() {
     currentCoverTask?.cancel()
+    if localCover != nil { localCover = nil }
+    if let track = currentTrack, let query = track.localCoverQuery {
+      if currentCover != nil { currentCover = nil }
+      guard track.artworkData == nil else { return }
+      if let override = localAlbumOverride?(track) {
+        localCover = (track.id, override)
+        return
+      }
+      currentCoverTask = Task { [weak self] in
+        guard let data = await StreamingArtworkCache.shared.localAlbumArtwork(for: query),
+              !Task.isCancelled, let self, self.currentTrack?.id == track.id,
+              self.currentTrack?.localCoverQuery == query else { return }
+        self.localCover = (track.id, data)
+        self.updateNowPlaying()
+      }
+      return
+    }
     guard let track = currentTrack, let source = track.remoteArtworkSource else {
       if currentCover != nil { currentCover = nil }
       return
@@ -634,6 +660,9 @@ final class PlayerController: NSObject, ObservableObject {
 
   func artworkData(for track: Track) -> Data? {
     if let currentCover, currentCover.source == track.remoteArtworkSource { return currentCover.data }
+    if let localCover, localCover.id == track.id, track.fileURL?.isFileURL == true {
+      return track.artworkData ?? localCover.data
+    }
     return track.artworkData
   }
 

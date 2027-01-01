@@ -31,6 +31,7 @@ struct AlbumDetailView: View {
     @State private var showingMetadataEditor = false
     @State private var showingArtworkSearch = false
     @State private var didOfferArtworkSearch = false
+    @State private var resolvedAlbumCover: Data?
     @State private var showingRemovalOptions = false
     @State private var showingAlbumOptions = false
     @State private var showingLibraryOptions = false
@@ -77,7 +78,7 @@ struct AlbumDetailView: View {
             VStack(spacing: 4) {
                 if settings.focusAlbumArt {
                     ArtworkView(
-                        data: liveAlbum.artworkData,
+                        data: liveAlbum.artworkData ?? resolvedAlbumCover,
                         embedded: liveAlbum.artworkIsEmbedded,
                         size: 390,
                         borderColor: settings.flacAlert && liveAlbum.isFlacOnly ? Color(red: 0.95, green: 0.7, blue: 0.1) : nil
@@ -124,7 +125,7 @@ struct AlbumDetailView: View {
                     }
 
                     ArtworkView(
-                        data: liveAlbum.artworkData,
+                        data: liveAlbum.artworkData ?? resolvedAlbumCover,
                         embedded: liveAlbum.artworkIsEmbedded,
                         size: 176,
                         borderColor: settings.flacAlert && liveAlbum.isFlacOnly ? Color(red: 0.95, green: 0.7, blue: 0.1) : nil
@@ -323,7 +324,16 @@ struct AlbumDetailView: View {
             )
         }
         .task(id: "\(liveAlbum.id)|\(liveAlbum.artworkData == nil)") {
-            guard liveAlbum.artworkData == nil, !didOfferArtworkSearch else { return }
+            let current = liveAlbum
+            guard current.artworkData == nil else { resolvedAlbumCover = nil; return }
+            if let query = current.tracks.first?.localCoverQuery {
+                // Join the same lookup the visible track rows already perform.
+                let cover = await StreamingArtworkCache.shared.localAlbumArtwork(for: query, allowSearch: true)
+                guard !Task.isCancelled else { return }
+                resolvedAlbumCover = cover
+                if cover != nil { return }
+            }
+            guard !didOfferArtworkSearch else { return }
             didOfferArtworkSearch = true
             showingArtworkSearch = true
         }

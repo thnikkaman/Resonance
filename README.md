@@ -1,5 +1,11 @@
 # MeiKyo 鳴響 — Project Resonance
 
+## Shared album artwork
+
+Missing local covers use the album artist and title, then the performer and title for older cache entries. Album heroes share the track lookup. Artist album rows, album grids, queue, Smart Playlist results and player can reuse cached covers without launching new provider searches. Existing embedded images and explicit covers remain available. Concurrent thumbnail requests for the same key and size now share a decode.
+
+Debug 1.2.3 (410) installed in place on iPhone 17 Pro. CoreDevice verified a new installation and unchanged database, display caches, catalog and sampled cover metadata. Source parsing, both builds and signatures passed. Synthetic disk cache checks covered a different performer and owner, owner preference and different artists sharing an album title. Three runs of 12 simultaneous same-size requests produced one decoded thumbnail per run. Legacy branch guard blocked ProjectStateCheck and RegressionChecks. No runtime launch. Confirm hero, artist album row and Now Playing on the phone. Rollback 6d494c9.
+
 ## MusicBrainz artist and album fields
 
 Online artwork search uses editable Artist and Album fields. Prefill with album artist when available for an album, otherwise use the artist. Manual queries combine both fields or use the one supplied. Rank matches by relevance. Retry uses current inputs. Request identity protects against stale results. Editing search terms leaves tags unchanged.

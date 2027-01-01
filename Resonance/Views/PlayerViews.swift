@@ -1126,6 +1126,7 @@ private struct NowPlayingArtworkPager: View {
       Spacer(minLength: 0)
       CachedPagerArtwork(
         source: isCurrent ? nil : track?.remoteArtworkSource,
+        fallback: isCurrent ? nil : track?.localCoverQuery,
         data: track.flatMap { player.artworkData(for: $0) },
         embedded: track.map { player.artworkIsEmbedded(for: $0) } ?? true,
         size: settings.focusAlbumArt ? min(pageWidth, pageHeight) : 252
@@ -1166,6 +1167,7 @@ private struct NowPlayingArtworkPager: View {
 
 struct CachedPagerArtwork: View {
   let source: RemoteArtworkSource?
+  let fallback: StreamingArtworkTrackQuery?
   @State private var preview: (source: RemoteArtworkSource, data: Data)?
   let data: Data?
   let embedded: Bool
@@ -1173,7 +1175,8 @@ struct CachedPagerArtwork: View {
 
   var body: some View {
     let cover = data ?? (preview?.source == source ? preview?.data : nil)
-    ArtworkView(data: cover, embedded: embedded || (source != nil && cover != nil), size: size)
+    ArtworkView(data: cover, embedded: embedded || (source != nil && cover != nil), size: size,
+                fallbackTrack: fallback, cacheOnly: true)
       .frame(width: size, height: size)
       .task(id: source) {
         guard let source, data == nil else { return }
@@ -1486,6 +1489,7 @@ struct PlaybackQueueView: View {
     HStack(spacing: 10) {
       CachedPagerArtwork(
         source: isCurrent ? nil : track.remoteArtworkSource,
+        fallback: isCurrent ? nil : track.localCoverQuery,
         data: player.artworkData(for: track),
         embedded: player.artworkIsEmbedded(for: track),
         size: 44

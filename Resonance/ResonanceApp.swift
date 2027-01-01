@@ -30,6 +30,7 @@ struct ResonanceApp: App {
             return try? remoteLibrary?.originalURL(for: track, using: settings)
         }
         _remoteDownloads = StateObject(wrappedValue: downloads)
+        player.localAlbumOverride = { [weak library] track in library?.albumCover(track) }
         player.fetchLocalGain = { [weak library] url in
             guard let library else { return ReplayGainTags() }
             return await library.playbackGain(at: url)
@@ -59,6 +60,9 @@ struct ResonanceApp: App {
                 .environmentObject(player.equalizer)
                 .environmentObject(player.smartLists)
                 .environmentObject(player.progress)
+                .onReceive(NotificationCenter.default.publisher(for: .albumArtworkCached)) { event in
+                    if let title = event.object as? String { player.refreshMissingAlbumCover(title) }
+                }
                 .environmentObject(settings)
                 .environmentObject(remoteLibrary)
                 .environmentObject(remoteDownloads)
