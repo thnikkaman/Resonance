@@ -1,5 +1,13 @@
 # Resonance work queue
 
+## Local artist capitalization
+
+Artists and Album Artists use the same trimmed lowercase identity for local grouping, detail membership and override lookup. Display the most common spelling in the indexed tracks, with a deterministic tie break. Preserve original tags, streaming behavior and compilation handling.
+
+Parsing, device and simulator builds and signatures passed. A Swift harness ran the grouping and detail functions against the phone’s local display index. A 176+1 capitalization split produced one album artist with 177 tracks and unchanged tags. Separate collaborations and compilation handling passed. Legacy checks stopped at the branch guard. Visual verification remains open. Rollback a6a6f56.
+
+Installed Debug 1.2.3 (410) in place on iPhone 17 Pro. CoreDevice confirmed a new installation URL and unchanged database and library cache sizes and timestamps.
+
 ## Library artist covers
 
 Both Artists and Album Artists now use the artist detail fallback in the local library grid and compact and large lists. Visible cells without indexed artwork check the local album cache and listen for a matching cover. No additional provider requests, library scans or artwork writes. Custom images and indexed album art retain priority.

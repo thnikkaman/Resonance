@@ -1041,11 +1041,12 @@ final class LibraryStore: ObservableObject {
         let member = source.first { membership.contains($0.id) }
         let rebound = member.map { artist.usesAlbumArtist ? $0.albumArtist : $0.artist } ?? artist.name
         let displayName = artist.name == "Various Artists" ? artist.name : rebound
+        let displayKey = Self.normalizedArtistKey(displayName)
         let currentTracks = source.filter { track in
             let trackIsVarious = variousKeys.contains(LibraryBrowseGrouping.mixedArtistAlbumIdentity(for: track))
             if trackIsVarious { return artist.name == "Various Artists" }
             let currentName = artist.usesAlbumArtist ? track.albumArtist : track.artist
-            return currentName.localizedCaseInsensitiveCompare(displayName) == .orderedSame
+            return Self.normalizedArtistKey(currentName) == displayKey
         }
         return makeArtist(
             name: displayName,
@@ -1846,7 +1847,7 @@ final class LibraryStore: ObservableObject {
         for track in source {
             let isVarious = variousAlbumKeys.contains(LibraryBrowseGrouping.mixedArtistAlbumIdentity(for: track))
             let name = isVarious ? "Various Artists" : (useAlbumArtist ? track.albumArtist : track.artist)
-            let key = isVarious ? "various-artists" : "artist|\(name)"
+            let key = isVarious ? "various-artists" : "artist|\(Self.normalizedArtistKey(name))"
             groups[key, default: (name: name, tracks: [])].tracks.append(track)
         }
         var mapped = groups.values.map { group in
@@ -1885,7 +1886,7 @@ final class LibraryStore: ObservableObject {
         }
         return Artist(
             id: key,
-            name: name,
+            name: Self.artistDisplayName(name, tracks: tracks, useAlbumArtist: useAlbumArtist),
             albums: makeAlbums(from: browseTracks, variousAlbumKeys: variousAlbumKeys),
             usesAlbumArtist: useAlbumArtist,
             customArtworkData: artworkOverride?.artworkData,
@@ -1895,8 +1896,21 @@ final class LibraryStore: ObservableObject {
         )
     }
 
+    // Choose a spelling already in the tags. Keep the original tracks unchanged.
+    private nonisolated static func artistDisplayName(_ name: String, tracks: [Track], useAlbumArtist: Bool) -> String {
+        guard name != "Various Artists", tracks.count > 1 else { return name }
+        var counts: [String: Int] = [:]
+        for track in tracks {
+            let spelling = useAlbumArtist ? track.albumArtist : track.artist
+            counts[spelling, default: 0] += 1
+        }
+        return counts.max { lhs, rhs in
+            lhs.value == rhs.value ? lhs.key > rhs.key : lhs.value < rhs.value
+        }?.key ?? name
+    }
+
     private func artistOverrideKey(name: String, useAlbumArtist: Bool) -> String {
-        let normalizedName = name.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        let normalizedName = Self.normalizedArtistKey(name)
         return "\(useAlbumArtist ? "albumArtist" : "artist")|\(normalizedName)"
     }
 
