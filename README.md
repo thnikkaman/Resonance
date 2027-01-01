@@ -1,8 +1,25 @@
 # MeiKyo 鳴響 — Project Resonance
 
-[Android 415 implementation handoff](Docs/ANDROID-415.md) · Flip 7 stereo and charging, original downloads, duplicate review, album identity and playback parity. Includes five-language copy and hardware parser fixtures. Pending iOS verification.
+## iPhone test port of Android 415
 
-[AutoEq profile library handoff](Docs/AUTOEQ-LIBRARY.md) · Next iOS step after Advanced EQ. Search, preview, saved presets and optional Bluetooth assignments.
+Source 5859dba on baseline 62aa8b6. Debug 1.2.3 (410) uses build overrides. Project defaults remain 1.2.1 (373). Device and simulator builds passed signature checks. The phone reported its previous 410 before disconnecting. CoreDevice returned 4016 on the direct update. Verify a new installation receipt before treating this port as installed. No App Store or TestFlight changes.
+
+- **Playback** — d60d754 adds the 6,033-entry pinned catalog, MIT attribution, named local profiles, preview, import, and explicit Bluetooth UID assignments. Switching defaults off. The existing iOS Previous and remote skip controls still share the in-app transition path. Manual skips now respect album protection and nonstandard speed. Basic remains available.
+- **Speakers** — a477230 verifies the primary EDR address and product before accepting Flip 7 reports. Missing identity falls back. The charge pulse affects the green fill only. No change to reported Xtreme levels.
+- **Files** — ec7cc2c uses fresh Navidrome original requests and protects existing files with consent, staging and validation. Metadata can prevent re-download but only verified content and a separate confirmation allow duplicate removal under Music Library Storage. Existing queue records lacking original size validation are ineligible for direct commit.
+- **Library** — 5859dba keeps server album IDs in new caches, with title, owner and year fallback for older rows. Refresh the streaming catalog to populate missing album IDs. Local album identity uses title and album artist or performer. Artwork is app-local and tag writing requires changed fields and opt-in. Filter choices persist independently.
+
+### Validation and remaining tests
+
+Run `bash Tools/Android415Checks.sh --online`, `bash Tools/OriginalAudioChecks.sh` (ffmpeg and ffprobe) and the command in Tools/AdvancedEQFixture.swift. All 12 Flip cases passed, along with Custom restoration, A → B → unassigned, controller recreation, deleting a linked profile and all three Live 770NC preamps. Two-deck EQ measured −6.00002 dB. An isolated SwiftUI measurement at 288 and 358 points passed in both themes and five locales. No screenshots or device launch.
+
+Synthetic files verified equal six-channel FLAC bytes and exact Unicode leaf through the commit helper, response and length rejection, metadata preflight, hard links, changed target, missing keeper, cancellation, final-copy protection and album grouping. No user media used. ProjectStateCheck and RegressionChecks still stop at the old branch guard. The device build reports three existing ProjectM C++ warnings.
+
+Hardware checks remain for stereo charging, reconnects, route switching, listening, VoiceOver, cold-start artwork, foreground and background transfers from a real server, and queue recovery. The file fixture exercises the production planner and commit helper offline. It does not simulate iOS background URLSession delivery.
+
+[Android 415 implementation handoff](Docs/ANDROID-415.md) · Flip 7 stereo and charging, original downloads, duplicate review, album identity and playback parity. Includes five-language copy and hardware parser fixtures. Physical testing pending.
+
+[AutoEq profile library handoff](Docs/AUTOEQ-LIBRARY.md) · Implemented for iOS testing. Search, preview, saved presets and optional Bluetooth assignments.
 
 ## Advanced EQ • Android 415 parity
 
