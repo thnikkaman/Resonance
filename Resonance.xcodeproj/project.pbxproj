@@ -353,6 +353,16 @@
 			"lastKnownFileType" = "sourcecode.swift";
 			"sourceTree" = "<group>";
 		};
+			"BA4150000000000000000001" = {
+				"path" = "Resonance/Resources/AutoEq";
+				"isa" = "PBXFileReference";
+				"lastKnownFileType" = "folder";
+				"sourceTree" = "<group>";
+			};
+			"BA4150000000000000000002" = {
+				"isa" = "PBXBuildFile";
+				"fileRef" = "BA4150000000000000000001";
+			};
 			"A0B000000000000000000009" = {
 			"path" = "Resonance/Resources/ProjectMD";
 			"isa" = "PBXFileReference";
@@ -367,6 +377,7 @@
 				"C7D000000000000000000002",
 				"575B533E50870490BCF1CADB",
 				"A0B000000000000000000008",
+				"BA4150000000000000000002",
 			);
 			"runOnlyForDeploymentPostprocessing" = "0";
 		};
@@ -687,6 +698,7 @@
 				"86024CAD1E83101D97359D73",
 				"786D348E95448121DC5B7387",
 				"A0B000000000000000000009",
+				"BA4150000000000000000001",
 				"A0B00000000000000000001C",
 			);
 		};

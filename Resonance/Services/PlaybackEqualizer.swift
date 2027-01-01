@@ -173,8 +173,81 @@ final class PlaybackEqualizer: ObservableObject {
     }
   }
 
+  struct Bank: Codable {
+    struct Snapshot: Codable { var name: String?; var profile: ParametricEQ }
+    var custom = ParametricEQ()
+    var saved: [String: ParametricEQ] = [:]
+    var assigned: [String: String] = [:]
+    var active: String?
+    var automatic = false
+    var linked: String?
+    var manual: Snapshot?
+  }
+  private static let bankKey = "resonance.eq.bank.v1"
+  @Published private(set) var bank = Bank()
+  @Published private(set) var outputName = ""
+  @Published private(set) var outputID: String?
+  var assignment: String? { outputID.flatMap { bank.assigned[$0] } }
+  var names: [String] { bank.saved.keys.sorted { $0.localizedCaseInsensitiveCompare($1) == .orderedAscending } }
+  private func persistBank() {
+    if let data = try? JSONEncoder().encode(bank) { defaults.set(data, forKey: Self.bankKey) }
+  }
+  func nameForSave(_ raw: String) -> String? {
+    let value = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+    guard (1...160).contains(value.count),
+          !["Custom",String(localized: "Custom")].contains(where: { $0.localizedCaseInsensitiveCompare(value) == .orderedSame }) else { return nil }
+    return names.first { $0.localizedCaseInsensitiveCompare(value) == .orderedSame } ?? value
+  }
+  func save(_ value: ParametricEQ, as raw: String, apply: Bool, overwrite: Bool = false) {
+    guard value.valid, let name = nameForSave(raw), overwrite || bank.saved[name] == nil else { return }
+    bank.saved[name] = value
+    if apply { loadProfile(name) } else { persistBank() }
+  }
+  func loadProfile(_ name: String?) {
+    guard let value = name.map({ bank.saved[$0] }) ?? bank.custom else { return }
+    bank.active = name
+    if profile != value { profile = value }
+    persistBank()
+  }
+  func removeProfile(_ name: String) {
+    guard bank.saved.removeValue(forKey: name) != nil else { return }
+    bank.assigned = bank.assigned.filter { $0.value != name }
+    if bank.manual?.name == name { bank.manual = .init(name: nil, profile: bank.custom) }
+    reconcile()
+    if bank.active == name { loadProfile(nil) }
+    persistBank()
+  }
+  func setAutomatic(_ on: Bool) { bank.automatic = on; reconcile(); persistBank() }
+  func assign(_ name: String?, to id: String) {
+    guard outputID == id, name == nil || bank.saved[name!] != nil else { return }
+    bank.assigned[id] = name
+    reconcile(force: true)
+    persistBank()
+  }
+  func route(_ id: String?, name: String) {
+    let id = id?.isEmpty == false ? id : nil
+    if outputName != name { outputName = name }
+    if outputID != id { outputID = id }
+    reconcile()
+  }
+  private func reconcile(force: Bool = false) {
+    if bank.automatic, let id = outputID, let target = assignment, bank.saved[target] != nil {
+      guard force || bank.linked != id else { return }
+      if bank.manual == nil { bank.manual = .init(name: bank.active, profile: profile) }
+      bank.linked = id
+      loadProfile(target)
+    } else if let manual = bank.manual {
+      bank.manual = nil
+      bank.linked = nil
+      bank.active = manual.name
+      profile = manual.profile
+      persistBank()
+    }
+  }
+
   func replace(_ candidate: ParametricEQ) {
     guard candidate.valid, candidate != profile else { return }
+    if bank.active == nil { bank.custom = candidate; persistBank() }
     profile = candidate
   }
 
@@ -205,7 +278,27 @@ final class PlaybackEqualizer: ObservableObject {
       guard saved.indices.contains(index) else { return 0 }
       return min(Self.maximumGainMilliBel, max(Self.minimumGainMilliBel, saved[index]))
     }
+    if let data = defaults.data(forKey: Self.bankKey),
+       let restored = try? JSONDecoder().decode(Bank.self, from: data),
+       restored.custom.valid, restored.saved.values.allSatisfy({ $0.valid }), restored.manual?.profile.valid != false {
+      bank = restored
+    } else { bank.custom = profile }
+  #if os(iOS)
+    readOutput()
+    NotificationCenter.default.publisher(for: AVAudioSession.routeChangeNotification)
+      .receive(on: DispatchQueue.main)
+      .sink { [weak self] _ in self?.readOutput() }.store(in: &observers)
+  #endif
   }
+  #if os(iOS)
+  private var observers = Set<AnyCancellable>()
+  private func readOutput() {
+    let port = AVAudioSession.sharedInstance().currentRoute.outputs.first {
+      [.bluetoothA2DP, .bluetoothLE, .bluetoothHFP].contains($0.portType)
+    }
+    route(port?.uid, name: port?.portName ?? "")
+  }
+  #endif
 
   var activeGainsDecibels: [Double] {
     let gains: [Int]
@@ -591,5 +684,49 @@ final class DeckEqualizer {
   }
   deinit {
     AudioUnitRemoveRenderNotify(node.audioUnit, callback, Unmanaged.passUnretained(processor).toOpaque())
+  }
+}
+
+enum AutoEqCatalog {
+  struct Model: Identifiable, Sendable {
+    let id: String
+    let name: String
+    let key: String
+  }
+  static func normalized(_ name: String) -> String {
+    String(name.lowercased().filter { $0.isLetter || $0.isNumber })
+  }
+  static func resource(_ name: String) -> String {
+    guard let url = Bundle.main.url(forResource: name, withExtension: "txt", subdirectory: "AutoEq") else { return "" }
+    return (try? String(contentsOf: url, encoding: .utf8)) ?? ""
+  }
+  static func index(_ text: String) -> [Model] {
+    text.split(whereSeparator: \.isNewline).compactMap { path in
+      guard let last = path.split(separator: "/").last else { return nil }
+      let name = String(last)
+      return Model(id: String(path), name: name, key: normalized(name))
+    }
+  }
+  static func fetch(_ model: Model) async throws -> ParametricEQ {
+    let base = "https://raw.githubusercontent.com/jaakkopasanen/AutoEq/7ae0f56d53074872b028649617a22bbb4232feb7/results/"
+    let parts = model.id.components(separatedBy: "/") + [model.name + " ParametricEQ.txt"]
+    guard parts.allSatisfy({ !$0.isEmpty && $0 != ".." && $0 != "." }) else { throw ParametricEQ.Invalid.profile }
+    let path = parts.compactMap { $0.addingPercentEncoding(withAllowedCharacters: .alphanumerics.union(CharacterSet(charactersIn: "-._~"))) }.joined(separator: "/")
+    guard let url = URL(string: base + path) else { throw ParametricEQ.Invalid.profile }
+    let config = URLSessionConfiguration.ephemeral
+    config.timeoutIntervalForResource = 20
+    config.timeoutIntervalForRequest = 10
+    let session = URLSession(configuration: config)
+    defer { session.invalidateAndCancel() }
+    let (bytes, response) = try await session.bytes(from: url)
+    guard (response as? HTTPURLResponse)?.statusCode == 200, response.url?.scheme == "https",
+          response.expectedContentLength <= ParametricEQ.byteLimit else { throw ParametricEQ.Invalid.profile }
+    var data = Data()
+    for try await byte in bytes {
+      guard data.count < ParametricEQ.byteLimit else { throw ParametricEQ.Invalid.profile }
+      data.append(byte)
+    }
+    try Task.checkCancellation()
+    return try ParametricEQ.parse(data).profile
   }
 }

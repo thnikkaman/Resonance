@@ -2675,11 +2675,12 @@ final class PlayerController: NSObject, ObservableObject {
   }
 
   private func canFade(to track: Track, manual: Bool = false) -> Bool {
-    guard crossfadeEnabled, let currentTrack, currentTrack.id != track.id,
+    guard crossfadeEnabled, playbackRate == 1, duration.isFinite, duration >= 1,
+          let currentTrack, currentTrack.id != track.id,
           !isAudiobook(currentTrack), !isAudiobook(track), repeatMode != .one,
           sleepTimerOption != .endOfTrack else { return false }
     let defaults = UserDefaults.standard
-    if manual { return defaults.bool(forKey: "crossfade_on_skip") }
+    if manual && !defaults.bool(forKey: "crossfade_on_skip") { return false }
     if !shuffleEnabled, defaults.object(forKey: "crossfade_preserve_albums") as? Bool ?? true,
        isSameAlbum(currentTrack, track), !track.album.isEmpty, currentTrack.trackNumber > 0 {
       if track.discNumber == currentTrack.discNumber && track.trackNumber == currentTrack.trackNumber + 1 { return false }

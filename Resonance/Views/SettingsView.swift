@@ -188,13 +188,13 @@ struct SettingsView: View {
                     "ReplayGain", selection: $settings.replayGainMode,
                     options: [("Off", .off), ("Track", .track), ("Album", .album)]
                 )
-                Text("Track balances individual songs. Album preserves differences within an album and falls back to Track. Embedded tags take priority over analysis.")
+                Text("Track matches song loudness. Album keeps relative levels. Embedded tags take priority over local analysis. Reload a song to apply new results. Cast is unaffected.")
                     .font(.caption)
                     .foregroundStyle(.secondary)
 
                 GainAnalysisControls(job: library.gainAnalysis)
 
-                Text("Track Transitions")
+                Text("Track transitions")
                     .font(.subheadline.weight(.semibold))
                     .foregroundStyle(settings.accentColor)
                 Toggle("Gapless playback", isOn: $settings.preloadNextTrack)
@@ -205,22 +205,22 @@ struct SettingsView: View {
                 if settings.crossfadeEnabled {
                     Text("Crossfade preloads the next track and takes priority over gapless playback.")
                         .font(.caption).foregroundStyle(.secondary)
-                    LabeledContent("Crossfade duration") {
+                    LabeledContent("Fade duration") {
                         Text(settings.crossfadeDuration == 1 ? String(localized: "1 second") : String(localized: "\(settings.crossfadeDuration) seconds"))
                     }
                     Slider(value: Binding(
                         get: { Double(settings.crossfadeDuration) },
                         set: { settings.crossfadeDuration = Int($0.rounded()) }
                     ), in: 1...15, step: 1)
-                    .accessibilityLabel("Crossfade duration")
+                    .accessibilityLabel("Fade duration")
                     HStack {
                         Text("1 second")
                         Spacer()
                         Text("15 seconds")
                     }.font(.caption)
                     Toggle("Crossfade when skipping tracks", isOn: $settings.crossfadeOnSkip)
-                    Toggle("Preserve continuous albums", isOn: $settings.crossfadePreserveAlbums)
-                    Text("Audiobooks are never crossfaded.")
+                    Toggle("Keep albums gapless", isOn: $settings.crossfadePreserveAlbums)
+                    Text("Consecutive album tracks stay gapless when enabled. Audiobooks and repeat-one always skip crossfade.")
                         .font(.caption).foregroundStyle(.secondary)
                 }
 
@@ -2454,7 +2454,8 @@ private struct AdvancedEQEditor: View {
     let accent: Color
     @State private var index = 0
     @State private var choosing = false
-    @State private var pending: ParametricEQ.Import?
+    @State private var panel: EQPanel?
+    @State private var candidate = ParametricEQ()
     @State private var invalid = false
     @State private var reader: Task<Void, Never>?
     private var band: ParametricEQ.Band { equalizer.profile.bands[index] }
@@ -2475,6 +2476,8 @@ private struct AdvancedEQEditor: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
+            Text(verbatim: String(format: String(localized: "Current profile · %@"), equalizer.bank.active ?? String(localized: "Custom")))
+                .font(.headline)
             EQResponseGraph(profile: equalizer.profile, accent: accent).equatable()
             VStack(spacing: 6) {
                 ForEach(0..<2, id: \.self) { row in
@@ -2507,15 +2510,22 @@ private struct AdvancedEQEditor: View {
             }.buttonStyle(.plain).foregroundStyle(accent)
             Text("Higher Q narrows a peak or steepens a shelf. Cast uses its own EQ.")
                 .font(.caption).foregroundStyle(.secondary)
-            Button { choosing = true } label: {
-                Text("Import AutoEq").fontWeight(.semibold)
-                    .frame(maxWidth: .infinity, minHeight: 44)
-                    .foregroundStyle(Color(uiColor: .systemBackground))
-                    .background(accent, in: RoundedRectangle(cornerRadius: 9))
-                    .contentShape(Rectangle())
-            }
-            .buttonStyle(.plain)
-            .disabled(reader != nil)
+            Group {
+                Button("Browse AutoEq profiles") { panel = .browse }
+                Button("Saved profiles") { panel = .saved }
+                Button("Save as") { candidate = equalizer.profile; panel = .name }
+                Button("Import AutoEq") { choosing = true }.disabled(reader != nil)
+            }.buttonStyle(.bordered).tint(accent).controlSize(.large)
+            Toggle("Automatically switch profiles", isOn: Binding(get: { equalizer.bank.automatic }, set: equalizer.setAutomatic)).tint(accent)
+            if let id = equalizer.outputID {
+                Button { panel = .assign(id) } label: {
+                    VStack(alignment: .leading) {
+                        Text(verbatim: String(format: String(localized: "Assign profile to %@"), equalizer.outputName))
+                        Text(verbatim: equalizer.assignment ?? String(localized: "No assignment")).font(.caption)
+                    }
+                }.buttonStyle(.bordered).tint(accent)
+            } else { Text("Select a Bluetooth audio output to assign a profile.").font(.caption) }
+            Text("Use Save as to keep edits before switching. Linked profiles load on Bluetooth output changes. Other outputs restore your previous settings.").font(.caption).foregroundStyle(.secondary)
         }
         .fileImporter(isPresented: $choosing, allowedContentTypes: [.text, .data]) { result in
             switch result {
@@ -2526,20 +2536,15 @@ private struct AdvancedEQEditor: View {
                     }.value
                     guard !Task.isCancelled else { return }
                     reader = nil
-                    if let imported { pending = imported } else { invalid = true }
+                    if let imported { candidate = imported.profile; panel = .imported } else { invalid = true }
                 }
             case .failure(let error):
                 if (error as? CocoaError)?.code != .userCancelled { invalid = true }
             }
         }
         .onDisappear { reader?.cancel(); reader = nil }
-        .sheet(item: $pending) { candidate in
-            EQReplaceSheet(count: candidate.count, cancel: { pending = nil }) {
-                equalizer.replace(candidate.profile)
-                index = 0
-                pending = nil
-            }
-            .presentationDetents([.medium, .large])
+        .sheet(item: $panel) { page in
+            EQBankSheet(eq: equalizer, page: page, profile: candidate) { index = 0 }
         }
         .alert("Import AutoEq", isPresented: $invalid) {
             Button("Cancel", role: .cancel) {}
@@ -2677,43 +2682,138 @@ private struct EQResponseGraph: View, Equatable {
     }
 }
 
-private struct EQReplaceSheet: View {
-    let count: Int
-    let cancel: () -> Void
-    let replace: () -> Void
+private enum EQPanel: Identifiable {
+    case browse, saved, name, imported, assign(String), license, loading, failed
+    case preview(String?), online(String), overwrite(String, Bool), remove(String)
+    var id: String { String(describing: self) }
+}
+
+private struct EQBankSheet: View {
+    @ObservedObject var eq: PlaybackEqualizer
+    @State var page: EQPanel
+    @State var profile: ParametricEQ
+    let applied: () -> Void
+    @Environment(\.dismiss) private var dismiss
+    @State private var models = [AutoEqCatalog.Model]()
+    @State private var query = ""
+    @State private var name = ""
+    @State private var download: Task<Void, Never>?
     private let teal = Color(red: 0, green: 0.4, blue: 0.6)
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 18) {
-            ScrollView {
-                VStack(alignment: .leading, spacing: 16) {
-                    Text("Import AutoEq").font(.title2.bold())
-                    Text(verbatim: String(format: String(localized: "Replace the advanced bands and preamp with this profile (Filters: %lld)? This applies to all playback devices."),
-                                          locale: .current, Int64(count)))
-                }.frame(maxWidth: .infinity, alignment: .leading)
+        VStack(alignment: .leading, spacing: 14) {
+            HStack {
+                Text("Equalizer").font(.title2.bold())
+                Spacer()
+                Button("Cancel") { download?.cancel(); dismiss() }
             }
-            HStack(spacing: 12) {
-                Button(role: .cancel, action: cancel) {
-                    Text("Cancel").frame(maxWidth: .infinity, minHeight: 46)
-                        .overlay(RoundedRectangle(cornerRadius: 9).stroke(.white))
-                        .contentShape(Rectangle())
-                }
-                Button(action: replace) {
-                    Text("Replace").foregroundStyle(teal).frame(maxWidth: .infinity, minHeight: 46)
-                        .background(.white, in: RoundedRectangle(cornerRadius: 9))
-                        .contentShape(Rectangle())
-                }
-            }.buttonStyle(.plain).fontWeight(.semibold)
+            ScrollView {
+                LazyVStack(alignment: .leading, spacing: 14) { content }
+            }
         }
-        .foregroundStyle(.white)
-        .padding(24)
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .background(teal.ignoresSafeArea())
-        .presentationBackground(teal)
+        .padding().foregroundStyle(.white).tint(.white)
+        .buttonStyle(.bordered).controlSize(.large)
+        .background(teal.ignoresSafeArea()).presentationBackground(teal)
         .preferredColorScheme(.dark)
+        .onDisappear { download?.cancel() }
+    }
+    private func finish() { applied(); dismiss() }
+    private func save(_ raw: String, apply: Bool, overwrite: Bool = false) {
+        guard let key = eq.nameForSave(raw) else { return }
+        if !overwrite && eq.bank.saved[key] != nil { page = .overwrite(key, apply); return }
+        eq.save(profile, as: key, apply: apply, overwrite: overwrite)
+        if apply { applied() }
+        dismiss()
+    }
+    private func preview(_ title: String) -> some View {
+        VStack(alignment: .leading) {
+            Text(verbatim: title).font(.headline)
+            EQResponseGraph(profile: profile, accent: .white)
+            LabeledContent("Preamp", value: String(format: "%+.1f dB", locale: .current, profile.preamp))
+        }
+    }
+    @ViewBuilder private var content: some View {
+        switch page {
+        case .browse: browser
+        case .license:
+            Text(verbatim: AutoEqCatalog.resource("LICENSE"))
+            Button("Browse AutoEq profiles") { page = .browse }
+        case .loading: ProgressView("Loading…")
+        case .failed:
+            Text("Could not load the profile. Check your connection and try again.")
+            Button("Browse AutoEq profiles") { page = .browse }
+        case .saved:
+            Button("Custom") { profile = eq.bank.custom; page = .preview(nil) }
+            ForEach(eq.names, id: \.self) { key in
+                Button { if let value = eq.bank.saved[key] { profile = value; page = .preview(key) } } label: { Text(verbatim: key) }
+            }
+        case .assign(let id):
+            Button("No assignment") { eq.assign(nil, to: id); dismiss() }
+            ForEach(eq.names, id: \.self) { key in
+                Button { eq.assign(key, to: id); dismiss() } label: { Text(verbatim: key) }
+            }
+        case .preview(let key):
+            preview(key ?? String(localized: "Custom"))
+            Button("Apply") { eq.loadProfile(key); finish() }
+            if let key { Button("Delete") { page = .remove(key) } }
+        case .online(let key):
+            preview(key)
+            Button("Save") { save(key, apply: false) }
+            Button("Save and apply") { save(key, apply: true) }
+        case .imported:
+            preview(String(localized: "Imported profile"))
+            Button("Save as") { name = String(localized: "Imported profile"); page = .name }
+        case .name:
+            TextField("Profile name", text: $name).padding().background(.white.opacity(0.15), in: RoundedRectangle(cornerRadius: 8))
+            Button("Save and apply") { save(name, apply: true) }.disabled(eq.nameForSave(name) == nil)
+        case .overwrite(let key, let apply):
+            Text(verbatim: String(format: String(localized: "Replace the saved profile %@?"), key))
+            Button("Replace") { save(key, apply: apply, overwrite: true) }
+        case .remove(let key):
+            Text(verbatim: String(format: String(localized: "Delete %@ and remove its device assignments?"), key))
+            Button("Delete") { eq.removeProfile(key); dismiss() }
+        }
+    }
+
+    @ViewBuilder private var browser: some View {
+        let key = AutoEqCatalog.normalized(query)
+        let prefix = AutoEqCatalog.normalized(eq.outputName)
+        let suggest = key.isEmpty && prefix.count >= 4
+        let matches = key.isEmpty ? models : models.filter { $0.key.contains(key) }
+        let top = suggest ? matches.filter { $0.key.hasPrefix(prefix) } : []
+        TextField("Search by brand or model", text: $query)
+            .padding().background(.white.opacity(0.15), in: RoundedRectangle(cornerRadius: 8))
+            .task {
+                guard models.isEmpty else { return }
+                models = await Task.detached { AutoEqCatalog.index(AutoEqCatalog.resource("index")) }.value
+            }
+        Button("AutoEq · MIT license") { page = .license }
+        if models.isEmpty { ProgressView("Loading…") }
+        else if matches.isEmpty { Text("No matching profiles") }
+        if !top.isEmpty {
+            Text(verbatim: String(format: String(localized: "Suggested for %@"), eq.outputName)).font(.headline)
+            rows(top)
+            Divider()
+        }
+        rows(top.isEmpty ? matches : matches.filter { !$0.key.hasPrefix(prefix) })
+    }
+
+    private func rows(_ items: [AutoEqCatalog.Model]) -> some View {
+        ForEach(items) { item in
+            Button {
+                page = .loading
+                download = Task {
+                    do {
+                        let value = try await AutoEqCatalog.fetch(item)
+                        try Task.checkCancellation()
+                        profile = value
+                        page = .online(item.name)
+                    } catch { if !Task.isCancelled { page = .failed } }
+                }
+            } label: { Text(verbatim: item.name).frame(maxWidth: .infinity, alignment: .leading) }
+        }
     }
 }
-
 
 private struct EqualizerGraph: View {
     let gains: [Double]
@@ -2790,8 +2890,8 @@ private struct GainAnalysisControls: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
-            Text("ReplayGain Analysis").font(.headline)
-            Text("Analysis uses processor power and battery. Plug in your phone and keep MeiKyo open. Only local music is analyzed. Your audio files stay unchanged.")
+            Text("ReplayGain analysis").font(.headline)
+            Text("Plug in your phone before analyzing music. Decoding audio can use a lot of battery and warm up your phone.")
                 .font(.caption)
                 .foregroundStyle(.secondary)
             if job.running {
@@ -2801,7 +2901,7 @@ private struct GainAnalysisControls: View {
                     Text(verbatim: "\(p.completed) / \(p.total)  ·  \(p.current)")
                         .font(.caption).lineLimit(2)
                 }
-                Button(LocalizedStringKey(job.cancelling ? "Cancelling…" : "Cancel Analysis")) { job.cancel() }
+                Button(LocalizedStringKey(job.cancelling ? "Cancelling…" : "Cancel analysis")) { job.cancel() }
                     .disabled(job.cancelling)
             } else {
                 MeiKyoActionMenu(actions: [
@@ -2812,11 +2912,11 @@ private struct GainAnalysisControls: View {
                     .init("Choose an album", "square.stack") { picker = .album },
                     .init("Choose a song", "music.note") { picker = .song }
                 ]) {
-                    Text("Analyze Local Library")
+                    Text("Analyze local music")
                 }
                 .disabled(library.tracks.isEmpty)
                 if library.tracks.isEmpty {
-                    Text("No local music available.").font(.caption)
+                    Text("Add music to your local library first.").font(.caption)
                 }
                 if let p = job.progress {
                     Text(LocalizedStringKey(p.cancelled ? "Analysis cancelled" : "Analysis finished")).font(.subheadline.bold())
@@ -2851,7 +2951,7 @@ private struct GainAnalysisControls: View {
                     target = nil
                 }
             )
-            .presentationDetents([.height(360)])
+            .presentationDetents([.large])
             .presentationDragIndicator(.visible)
         }
     }
@@ -2921,14 +3021,17 @@ private struct GainAnalysisConfirmation: View {
             Text(verbatim: title)
                 .font(.headline)
                 .foregroundStyle(.white.opacity(0.82))
-            Text("Plug in your phone before starting. Analysis can use significant battery power. You can continue on battery or cancel at any time.")
+            ScrollView { VStack(alignment: .leading, spacing: 12) {
+            Text("Plug in your phone before analyzing music. Decoding audio can use a lot of battery and warm up your phone.")
                 .foregroundStyle(.white.opacity(0.82))
+                Text("Keep MeiKyo open. Completed results are saved in the app and reused on later runs. Music files stay unchanged. Album gain needs every song on the album. ReplayGain stays at your chosen setting.")
+            } }
             Spacer(minLength: 0)
             HStack(spacing: 12) {
                 Button("Cancel", action: onCancel)
                     .buttonStyle(.bordered)
                     .tint(.white)
-                Button("Start Analysis", action: onStart)
+                Button("Start analysis", action: onStart)
                     .buttonStyle(.borderedProminent)
                     .tint(Color(red: 0, green: 0.4, blue: 0.6))
             }
