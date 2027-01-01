@@ -1,5 +1,9 @@
 # MeiKyo 鳴響 — Project Resonance
 
+## Automatic offline downloads • Android 418 handoff
+
+[Implementation details and acceptance cases](Docs/AUTOMATIC-OFFLINE-DOWNLOADS.md) and [five-language interface copy](Docs/OFFLINE-418-STRINGS.json) are ready for the iOS agent. Settings → Streaming Server → Offline Downloads. Default off. iOS implementation and validation pending.
+
 ## Queue ReplayGain analysis
 
 Settings → Playback → ReplayGain analysis → Analyze local music → Analyze current queue captures the full queue at selection. Confirmation shows the eligible file count. The background task measures track gain only, reuses prior results and leaves album gain and queue order intact. It skips duplicate paths and uses matching downloads by ID or compatible metadata. Streaming-only entries never trigger a transfer.

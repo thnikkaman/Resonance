@@ -1,5 +1,11 @@
 # Resonance verified project state
 
+## Automatic offline downloads • Android 418 handoff
+
+[Implementation details and acceptance cases](AUTOMATIC-OFFLINE-DOWNLOADS.md) and [five-language interface copy](OFFLINE-418-STRINGS.json) are ready for the iOS agent. Settings → Streaming Server → Offline Downloads. Default off. iOS implementation and validation pending.
+
+Docs-only baseline 5248f11. Tools/ProjectStateCheck.sh --source-only rejected detached main at the legacy branch guard. No iOS source, project default, device or release changes.
+
 ## Queue ReplayGain analysis
 
 Settings → Playback → ReplayGain analysis → Analyze local music → Analyze current queue captures the full queue at selection. Confirmation shows the eligible file count. The background task measures track gain only, reuses prior results and leaves album gain and queue order intact. It skips duplicate paths and uses matching downloads by ID or compatible metadata. Streaming-only entries never trigger a transfer.

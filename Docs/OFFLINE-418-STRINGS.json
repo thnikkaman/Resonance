@@ -1,0 +1,170 @@
+{
+  "offline_title": {
+    "en": "Offline Downloads",
+    "es": "Descargas sin conexión",
+    "fr": "Téléchargements hors ligne",
+    "ja": "オフラインダウンロード",
+    "zh-Hans": "离线下载"
+  },
+  "offline_enabled": {
+    "en": "Automatic offline downloads",
+    "es": "Descargas automáticas sin conexión",
+    "fr": "Téléchargements automatiques hors ligne",
+    "ja": "自動オフラインダウンロード",
+    "zh-Hans": "自动离线下载"
+  },
+  "offline_wifi": {
+    "en": "Wi-Fi only",
+    "es": "Solo Wi-Fi",
+    "fr": "Wi-Fi uniquement",
+    "ja": "Wi-Fiのみ",
+    "zh-Hans": "仅限 Wi-Fi"
+  },
+  "offline_charging": {
+    "en": "Only while charging",
+    "es": "Solo al cargar",
+    "fr": "Pendant la charge uniquement",
+    "ja": "充電中のみ",
+    "zh-Hans": "仅在充电时"
+  },
+  "offline_limit": {
+    "en": "Storage limit",
+    "es": "Límite de almacenamiento",
+    "fr": "Limite de stockage",
+    "ja": "容量の上限",
+    "zh-Hans": "存储上限"
+  },
+  "offline_prune": {
+    "en": "Remove obsolete automatic downloads",
+    "es": "Eliminar descargas automáticas obsoletas",
+    "fr": "Supprimer les téléchargements automatiques obsolètes",
+    "ja": "不要な自動ダウンロードを削除",
+    "zh-Hans": "删除过期的自动下载"
+  },
+  "offline_used": {
+    "en": "Storage used",
+    "es": "Espacio usado",
+    "fr": "Espace utilisé",
+    "ja": "使用容量",
+    "zh-Hans": "已用空间"
+  },
+  "offline_last": {
+    "en": "Last successful sync",
+    "es": "Última sincronización correcta",
+    "fr": "Dernière synchronisation réussie",
+    "ja": "前回の同期成功",
+    "zh-Hans": "上次同步成功"
+  },
+  "offline_never": {
+    "en": "Never",
+    "es": "Nunca",
+    "fr": "Jamais",
+    "ja": "なし",
+    "zh-Hans": "从未"
+  },
+  "offline_now": {
+    "en": "Sync now",
+    "es": "Sincronizar ahora",
+    "fr": "Synchroniser maintenant",
+    "ja": "今すぐ同期",
+    "zh-Hans": "立即同步"
+  },
+  "offline_manage": {
+    "en": "Manage offline collections",
+    "es": "Gestionar colecciones sin conexión",
+    "fr": "Gérer les collections hors ligne",
+    "ja": "オフラインコレクションの管理",
+    "zh-Hans": "管理离线合集"
+  },
+  "offline_favorites": {
+    "en": "Streaming favorites",
+    "es": "Favoritos del servidor",
+    "fr": "Favoris du serveur",
+    "ja": "サーバーのお気に入り",
+    "zh-Hans": "服务器收藏"
+  },
+  "offline_keep": {
+    "en": "Keep available offline",
+    "es": "Mantener sin conexión",
+    "fr": "Garder hors ligne",
+    "ja": "オフラインで利用可能にする",
+    "zh-Hans": "保持离线可用"
+  },
+  "offline_stop": {
+    "en": "Stop keeping offline",
+    "es": "Dejar de mantener sin conexión",
+    "fr": "Ne plus garder hors ligne",
+    "ja": "オフライン同期を停止",
+    "zh-Hans": "停止离线同步"
+  },
+  "offline_waiting": {
+    "en": "Waiting for network or power",
+    "es": "Esperando red o carga",
+    "fr": "En attente du réseau ou de la charge",
+    "ja": "ネットワークまたは充電待ち",
+    "zh-Hans": "正在等待网络或充电"
+  },
+  "offline_running": {
+    "en": "Syncing…",
+    "es": "Sincronizando…",
+    "fr": "Synchronisation…",
+    "ja": "同期中…",
+    "zh-Hans": "同步中…"
+  },
+  "offline_done": {
+    "en": "Up to date",
+    "es": "Al día",
+    "fr": "À jour",
+    "ja": "同期済み",
+    "zh-Hans": "已是最新"
+  },
+  "offline_failed": {
+    "en": "Sync failed. Check the server and selected collections.",
+    "es": "Error de sincronización. Revisa el servidor y las colecciones.",
+    "fr": "Échec de synchronisation. Vérifiez le serveur et les collections.",
+    "ja": "同期失敗。サーバーと選択項目を確認してください。",
+    "zh-Hans": "同步失败。请检查服务器和所选合集。"
+  },
+  "offline_full": {
+    "en": "Storage limit or free space reached",
+    "es": "Límite de almacenamiento o espacio disponible alcanzado",
+    "fr": "Limite de stockage ou espace disponible atteint",
+    "ja": "容量の上限または空き容量に達しました",
+    "zh-Hans": "已达到存储上限或空间不足"
+  },
+  "offline_help": {
+    "en": "Sync selected collections every 6 hours. Original files stay in private app storage. Cleanup only removes automatic copies. Disabling sync keeps saved copies.",
+    "es": "Sincroniza cada 6 horas. Los originales se guardan en la app. Solo se eliminan copias automáticas. Al desactivar se conservan las copias.",
+    "fr": "Synchronisation toutes les 6 heures. Fichiers originaux dans le stockage privé. Seules les copies automatiques sont supprimées. Désactiver conserve les copies.",
+    "ja": "6時間ごとに同期します。原本はアプリ専用領域に保存し、自動コピーのみ削除します。同期を無効にしてもコピーは残ります。",
+    "zh-Hans": "每6小时同步。原始文件存入应用专用空间，仅删除自动下载的副本。关闭同步会保留副本。"
+  },
+  "offline_confirm": {
+    "en": "Enable automatic offline downloads for this server? Defaults to Wi-Fi only and 5 GB. Change these in Streaming Server → Offline Downloads.",
+    "es": "¿Activar descargas automáticas para este servidor? Por defecto solo Wi-Fi y 5 GB. Configura en Servidor → Descargas sin conexión.",
+    "fr": "Activer pour ce serveur ? Par défaut Wi-Fi uniquement et 5 Go. Réglages dans Serveur → Téléchargements hors ligne.",
+    "ja": "このサーバーで自動ダウンロードを有効にしますか？初期設定はWi-Fiのみ、5 GBです。サーバー設定から変更できます。",
+    "zh-Hans": "为此服务器开启自动下载？默认仅限 Wi-Fi，5 GB。可在服务器的离线下载设置中更改。"
+  },
+  "offline_empty": {
+    "en": "No automatic downloads yet.",
+    "es": "Aún no hay descargas automáticas.",
+    "fr": "Aucun téléchargement automatique.",
+    "ja": "自動ダウンロードはまだありません。",
+    "zh-Hans": "尚无自动下载。"
+  },
+  "offline_songs": {
+    "en": "Offline songs",
+    "es": "Canciones sin conexión",
+    "fr": "Titres hors ligne",
+    "ja": "オフラインの曲",
+    "zh-Hans": "离线歌曲"
+  },
+  "streaming": {
+    "en": "Streaming Server",
+    "es": "Servidor de streaming",
+    "fr": "Serveur de streaming",
+    "ja": "ストリーミングサーバー",
+    "zh-Hans": "流媒体服务器"
+  }
+}
