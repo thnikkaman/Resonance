@@ -2325,7 +2325,7 @@ private struct MiniPlayerEdgeHandle: View {
           Capsule()
             .fill(settings.themeSurfaceGradient.opacity(0.28))
         }
-        .overlay(Capsule().stroke(settings.accentColor.opacity(0.35), lineWidth: 1))
+        .overlay(Capsule().stroke(settings.textAccentColor, lineWidth: 1))
         .shadow(radius: 4, y: 2)
       }
       .buttonStyle(.plain)

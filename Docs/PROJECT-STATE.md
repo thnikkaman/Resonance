@@ -1,5 +1,11 @@
 # Resonance verified project state
 
+## Mini-player border
+
+The mini-player and its side handle use the resolved text color at full opacity. Border width, gestures and playback are unchanged.
+
+Debug 1.2.3 (410) installed in place on iPhone 17 Pro. CoreDevice confirmed a new installation URL and unchanged database and cache sizes and timestamps. Swift parsing, both builds and signature checks passed. ProjectStateCheck and RegressionChecks stopped at the historical branch guard on detached main. Visual verification of theme changes remains open. Rollback 732b24d.
+
 ## Smart Playlist artwork
 
 Smart Playlist results now use the queue’s cached thumbnail view on the left, at the selected library thumbnail size. Local rows prefer an explicit album cover then track artwork. Streaming rows use their supplied remote source. The existing music note is the loading and missing-art placeholder. No playback or playlist evaluation changes.

@@ -1588,7 +1588,7 @@ struct MiniPlayerView: View {
     }
     .overlay {
       RoundedRectangle(cornerRadius: 14, style: .continuous)
-        .stroke(settings.accentColor.opacity(0.3), lineWidth: 1)
+        .stroke(settings.textAccentColor, lineWidth: 1)
     }
     .shadow(radius: 5, y: 2)
   }
