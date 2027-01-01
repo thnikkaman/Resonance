@@ -330,7 +330,7 @@ struct LibraryBrowseFilters: View {
     var body: some View {
         MeiKyoPicker(
             "Content", selection: $content,
-            options: LibraryContent.allCases.map { ($0.rawValue, $0) }
+            options: LibraryContent.allCases.map { ($0 == .all ? "Music and Audiobooks" : $0.rawValue, $0) }
         )
         MeiKyoPicker(
             "Genre", selection: $genreID,

@@ -215,13 +215,8 @@ struct StreamingLibraryView: View {
     }
 
     private func requestDownload(_ tracks: [RemoteTrackItem]) {
-        let uniqueTracks = tracks.reduce(into: [RemoteTrackItem]()) { result, track in
-            if !result.contains(where: { $0.id == track.id }) {
-                result.append(track)
-            }
-        }
-        guard !uniqueTracks.isEmpty else { return }
-        downloads.requestDownload(uniqueTracks, into: library)
+        guard !tracks.isEmpty else { return }
+        downloads.requestDownload(tracks, into: library)
         clearDownloadSelection()
     }
 
@@ -774,6 +769,8 @@ private struct RemoteLibraryOptionsSheet: View {
     @Environment(\.dismiss) private var dismiss
     @EnvironmentObject private var settings: AppSettings
     @EnvironmentObject private var remote: RemoteLibraryStore
+    @State private var draftContent: LibraryContent = .all
+    @State private var draftGenre: String?
     @State private var draftGrouping: RemoteBrowseGrouping = .artists
     @State private var draftSort: LibrarySort?
     @State private var draftSortDirection: SortDirection = .ascending
@@ -785,7 +782,7 @@ private struct RemoteLibraryOptionsSheet: View {
         NavigationStack {
             Form {
                 Section("Filters") {
-                    LibraryBrowseFilters(content: $remote.content, genreID: $remote.genreID, genres: remote.genres)
+                    LibraryBrowseFilters(content: $draftContent, genreID: $draftGenre, genres: remote.genres)
                     Button {
                         Task { await remote.refresh(using: settings) }
                     } label: {
@@ -866,6 +863,8 @@ private struct RemoteLibraryOptionsSheet: View {
                 }
                 ToolbarItem(placement: .confirmationAction) {
                     Button("Apply") {
+                        remote.content = draftContent
+                        remote.genreID = draftGenre
                         remote.grouping = draftGrouping
                         remote.sort = draftSort
                         remote.sortDirection = draftSortDirection
@@ -877,6 +876,8 @@ private struct RemoteLibraryOptionsSheet: View {
                 }
             }
             .onAppear {
+                draftContent = remote.content
+                draftGenre = remote.genreID
                 draftGrouping = remote.grouping
                 draftSort = remote.sort
                 draftSortDirection = remote.sortDirection
@@ -2122,8 +2123,6 @@ struct RemoteAlbumDetailView: View {
     @State private var showingPlaylistPicker = false
     @State private var showingPlaylists = false
     @State private var showingAlbumOptions = false
-    @State private var showingArtworkSearch = false
-    @State private var artworkData: Data?
     @State private var selectedDisc: Int?
     let album: RemoteAlbum
 
@@ -2145,8 +2144,8 @@ struct RemoteAlbumDetailView: View {
                     RemoteArtwork(
                         context: RemoteArtworkContext(album),
                         size: 390,
-                        overrideData: artworkData,
-                        showWarningBorder: artworkData != nil,
+                        overrideData: nil,
+                        showWarningBorder: false,
                         onResolved: rememberAlbumCover,
                         borderColor: settings.flacAlert && album.isFlacOnly ? Color(red: 0.95, green: 0.7, blue: 0.1) : nil
                     )
@@ -2180,8 +2179,8 @@ struct RemoteAlbumDetailView: View {
                     RemoteArtwork(
                         context: RemoteArtworkContext(album),
                         size: 176,
-                        overrideData: artworkData,
-                        showWarningBorder: artworkData != nil,
+                        overrideData: nil,
+                        showWarningBorder: false,
                         onResolved: rememberAlbumCover,
                         borderColor: settings.flacAlert && album.isFlacOnly ? Color(red: 0.95, green: 0.7, blue: 0.1) : nil
                     )
@@ -2378,9 +2377,6 @@ struct RemoteAlbumDetailView: View {
             Button("Download Album") {
                 downloads.requestDownload(album.tracks, into: library)
             }
-            Button("Choose Album Artwork") {
-                showingArtworkSearch = true
-            }
             if settings.streamBackend == .subsonic {
                 Button("Add Album to Server Playlist") {
                     playlistItems = album.tracks
@@ -2392,22 +2388,6 @@ struct RemoteAlbumDetailView: View {
         .sheet(isPresented: $showingPlaylistPicker) {
             RemotePlaylistPickerSheet(items: playlistItems)
         }
-        .sheet(isPresented: $showingArtworkSearch) {
-            OnlineArtworkSearchSheet(
-                artist: album.artist,
-                albumArtist: album.artist,
-                album: album.title,
-                onApplyToApp: { data in
-                    artworkData = data
-                    downloads.rememberArtwork(data, for: album.tracks)
-                },
-                onSaveToFiles: { data in
-                    artworkData = data
-                    downloads.rememberArtwork(data, for: album.tracks)
-                    return nil
-                }
-            )
-        }
         .overlay(alignment: .top) {
             RemoteDownloadOverlay()
                 .padding(.top, 52)
@@ -2415,7 +2395,6 @@ struct RemoteAlbumDetailView: View {
     }
 
     private func rememberAlbumCover(_ data: Data, fromServer: Bool) {
-        guard artworkData == nil else { return }
         if fromServer || !RemoteArtworkContext(album).hasProvidedArtwork {
             downloads.rememberAlbumFallback(data, for: album.tracks)
         }

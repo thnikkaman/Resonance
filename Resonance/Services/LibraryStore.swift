@@ -1001,17 +1001,18 @@ final class LibraryStore: ObservableObject {
         }
     }
 
+    private func coverKey(_ track: Track) -> String {
+        "cover|" + LibraryBrowseGrouping.mixedArtistAlbumIdentity(for: track)
+    }
+
+    func albumCover(_ track: Track) -> Data? {
+        artistMetadataOverrides[coverKey(track)]?.artworkData
+    }
+
     func applyArtworkToApp(forAlbumTrackIDs trackIDs: [UUID], data: Data) {
-        objectWillChange.send()
-        for trackID in trackIDs {
-            guard let index = tracks.firstIndex(where: { $0.id == trackID }) else { continue }
-            var override = metadataOverrides[trackID] ?? TrackMetadataOverride()
-            override.artworkData = data
-            override.hasArtworkOverride = true
-            metadataOverrides[trackID] = override
-            tracks[index] = override.applying(to: tracks[index])
-        }
-        persistMetadataOverrides()
+        guard let id = trackIDs.first, let track = tracks.first(where: { $0.id == id }) else { return }
+        artistMetadataOverrides[coverKey(track)] = ArtistMetadataOverride(artworkData: data, hasArtworkOverride: true)
+        persistArtistMetadataOverrides()
     }
 
     func applyArtworkToApp(for artist: Artist, data: Data) {
@@ -1021,378 +1022,107 @@ final class LibraryStore: ObservableObject {
         persistArtistMetadataOverrides()
     }
 
-    func updateTrackMetadata(
-        trackID: UUID,
-        title: String,
-        artist: String,
-        albumArtist: String,
-        album: String,
-        trackNumber: Int,
-        discNumber: Int,
-        releaseYear: Int,
-        artworkData: Data?,
-        replaceArtwork: Bool
-    ) async -> String? {
-        ResonanceDiagnostics.shared.recordDeferredAlways(
-            "library.metadata.trackSave.begin",
-            details: [
-                "track": String(trackID.uuidString.prefix(8)),
-                "artworkBytes": String(artworkData?.count ?? 0),
-                "replaceArtwork": String(replaceArtwork)
-            ]
-        )
-        guard let index = tracks.firstIndex(where: { $0.id == trackID }) else {
-            ResonanceDiagnostics.shared.recordDeferredAlways(
-                "library.metadata.trackSave.rejected",
-                details: ["reason": "track-not-in-library"]
-            )
-            return "The selected track is no longer in the local library."
-        }
-        let track = tracks[index]
-        guard let url = track.fileURL, !track.isRemote else {
-            ResonanceDiagnostics.shared.recordDeferredAlways(
-                "library.metadata.trackSave.rejected",
-                details: ["reason": track.isRemote ? "remote-track" : "missing-file-url"]
-            )
-            return "Metadata tags can only be edited on local files."
-        }
-
-        let values = MetadataTagValues(
-            title: title.trimmingCharacters(in: .whitespacesAndNewlines),
-            artist: artist.trimmingCharacters(in: .whitespacesAndNewlines),
-            albumArtist: albumArtist.trimmingCharacters(in: .whitespacesAndNewlines),
-            album: album.trimmingCharacters(in: .whitespacesAndNewlines),
-            trackNumber: max(0, trackNumber),
-            discNumber: max(1, discNumber),
-            releaseYear: max(0, releaseYear)
-        )
-        let result = await MetadataWriteBatch.write([
-            MetadataWriteRequest(
-                id: trackID,
-                url: url,
-                values: values,
-                artworkData: artworkData,
-                replaceArtwork: replaceArtwork
-            )
-        ])
-        if let failure = result.failures.first {
-            ResonanceDiagnostics.shared.recordDeferredAlways(
-                "library.metadata.trackSave.failed",
-                details: [
-                    "track": String(trackID.uuidString.prefix(8)),
-                    "failureCount": String(result.failures.count),
-                    "error": failure
-                ]
-            )
-            return failure
-        }
-
-        metadataOverrides.removeValue(forKey: trackID)
-        persistMetadataOverrides()
-        ResonanceDiagnostics.shared.recordDeferred(
-            "library.metadata.trackSave",
-            details: [
-                "writableCount": "1",
-                "failureCount": "0",
-                "extension": url.pathExtension.lowercased()
-            ]
-        )
-        await refreshMetadataFiles(from: result, requests: [
-            MetadataWriteRequest(
-                id: trackID,
-                url: url,
-                values: values,
-                artworkData: artworkData,
-                replaceArtwork: replaceArtwork
-            )
-        ])
-        ResonanceDiagnostics.shared.recordDeferredAlways(
-            "library.metadata.trackSave.rereadRequested",
-            details: ["track": String(trackID.uuidString.prefix(8))]
-        )
-        return nil
-    }
-
-    func updateTrackMetadataInBackground(
-        trackID: UUID,
-        title: String,
-        artist: String,
-        albumArtist: String,
-        album: String,
-        trackNumber: Int,
-        discNumber: Int,
-        releaseYear: Int,
-        artworkData: Data?,
-        replaceArtwork: Bool
-    ) {
-        Task { [weak self] in
-            guard let self else { return }
-            let error = await self.updateTrackMetadata(
-                trackID: trackID,
-                title: title,
-                artist: artist,
-                albumArtist: albumArtist,
-                album: album,
-                trackNumber: trackNumber,
-                discNumber: discNumber,
-                releaseYear: releaseYear,
-                artworkData: artworkData,
-                replaceArtwork: replaceArtwork
-            )
-            ResonanceDiagnostics.shared.recordDeferred(
-                "library.metadata.trackSave.complete",
-                details: [
-                    "success": String(error == nil),
-                    "failureCount": error == nil ? "0" : "1"
-                ]
-            )
-        }
-    }
-
     func refreshedArtist(_ artist: Artist) -> Artist {
         let variousKeys = Self.mixedArtistAlbumKeys(in: tracks)
         let source = albumTracks(variousKeys: variousKeys)
+        let membership = Set(artist.albums.flatMap(\.tracks).map(\.id))
+        let member = source.first { membership.contains($0.id) }
+        let rebound = member.map { artist.usesAlbumArtist ? $0.albumArtist : $0.artist } ?? artist.name
+        let displayName = artist.name == "Various Artists" ? artist.name : rebound
         let currentTracks = source.filter { track in
             let trackIsVarious = variousKeys.contains(LibraryBrowseGrouping.mixedArtistAlbumIdentity(for: track))
             if trackIsVarious { return artist.name == "Various Artists" }
             let currentName = artist.usesAlbumArtist ? track.albumArtist : track.artist
-            return currentName.localizedCaseInsensitiveCompare(artist.name) == .orderedSame
+            return currentName.localizedCaseInsensitiveCompare(displayName) == .orderedSame
         }
         return makeArtist(
-            name: artist.name,
+            name: displayName,
             tracks: currentTracks,
             useAlbumArtist: artist.usesAlbumArtist,
             variousAlbumKeys: variousKeys
         )
     }
 
-    func updateArtistMetadata(
-        artist: Artist,
-        name: String,
-        albumArtist: String,
-        artworkData: Data?,
-        replaceArtwork: Bool,
-        clearArtworkOverride: Bool
-    ) async -> String? {
-        ResonanceDiagnostics.shared.recordDeferredAlways(
-            "library.metadata.artistSave.begin",
-            details: [
-                "artistTrackCount": String(artist.albums.flatMap(\.tracks).count),
-                "artworkBytes": String(artworkData?.count ?? 0),
-                "replaceArtwork": String(replaceArtwork),
-                "clearArtworkOverride": String(clearArtworkOverride)
-            ]
-        )
-        let cleanedName = name.trimmingCharacters(in: .whitespacesAndNewlines)
-        let cleanedAlbumArtist = albumArtist.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !cleanedName.isEmpty else { return "Enter an artist name." }
-        guard !cleanedAlbumArtist.isEmpty else { return "Enter an album artist name." }
+    // Editors pass only fields changed since presentation. An untouched
+    // multi-artist album must never inherit the first song's performer.
+    enum EditScope { case song, album, artist(Artist) }
 
-        let ids = Set(artist.albums.flatMap(\.tracks).map(\.id))
-        guard !ids.isEmpty else { return "The selected artist has no tracks." }
-        let oldName = artist.name
-        let shouldRewriteTags = tracks.contains { track in
-            ids.contains(track.id) && (
-                track.artist.localizedCaseInsensitiveCompare(cleanedName) != .orderedSame
-                || track.albumArtist.localizedCaseInsensitiveCompare(cleanedAlbumArtist) != .orderedSame
-            )
+    func saveEdits(ids: Set<UUID>, scope: EditScope, patch: TrackMetadataOverride,
+                   write: Bool, replaceArt: Bool, art: Data?) {
+        var values = tracks
+        var overrides = metadataOverrides
+        var requests = [MetadataWriteRequest]()
+        var changes = false
+        var oldKeys = [String:String]()
+        for i in values.indices where ids.contains(values[i].id) && !values[i].isRemote {
+            let original = values[i]
+            var edit = overrides[original.id] ?? TrackMetadataOverride()
+            if let v = patch.title { edit.title = v }
+            if let v = patch.artist { edit.artist = v }
+            if let v = patch.albumArtist { edit.albumArtist = v }
+            if let v = patch.album { edit.album = v }
+            if let v = patch.discNumber { edit.discNumber = v }
+            if let v = patch.trackNumber { edit.trackNumber = v }
+            if let v = patch.releaseYear { edit.releaseYear = v }
+            if case .song = scope, replaceArt {
+                edit.hasArtworkOverride = true
+                edit.artworkData = art
+                edit.artworkFileName = nil
+            }
+            let updated = edit.applying(to: original)
+            let metadataChanged = updated.title != original.title || updated.artist != original.artist
+                || updated.albumArtist != original.albumArtist || updated.album != original.album
+                || updated.trackNumber != original.trackNumber || updated.discNumber != original.discNumber
+                || updated.releaseYear != original.releaseYear
+            guard metadataChanged || edit.artworkData != original.artworkData && replaceArt && edit.hasArtworkOverride else { continue }
+            changes = true
+            values[i] = updated
+            overrides[original.id] = edit
+            if coverKey(original) != coverKey(updated) { oldKeys[coverKey(original)] = coverKey(updated) }
+            guard write && metadataChanged, let url = original.fileURL, url.isFileURL else { continue }
+            let tags = MetadataTagValues(title: updated.title, artist: updated.artist, albumArtist: updated.albumArtist,
+                                         album: updated.album, trackNumber: updated.trackNumber,
+                                         discNumber: updated.discNumber, releaseYear: updated.releaseYear)
+            requests.append(MetadataWriteRequest(id: original.id, url: url, values: tags, artworkData: nil, replaceArtwork: false))
         }
-        let requests = shouldRewriteTags ? tracks.compactMap { track -> MetadataWriteRequest? in
-            guard ids.contains(track.id), let url = track.fileURL, !track.isRemote else { return nil }
-            let values = MetadataTagValues(
-                title: track.title,
-                artist: cleanedName,
-                albumArtist: cleanedAlbumArtist,
-                album: track.album,
-                trackNumber: track.trackNumber,
-                discNumber: track.discNumber,
-                releaseYear: track.releaseYear
-            )
-            return MetadataWriteRequest(
-                id: track.id,
-                url: url,
-                values: values,
-                // Artist artwork is an app-level artist override. It must not
-                // be copied into every song in the artist's catalog.
-                artworkData: nil,
-                replaceArtwork: false
-            )
-        } : []
-        let writeResult = await MetadataWriteBatch.write(requests)
-        let writableIDs = writeResult.successfulIDs
-        let failures = writeResult.failures
-
-        let oldKey = artistOverrideKey(name: oldName, useAlbumArtist: artist.usesAlbumArtist)
-        let newKey = artistOverrideKey(name: cleanedName, useAlbumArtist: artist.usesAlbumArtist)
-
-        objectWillChange.send()
-        let previousOverride = artistMetadataOverrides[oldKey]
-        artistMetadataOverrides.removeValue(forKey: oldKey)
-        artistMetadataOverrides.removeValue(forKey: newKey)
-        if clearArtworkOverride {
-            // The explicit remove action wins over a rename or an existing
-            // fallback image.
-        } else if let artworkData, replaceArtwork {
-            artistMetadataOverrides[newKey] = ArtistMetadataOverride(
-                artworkData: artworkData,
-                hasArtworkOverride: true
-            )
-        } else if let previousOverride {
-            // Renaming an artist should not orphan its artist-only artwork.
-            artistMetadataOverrides[newKey] = previousOverride
+        if changes {
+            metadataOverrides = overrides
+            tracks = values
+            persistMetadataOverrides()
+            persistDisplaySnapshot()
         }
-
-        for id in writableIDs { metadataOverrides.removeValue(forKey: id) }
-        persistMetadataOverrides()
-        persistArtistMetadataOverrides()
-        await refreshMetadataFiles(from: writeResult, requests: requests)
-        ResonanceDiagnostics.shared.recordDeferredAlways(
-            "library.metadata.artistSave.end",
-            details: [
-                "requestCount": String(requests.count),
-                "successCount": String(writableIDs.count),
-                "failureCount": String(failures.count)
-            ]
-        )
-        return failures.isEmpty ? nil : failures.first
-    }
-
-    func updateArtistMetadataInBackground(
-        artist: Artist,
-        name: String,
-        albumArtist: String,
-        artworkData: Data?,
-        replaceArtwork: Bool,
-        clearArtworkOverride: Bool
-    ) {
-        Task { [weak self] in
-            guard let self else { return }
-            let error = await self.updateArtistMetadata(
-                artist: artist,
-                name: name,
-                albumArtist: albumArtist,
-                artworkData: artworkData,
-                replaceArtwork: replaceArtwork,
-                clearArtworkOverride: clearArtworkOverride
-            )
-            ResonanceDiagnostics.shared.recordDeferred(
-                "library.metadata.artistSave.complete",
-                details: [
-                    "success": String(error == nil),
-                    "failureCount": error == nil ? "0" : "1"
-                ]
-            )
+        var images = artistMetadataOverrides
+        if !oldKeys.isEmpty {
+            let remaining = Set(values.map(coverKey))
+            for (old, new) in oldKeys {
+                if let existing = images[old], images[new] == nil { images[new] = existing }
+                if !remaining.contains(old) { images[old] = nil }
+            }
         }
-    }
-
-    func updateAlbumMetadata(
-        trackIDs: [UUID],
-        album: String,
-        artist: String,
-        albumArtist: String,
-        discNumber: Int?,
-        releaseYear: Int,
-        artworkData: Data?,
-        replaceArtwork: Bool
-    ) async -> String? {
-        ResonanceDiagnostics.shared.recordDeferredAlways(
-            "library.metadata.albumSave.begin",
-            details: [
-                "trackCount": String(trackIDs.count),
-                "artworkBytes": String(artworkData?.count ?? 0),
-                "replaceArtwork": String(replaceArtwork)
-            ]
-        )
-        let ids = Set(trackIDs)
-        guard !ids.isEmpty else { return "The selected album has no tracks." }
-        let requests = tracks.compactMap { track -> MetadataWriteRequest? in
-            guard ids.contains(track.id), let url = track.fileURL, !track.isRemote else { return nil }
-            let values = MetadataTagValues(
-                title: track.title,
-                artist: artist.trimmingCharacters(in: .whitespacesAndNewlines),
-                albumArtist: albumArtist.trimmingCharacters(in: .whitespacesAndNewlines),
-                album: album.trimmingCharacters(in: .whitespacesAndNewlines),
-                trackNumber: track.trackNumber,
-                discNumber: discNumber.map { max(1, $0) } ?? track.discNumber,
-                releaseYear: max(0, releaseYear)
-            )
-            return MetadataWriteRequest(
-                id: track.id,
-                url: url,
-                values: values,
-                artworkData: artworkData,
-                replaceArtwork: replaceArtwork
-            )
+        switch scope {
+        case .song: break
+        case .album:
+            if replaceArt, let first = values.first(where: { ids.contains($0.id) }) {
+                images[coverKey(first)] = art.map { ArtistMetadataOverride(artworkData: $0, hasArtworkOverride: true) }
+            }
+        case .artist(let artist):
+            let old = artistOverrideKey(name: artist.name, useAlbumArtist: artist.usesAlbumArtist)
+            let name = (artist.usesAlbumArtist ? patch.albumArtist : patch.artist) ?? artist.name
+            let new = artistOverrideKey(name: name, useAlbumArtist: artist.usesAlbumArtist)
+            if new != old, let image = images.removeValue(forKey: old) { images[new] = image }
+            if replaceArt { images[new] = art.map { ArtistMetadataOverride(artworkData: $0, hasArtworkOverride: true) } }
         }
-        let writeResult = await MetadataWriteBatch.write(requests)
-        let writableIDs = writeResult.successfulIDs
-        let failures = writeResult.failures
-
-        let preservingArtworkOverride = replaceArtwork && artworkData != nil
-        ResonanceDiagnostics.shared.recordDeferred(
-            "library.metadata.albumSave",
-            details: [
-                "trackCount": String(ids.count),
-                "writableCount": String(writableIDs.count),
-                "failureCount": String(failures.count),
-                "preservingArtworkOverride": String(preservingArtworkOverride)
-            ]
-        )
-
-        if writableIDs.isEmpty, let artworkData, replaceArtwork, failures.isEmpty {
-            applyArtworkToApp(forAlbumTrackIDs: Array(ids), data: artworkData)
-            return nil
+        if replaceArt || changes {
+            artistMetadataOverrides = images
+            persistArtistMetadataOverrides()
         }
-
-        // Artwork saved to the audio file is confirmed file artwork, not an
-        // app-only suggestion. Removing sidecar overrides lets the targeted
-        // reread mark the embedded image as authoritative.
-        for id in writableIDs { metadataOverrides.removeValue(forKey: id) }
-        persistMetadataOverrides()
-        await refreshMetadataFiles(from: writeResult, requests: requests)
-        ResonanceDiagnostics.shared.recordDeferredAlways(
-            "library.metadata.albumSave.end",
-            details: [
-                "requestCount": String(requests.count),
-                "successCount": String(writableIDs.count),
-                "failureCount": String(failures.count)
-            ]
-        )
-        return failures.isEmpty ? nil : failures.first
-    }
-
-    /// Starts an album metadata save without making the editor wait for every
-    /// file and artwork block to finish. The individual writes remain
-    /// sequential and the targeted read-back still updates the library.
-    func updateAlbumMetadataInBackground(
-        trackIDs: [UUID],
-        album: String,
-        artist: String,
-        albumArtist: String,
-        discNumber: Int?,
-        releaseYear: Int,
-        artworkData: Data?,
-        replaceArtwork: Bool
-    ) {
-        Task { [weak self] in
-            guard let self else { return }
-            let error = await self.updateAlbumMetadata(
-                trackIDs: trackIDs,
-                album: album,
-                artist: artist,
-                albumArtist: albumArtist,
-                discNumber: discNumber,
-                releaseYear: releaseYear,
-                artworkData: artworkData,
-                replaceArtwork: replaceArtwork
-            )
-            ResonanceDiagnostics.shared.recordDeferred(
-                "library.metadata.albumSave.complete",
-                details: [
-                    "success": String(error == nil),
-                    "failureCount": error == nil ? "0" : "1"
-                ]
-            )
+        guard !requests.isEmpty else { return }
+        Task {
+            let result = await MetadataWriteBatch.write(requests)
+            await refreshMetadataFiles(from: result, requests: requests)
+            ResonanceDiagnostics.shared.recordDeferred("library.metadata.writes", details: [
+                "success": String(result.successfulIDs.count), "failed": String(result.failures.count)
+            ])
         }
     }
 
@@ -2161,7 +1891,7 @@ final class LibraryStore: ObservableObject {
     private func albumIdentity(for track: Track, variousKeys: Set<String>) -> String {
         let mixedKey = LibraryBrowseGrouping.mixedArtistAlbumIdentity(for: track)
         if variousKeys.contains(mixedKey) { return "various|\(mixedKey)" }
-        return "\(track.albumArtist)|\(track.album)"
+        return mixedKey
     }
 
     /// An album-artist page can contain duplicate local copies with different
@@ -2208,7 +1938,7 @@ final class LibraryStore: ObservableObject {
                 id: key,
                 title: sorted.first?.album ?? "Unknown Album",
                 artist: isVarious ? "Various Artists" : (sorted.first?.albumArtist ?? "Unknown Artist"),
-                tracks: sorted
+                tracks: sorted, coverOverride: sorted.first.flatMap { albumCover($0) }
             )
         }.sorted {
             sortDirection == .ascending
@@ -2358,9 +2088,10 @@ final class LibraryStore: ObservableObject {
         return base.appendingPathComponent("artist-metadata-overrides.json")
     }
 
+    private let artworkSaveQueue = DispatchQueue(label: "MeiKyo.artworkOverrides", qos: .utility)
     private func persistArtistMetadataOverrides() {
         let snapshot = artistMetadataOverrides
-        Task.detached(priority: .utility) {
+        artworkSaveQueue.async {
             var stored = snapshot
             for (key, var override) in snapshot {
                 guard let artworkData = override.artworkData else { continue }

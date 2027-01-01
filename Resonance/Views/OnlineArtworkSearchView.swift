@@ -305,12 +305,6 @@ private struct OnlineArtworkSuggestionCard: View {
             .buttonStyle(.borderedProminent)
             .disabled(imageData == nil || isSaving)
 
-            Button(stagesSelection ? "Use Artwork for Metadata" : "Save to Files") {
-                guard let imageData else { return }
-                onSaveToFiles(imageData)
-            }
-            .buttonStyle(.bordered)
-            .disabled(imageData == nil || isSaving)
         }
         .padding(10)
         .background { ResonanceThemeSurfaceBackdrop() }

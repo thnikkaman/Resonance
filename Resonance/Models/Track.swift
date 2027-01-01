@@ -123,8 +123,9 @@ struct Album: Identifiable, Hashable {
     let artist: String
     let tracks: [Track]
 
-    var artworkData: Data? { tracks.compactMap(\.artworkData).first }
-    var artworkIsEmbedded: Bool { tracks.first(where: { $0.artworkData != nil })?.artworkIsEmbedded ?? true }
+    var coverOverride: Data? = nil
+    var artworkData: Data? { coverOverride ?? tracks.compactMap(\.artworkData).first }
+    var artworkIsEmbedded: Bool { coverOverride == nil && (tracks.first(where: { $0.artworkData != nil })?.artworkIsEmbedded ?? true) }
     var isFlacOnly: Bool {
         !tracks.isEmpty && tracks.allSatisfy {
             $0.fileURL?.pathExtension.caseInsensitiveCompare("flac") == .orderedSame

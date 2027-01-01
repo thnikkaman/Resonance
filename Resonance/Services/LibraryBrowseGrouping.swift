@@ -5,16 +5,15 @@ import Foundation
 /// model construction; this type only centralizes pure identity rules.
 protocol LibraryBrowseTrack {
     var artist: String { get }
+    var albumArtist: String { get }
     var album: String { get }
     var releaseYear: Int { get }
 }
 
 enum LibraryBrowseGrouping {
     static func mixedArtistAlbumIdentity<T: LibraryBrowseTrack>(for track: T) -> String {
-        [
-            track.album.trimmingCharacters(in: .whitespacesAndNewlines).lowercased(),
-            track.releaseYear > 0 ? String(track.releaseYear) : ""
-        ].joined(separator: "|")
+        let owner = SongKey.normalized(track.albumArtist)
+        return [SongKey.normalized(track.album), owner.isEmpty ? SongKey.normalized(track.artist) : owner].joined(separator: "|")
     }
 
     static func mixedArtistAlbumKeys<T>(

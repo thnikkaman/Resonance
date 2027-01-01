@@ -583,6 +583,23 @@ struct TrackMetadataEditorSheet: View {
         _artworkData = State(initialValue: track.artworkData)
     }
 
+    @State private var writeTags = false
+    private var changes: TrackMetadataOverride {
+        var edit = TrackMetadataOverride()
+        if ((title).trimmingCharacters(in: .whitespacesAndNewlines)) != (track.title) { edit.title = (title).trimmingCharacters(in: .whitespacesAndNewlines) }
+        if ((artist).trimmingCharacters(in: .whitespacesAndNewlines)) != (track.artist) { edit.artist = (artist).trimmingCharacters(in: .whitespacesAndNewlines) }
+        if ((albumArtist.isEmpty ? artist : albumArtist).trimmingCharacters(in: .whitespacesAndNewlines)) != (track.albumArtist) { edit.albumArtist = (albumArtist.isEmpty ? artist : albumArtist).trimmingCharacters(in: .whitespacesAndNewlines) }
+        if ((album).trimmingCharacters(in: .whitespacesAndNewlines)) != (track.album) { edit.album = (album).trimmingCharacters(in: .whitespacesAndNewlines) }
+        if (Int(trackNumber) ?? 0) != (track.trackNumber) { edit.trackNumber = Int(trackNumber) ?? 0 }
+        if (Int(discNumber) ?? 1) != (max(1,track.discNumber)) { edit.discNumber = Int(discNumber) ?? 1 }
+        if (Int(releaseYear) ?? 0) != (track.releaseYear) { edit.releaseYear = Int(releaseYear) ?? 0 }
+        return edit
+    }
+    private var metadataChanged: Bool {
+        let edit = changes
+        return edit.title != nil || edit.artist != nil || edit.albumArtist != nil || edit.album != nil || edit.trackNumber != nil || edit.discNumber != nil || edit.releaseYear != nil
+    }
+
     private var canSave: Bool {
         !title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty &&
         !artist.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty &&
@@ -592,6 +609,12 @@ struct TrackMetadataEditorSheet: View {
     var body: some View {
         NavigationStack {
             Form {
+                if metadataChanged {
+                    Section {
+                        Toggle("Apply metadata changes to files", isOn: $writeTags)
+                        Text("Artwork stays in MeiKyo. Only changed metadata can be written to song files.").font(.caption)
+                    }.listRowBackground(MeiKyoMenuStyle.row)
+                }
                 Section {
                     MetadataTextField(label: "Title", prompt: "Enter track title", text: $title)
                     MetadataTextField(label: "Artist", prompt: "Enter performing artist", text: $artist)
@@ -657,7 +680,7 @@ struct TrackMetadataEditorSheet: View {
                         Label("Remove Artwork in MeiKyo", systemImage: "photo.badge.minus")
                     }
 
-                    Text("For local FLAC and MP3 files, Save writes the edited tags and artwork directly into the audio file. Other formats are not directly writable yet.")
+                    Text("Artwork stays in MeiKyo. Only changed metadata can be written to song files.")
                         .font(.caption)
                         .foregroundStyle(.white.opacity(0.82))
                 } header: {
@@ -696,18 +719,9 @@ struct TrackMetadataEditorSheet: View {
                 }
                 ToolbarItem(placement: .confirmationAction) {
                     Button("Save") {
-                        library.updateTrackMetadataInBackground(
-                            trackID: track.id,
-                            title: title,
-                            artist: artist,
-                            albumArtist: albumArtist.isEmpty ? artist : albumArtist,
-                            album: album,
-                            trackNumber: Int(trackNumber) ?? 0,
-                            discNumber: Int(discNumber) ?? 1,
-                            releaseYear: Int(releaseYear) ?? 0,
-                            artworkData: artworkData,
-                            replaceArtwork: replaceArtwork
-                        )
+                        library.saveEdits(ids: [track.id], scope: .song,
+                                          patch: changes, write: writeTags && metadataChanged,
+                                          replaceArt: replaceArtwork, art: artworkData)
                         dismiss()
                     }
                     .disabled(!canSave)
@@ -781,6 +795,21 @@ struct AlbumMetadataEditorSheet: View {
         _artworkData = State(initialValue: album.artworkData)
     }
 
+    @State private var writeTags = false
+    private var changes: TrackMetadataOverride {
+        var edit = TrackMetadataOverride()
+        if ((albumTitle).trimmingCharacters(in: .whitespacesAndNewlines)) != (album.title) { edit.album = (albumTitle).trimmingCharacters(in: .whitespacesAndNewlines) }
+        if ((artist).trimmingCharacters(in: .whitespacesAndNewlines)) != (album.tracks.first?.artist ?? album.artist) { edit.artist = (artist).trimmingCharacters(in: .whitespacesAndNewlines) }
+        if ((albumArtist).trimmingCharacters(in: .whitespacesAndNewlines)) != (album.tracks.first?.albumArtist ?? album.artist) { edit.albumArtist = (albumArtist).trimmingCharacters(in: .whitespacesAndNewlines) }
+        if (Int(releaseYear) ?? 0) != (album.releaseYear) { edit.releaseYear = Int(releaseYear) ?? 0 }
+        edit.discNumber = Int(discNumber)
+        return edit
+    }
+    private var metadataChanged: Bool {
+        let edit = changes
+        return edit.album != nil || edit.artist != nil || edit.albumArtist != nil || edit.releaseYear != nil || edit.discNumber != nil
+    }
+
     private var canSave: Bool {
         !albumTitle.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty &&
         !artist.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty &&
@@ -790,6 +819,12 @@ struct AlbumMetadataEditorSheet: View {
     var body: some View {
         NavigationStack {
             Form {
+                if metadataChanged {
+                    Section {
+                        Toggle("Apply metadata changes to files", isOn: $writeTags)
+                        Text("Artwork stays in MeiKyo. Only changed metadata can be written to song files.").font(.caption)
+                    }.listRowBackground(MeiKyoMenuStyle.row)
+                }
                 Section {
                     MetadataTextField(label: "Album Title", prompt: "Enter album title", text: $albumTitle)
                     MetadataTextField(label: "Artist", prompt: "Enter performing artist", text: $artist)
@@ -893,16 +928,9 @@ struct AlbumMetadataEditorSheet: View {
                 }
                 ToolbarItem(placement: .confirmationAction) {
                     Button("Save") {
-                        library.updateAlbumMetadataInBackground(
-                            trackIDs: album.tracks.map(\.id),
-                            album: albumTitle,
-                            artist: artist,
-                            albumArtist: albumArtist,
-                            discNumber: Int(discNumber),
-                            releaseYear: Int(releaseYear) ?? 0,
-                            artworkData: artworkData,
-                            replaceArtwork: replaceArtwork
-                        )
+                        library.saveEdits(ids: Set(album.tracks.map(\.id)), scope: .album,
+                                          patch: changes, write: writeTags && metadataChanged,
+                                          replaceArt: replaceArtwork, art: artworkData)
                         dismiss()
                     }
                     .disabled(!canSave)
@@ -1000,6 +1028,18 @@ struct ArtistMetadataEditorSheet: View {
         return artist.artworkIsEmbedded
     }
 
+    @State private var writeTags = false
+    private var changes: TrackMetadataOverride {
+        var edit = TrackMetadataOverride()
+        if ((artistName).trimmingCharacters(in: .whitespacesAndNewlines)) != (artist.albums.first?.tracks.first?.artist ?? artist.name) { edit.artist = (artistName).trimmingCharacters(in: .whitespacesAndNewlines) }
+        if ((albumArtistName).trimmingCharacters(in: .whitespacesAndNewlines)) != (artist.albums.first?.tracks.first?.albumArtist ?? artist.name) { edit.albumArtist = (albumArtistName).trimmingCharacters(in: .whitespacesAndNewlines) }
+        return edit
+    }
+    private var metadataChanged: Bool {
+        let edit = changes
+        return edit.artist != nil || edit.albumArtist != nil
+    }
+
     private var canSave: Bool {
         !artistName.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
             && !albumArtistName.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
@@ -1008,6 +1048,12 @@ struct ArtistMetadataEditorSheet: View {
     var body: some View {
         NavigationStack {
             Form {
+                if metadataChanged {
+                    Section {
+                        Toggle("Also write changed names to song files", isOn: $writeTags)
+                        Text("Artwork stays in MeiKyo. Only changed metadata can be written to song files.").font(.caption)
+                    }.listRowBackground(MeiKyoMenuStyle.row)
+                }
                 Section(
                     content: {
                         MetadataTextField(
@@ -1025,7 +1071,7 @@ struct ArtistMetadataEditorSheet: View {
                         Text("Artist and Album Artist").foregroundStyle(.tint)
                     },
                     footer: {
-                        Text("These names are written to every file represented by this artist entry.").foregroundStyle(.white.opacity(0.82))
+                        Text("Name changes apply to every track in this artist entry.").foregroundStyle(.white.opacity(0.82))
                     }
                 )
                 .listRowBackground(MeiKyoMenuStyle.row)
@@ -1155,14 +1201,9 @@ struct ArtistMetadataEditorSheet: View {
                 }
                 ToolbarItem(placement: .confirmationAction) {
                     Button("Save") {
-                        library.updateArtistMetadataInBackground(
-                            artist: artist,
-                            name: artistName,
-                            albumArtist: albumArtistName,
-                            artworkData: artworkData,
-                            replaceArtwork: replaceArtwork,
-                            clearArtworkOverride: clearArtworkOverride
-                        )
+                        library.saveEdits(ids: Set(artist.albums.flatMap(\.tracks).map(\.id)), scope: .artist(artist),
+                                          patch: changes, write: writeTags && metadataChanged,
+                                          replaceArt: replaceArtwork || clearArtworkOverride, art: clearArtworkOverride ? nil : artworkData)
                         dismiss()
                     }
                     .disabled(!canSave)

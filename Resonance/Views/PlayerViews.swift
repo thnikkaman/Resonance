@@ -298,15 +298,11 @@ struct NowPlayingView: View {
     guard let track = player.currentTrack else { return }
 
     if track.isRemote {
-      let remoteTrack = remote.tracks.first(where: { $0.id == track.id })
-        ?? remote.albums.flatMap(\.tracks).first(where: { $0.id == track.id })
-      let album = remote.albums.first { candidate in
-        if let remoteTrack {
-          return candidate.tracks.contains(where: { $0.id == remoteTrack.id })
-        }
-        return candidate.title.localizedCaseInsensitiveCompare(track.album) == .orderedSame
-          && candidate.artist.localizedCaseInsensitiveCompare(track.albumArtist) == .orderedSame
-      }
+      let matching = remote.albums.filter { SongKey.normalized($0.title) == SongKey.normalized(track.album) }
+      let owner = SongKey.normalized(track.albumArtist.isEmpty ? track.artist : track.albumArtist)
+      let owners = matching.filter { SongKey.normalized($0.artist) == owner }
+      let album = matching.first { $0.tracks.contains(where: { $0.id == track.id }) }
+        ?? (owners.count == 1 ? owners.first : nil)
 
       guard let album else {
         ResonanceDiagnostics.shared.recordDeferred(

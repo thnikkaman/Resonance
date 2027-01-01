@@ -60,7 +60,7 @@ struct AlbumDetailView: View {
             id: album.id,
             title: tracks.first?.album ?? album.title,
             artist: tracks.first?.albumArtist ?? album.artist,
-            tracks: tracks
+            tracks: tracks, coverOverride: tracks.first.flatMap { library.albumCover($0) }
         )
     }
 
@@ -317,16 +317,7 @@ struct AlbumDetailView: View {
                     library.applyArtworkToApp(forAlbumTrackIDs: liveAlbum.tracks.map(\.id), data: data)
                 },
                 onSaveToFiles: { data in
-                    library.updateAlbumMetadataInBackground(
-                        trackIDs: liveAlbum.tracks.map(\.id),
-                        album: liveAlbum.title,
-                        artist: liveAlbum.tracks.first?.artist ?? liveAlbum.artist,
-                        albumArtist: liveAlbum.artist,
-                        discNumber: nil,
-                        releaseYear: liveAlbum.releaseYear,
-                        artworkData: data,
-                        replaceArtwork: true
-                    )
+                    library.applyArtworkToApp(forAlbumTrackIDs: liveAlbum.tracks.map(\.id), data: data)
                     return nil
                 }
             )
