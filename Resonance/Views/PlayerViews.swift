@@ -461,6 +461,7 @@ private struct VolumeSlider: View {
 }
 
 private struct NowPlayingTrackMetadata: View {
+  @State private var radio:RadioRequest?
   @EnvironmentObject private var player: PlayerController
   @EnvironmentObject private var settings: AppSettings
   let onHorizontalTabSwipeChanged: (CGFloat, CGFloat) -> Void
@@ -482,6 +483,17 @@ private struct NowPlayingTrackMetadata: View {
           .font(.title2.bold())
           .lineLimit(1)
           .foregroundStyle(settings.textAccentColor)
+          .contextMenu {
+            if let track = player.currentTrack {
+              if !player.isCurrentAudiobook && !RadioArtist.isBook(track.genre ?? "") {
+                Button { radio = RadioRequest(seed:track.artist) } label: {
+                  Label("Start Artist Radio",systemImage:"antenna.radiowaves.left.and.right")
+                }
+              }
+              SmartRating(track:track)
+            }
+          }
+          .modifier(RadioLaunch(request:$radio))
         Text(
           player.currentTrack.map { "\($0.artist) — \($0.album)" }
             ?? "Choose music from your library"
@@ -1431,12 +1443,20 @@ private struct PlaybackBookmarksView: View {
 }
 
 struct PlaybackQueueView: View {
+  @State private var radio:RadioRequest?
   @Environment(\.dismiss) private var dismiss
   @EnvironmentObject private var player: PlayerController
 
   var body: some View {
     NavigationStack {
       List {
+        if let seed = player.radioSeed {
+          HStack {
+            Button("Edit Radio") { radio = RadioRequest(seed:seed,edit:true,session:player.radioSession) }
+            Spacer()
+            Button("End Radio") { player.endRadio() }
+          }.buttonStyle(.bordered).listRowBackground(MeiKyoMenuStyle.row)
+        }
         if let current = player.currentTrack {
           Section("Now Playing") {
             queueRow(current, isCurrent: true)
@@ -1452,9 +1472,9 @@ struct PlaybackQueueView: View {
               description: Text("Choose an album or song to create a new playback queue.")
             )
           } else {
-            ForEach(player.upcomingTracks) { track in
+            ForEach(Array(player.upcomingTracks.enumerated()),id:\.offset) { offset, track in
               Button {
-                player.playQueueItem(track)
+                player.playUpcoming(offset)
               } label: {
                 queueRow(track, isCurrent: false)
               }
@@ -1473,7 +1493,8 @@ struct PlaybackQueueView: View {
         .listRowBackground(MeiKyoMenuStyle.row)
       }
       .modifier(MeiKyoMenuStyle())
-      .navigationTitle("Playback Queue")
+      .modifier(RadioLaunch(request:$radio))
+      .navigationTitle(player.radioSeed.map(radioTitle) ?? String(localized:"Playback Queue"))
       .navigationBarTitleDisplayMode(.inline)
       .toolbar {
         ToolbarItem(placement: .topBarLeading) {

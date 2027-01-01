@@ -395,6 +395,98 @@ struct RadioArtist: Identifiable, Sendable {
     }
 }
 
+enum RadioLevel: Int, Codable, Sendable { case excluded, included, preferred }
+
+struct RadioChoice: Codable, Identifiable, Equatable, Sendable {
+    let name: String
+    var level: RadioLevel
+    var id: String { RadioArtist.key(name) }
+}
+
+struct RadioStation: Codable, Sendable {
+    var choices: [RadioChoice]
+    static func key(_ name:String) -> String { "radio_station_v1." + RadioArtist.key(name) }
+    static func saved(_ seed:String, defaults:UserDefaults = .standard) -> Self? {
+        guard let data = defaults.data(forKey:key(seed)) else { return nil }
+        return try? JSONDecoder().decode(Self.self,from:data)
+    }
+    func save(_ seed:String, defaults:UserDefaults = .standard) {
+        if let data = try? JSONEncoder().encode(self) { defaults.set(data,forKey:Self.key(seed)) }
+    }
+    static var discovery:Int { UserDefaults.standard.object(forKey:"radio_discovery") as? Int ?? 1 }
+    mutating func put(_ name:String, level:RadioLevel? = nil) {
+        let id = RadioArtist.key(name)
+        if let i = choices.firstIndex(where:{ $0.id == id }) {
+            choices[i].level = level ?? (choices[i].level == .preferred ? .preferred : .included)
+        } else { choices.append(RadioChoice(name:name,level:level ?? .included)) }
+    }
+
+    static func recommendations(_ seed:String, snapshot:SmartSnapshot) throws -> [RadioChoice] {
+        let key = RadioArtist.key(seed)
+        var names = [String:String](), counts = [String:[String:Int]](), genres = [String:Int]()
+        var reach = [String:Int]()
+        for row in try snapshot.rows(source:0,mixing:true) {
+            try Task.checkCancellation()
+            guard !row.book, !row.genres.contains(where:RadioArtist.isBook) else { continue }
+            let artist = RadioArtist.key(row.track.artist)
+            let matches = artist == key || RadioArtist.key(row.track.albumArtist) == key
+            for genre in Set(row.genres.map(SongKey.normalized)) where !genre.isEmpty && genre != "unknown" {
+                if matches { genres[genre,default:0] += 1 }
+                guard !artist.isEmpty else { continue }
+                if counts[artist]?[genre] == nil { reach[genre,default:0] += 1 }
+                counts[artist,default:[:]][genre,default:0] += 1
+                if names[artist] == nil { names[artist] = row.track.artist }
+            }
+        }
+        var scores = [(String,Double)]()
+        for (artist,tags) in counts where artist != key {
+            try Task.checkCancellation()
+            let total = Double(tags.values.reduce(0,+)+2)
+            var score = 0.0
+            for tag in tags.keys.sorted() {
+                if let amount = genres[tag] {
+                    score += sqrt(Double(amount)*Double(tags[tag] ?? 0)/total)/log1p(Double(reach[tag] ?? 1))
+                }
+            }
+            if score > 0 { scores.append((artist,score)) }
+        }
+        scores.sort { $0.1 == $1.1 ? $0.0 < $1.0 : $0.1 > $1.1 }
+        return [RadioChoice(name:seed,level:.preferred)] + scores.map { RadioChoice(name:names[$0.0] ?? $0.0,level:.included) }
+    }
+}
+
+struct RadioPlan: Sendable {
+    let tracks: [Track]
+    var pool: [Track]
+    mutating func refill(_ recent:[Track],excluding blocked:Set<UUID> = []) throws -> [Track] {
+        var last = [UUID:Int]()
+        for (i,t) in recent.suffix(80).enumerated() { last[t.id] = i }
+        var result = [Track](), used = blocked
+        var prior = recent.last
+        while result.count < 20 {
+            try Task.checkCancellation()
+            var best:Int?, rank = Int.max
+            let artist = prior.map { RadioArtist.key($0.artist) }
+            for (i,t) in pool.enumerated() where !used.contains(t.id) && t.id != prior?.id {
+                let order = (last[t.id] ?? -1) + 1
+                if order * 2 >= rank { continue }
+                let score = order * 2 + (RadioArtist.key(t.artist) == artist ? 1 : 0)
+                if score < rank { rank = score; best = i }
+                if score == 0 { break }
+            }
+            guard let best else { break }
+            let next = pool[best]
+            result.append(next)
+            used.insert(next.id)
+            prior = next
+        }
+        used.subtract(blocked)
+        pool.removeAll { used.contains($0.id) }
+        pool.append(contentsOf:result)
+        return result
+    }
+}
+
 enum MixKind: Int, CaseIterable, Codable, Sendable {
     case daily, onRepeat, rediscover, deep, hidden, favorites, radio
 }
@@ -440,6 +532,13 @@ struct PersonalizedMix: Hashable, Codable, Sendable {
     }
 
     func select(_ snapshot: SmartSnapshot, variation: Int, now: Date, zone: TimeZone = .current) throws -> [Track] {
+        let saved = kind == .radio ? RadioStation.saved(seedArtist) : nil
+        return try plan(snapshot,variation:variation,now:now,zone:zone,station:saved).tracks
+    }
+
+    func plan(_ snapshot:SmartSnapshot, variation:Int, now:Date, zone:TimeZone = .current,
+              station:RadioStation?, discovery:Int = RadioStation.discovery) throws -> RadioPlan {
+        let levels = Dictionary((station?.choices ?? []).map { ($0.id,$0.level) },uniquingKeysWith:{ _,b in b })
         // Keep both sources until their preference signals have been combined.
         var seen = Set<String>(), copies = [SongKey:[Int]](), songs = [Song]()
         var localIDs = [UUID:Int]()
@@ -507,8 +606,17 @@ struct PersonalizedMix: Hashable, Codable, Sendable {
                 guard s.favorite || s.stars >= 4 else { continue }
                 weight = 1 + s.preference
             case .radio:
-                guard s.artist == seed || related.contains(s.genre) else { continue }
-                weight = s.artist == seed ? 5 : 1 + s.preference / 4
+                if station != nil {
+                    let fallback = RadioArtist.key(s.track.albumArtist) == seed ? levels[seed] : nil
+                    guard let level = levels[s.artist] ?? fallback, level != .excluded else { continue }
+                    var value = (level == .preferred ? 3.0 : 1.0) * (1 + s.preference / 4)
+                    if discovery == 0 { value *= 1 + s.preference + (s.plays > 0 ? 3 : 0) }
+                    if discovery == 2 { value *= s.plays == 0 && s.stars == 0 && !s.favorite ? 5 : 0.5 }
+                    weight = value * (age < 1 ? 0.5 : 1)
+                } else {
+                    guard s.artist == seed || related.contains(s.genre) else { continue }
+                    weight = s.artist == seed ? 5 : 1 + s.preference / 4
+                }
             case .daily:
                 weight = (affinity + (s.plays == 0 ? 2 : s.preference)) * (age < 1 ? 0.5 : 1)
             }
@@ -536,6 +644,7 @@ struct PersonalizedMix: Hashable, Codable, Sendable {
             counts[pick.artist,default:0] += 1
             result.append(pick.track)
         }
-        return result
+        let pool = station == nil ? [] : ranked.map { songs[$0.index].track } + result
+        return RadioPlan(tracks:result,pool:pool)
     }
 }

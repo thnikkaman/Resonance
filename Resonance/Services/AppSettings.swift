@@ -333,6 +333,8 @@ final class AppSettings: ObservableObject {
     @AppStorage("replayGainMode") var replayGainMode: ReplayGainMode = .off
     @AppStorage("resumePlaybackAfterAudioChange") var resumePlaybackAfterAudioChange = true
     @AppStorage("preloadNextTrack") var preloadNextTrack = true
+    @AppStorage("radio_continuous") var continuousRadio = true
+    @AppStorage("radio_discovery") var radioDiscovery = 1
     @AppStorage("crossfade_enabled") var crossfadeEnabled = false
     @AppStorage("crossfade_duration") var crossfadeDuration = 5
     @AppStorage("crossfade_on_skip") var crossfadeOnSkip = false

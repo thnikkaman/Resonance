@@ -234,6 +234,7 @@ private struct SmartRuleEditor: View {
 private struct SmartResults: View {
     @State var list: SmartList
     var mix: PersonalizedMix? = nil
+    @State private var rotation:RadioPlan?
     @State private var variation = 0
     @EnvironmentObject private var navigation:ResonanceLayerNavigation
     @Environment(\.dismiss) private var dismiss
@@ -263,7 +264,11 @@ private struct SmartResults: View {
                     else {
                         HStack {
                             Button("Play") { play(rows[0], in:rows) }
-                            Button("Shuffle") { player.shuffleAndPlay(rows) }
+                            Button("Shuffle") {
+                                if let rotation, let mix, let first = rows.randomElement() {
+                                    player.startRadio(mix.seedArtist,plan:rotation,at:first,shuffle:true)
+                                } else { player.shuffleAndPlay(rows) }
+                            }
                             Button("Add to Queue") { player.addToQueue(rows) }
                         }.buttonStyle(.bordered)
                     }
@@ -329,6 +334,7 @@ private struct SmartResults: View {
             }))
             .task(id:request) {
                 guard rows == nil else { return }
+                if mix?.kind == .radio { await remote.prepareOfflineIndex(settings) }
                 let snapshot = store.snapshot(library,remote,player)
                 let generation = request
                 let definition = list
@@ -336,9 +342,10 @@ private struct SmartResults: View {
                 let currentMix = mix, currentVariation = variation, now = Date()
                 let worker = Task.detached(priority:.userInitiated) {
                     if let currentMix {
-                        return try currentMix.select(snapshot,variation:currentVariation,now:now)
+                        let station = currentMix.kind == .radio ? RadioStation.saved(currentMix.seedArtist) : nil
+                        return try currentMix.plan(snapshot,variation:currentVariation,now:now,station:station)
                     }
-                    return try definition.evaluate(snapshot.rows(source:definition.source),now:now)
+                    return RadioPlan(tracks:try definition.evaluate(snapshot.rows(source:definition.source),now:now),pool:[])
                 }
                 let output = await withTaskCancellationHandler { try? await worker.value } onCancel: { worker.cancel() }
                 guard !Task.isCancelled, request == generation, let output else { return }
@@ -346,7 +353,8 @@ private struct SmartResults: View {
                       (list.source == 1 || (remoteRevision == remote.browseRevisionForViews && snapshot.scope == remote.smartScope))
                 else { changed = true; return }
                 scope = snapshot.scope
-                rows = output
+                rotation = mix?.kind == .radio ? output : nil
+                rows = output.tracks
             }
             .onChange(of:remote.smartScope) { _,new in
                 if list.source != 1 && rows != nil && new != scope { changed = true }
@@ -356,7 +364,10 @@ private struct SmartResults: View {
             }
             .onDisappear { tools?.cancel() }
     }
-    private func play(_ track: Track,in tracks:[Track]) { player.play(track,in:tracks) }
+    private func play(_ track: Track,in tracks:[Track]) {
+        if let rotation, let mix { player.startRadio(mix.seedArtist,plan:rotation,at:track) }
+        else { player.play(track,in:tracks) }
+    }
     private func refresh() { changed = false; rows = nil; request = UUID() }
     private func run(_ streaming:Bool) {
         progress = String(localized:"Finding matching tracks…")
@@ -447,18 +458,23 @@ private struct MixClearance: ViewModifier {
 struct MixNavigation: ViewModifier {
     @Binding var showingRadio: Bool
     @State private var selected: String?
+    @State private var setup: RadioRequest?
     @State private var destination: PersonalizedMix?
 
     func body(content: Content) -> some View {
         content.modifier(MixClearance())
             .sheet(isPresented:$showingRadio,onDismiss:{
-                if let selected { destination = PersonalizedMix(kind:.radio,seedArtist:selected) }
+                if let selected {
+                    if RadioStation.saved(selected) != nil { destination = PersonalizedMix(kind:.radio,seedArtist:selected) }
+                    else { setup = RadioRequest(seed:selected,edit:true) }
+                }
                 selected = nil
             }) {
                 RadioPicker { selected = $0 }
                     .presentationDetents([.height(520),.large])
                     .presentationBackground(MeiKyoMenuStyle.surface)
             }
+            .modifier(RadioLaunch(request:$setup))
             .navigationDestination(item:$destination) { mix in
                 SmartResults(list:SmartList(),mix:mix)
             }
@@ -469,9 +485,12 @@ private struct RadioPicker: View {
     @EnvironmentObject private var library: LibraryStore
     @EnvironmentObject private var remote: RemoteLibraryStore
     @Environment(\.dismiss) private var dismiss
+    @EnvironmentObject private var radioPlayer:PlayerController
+    @EnvironmentObject private var pickerSettings:AppSettings
     @State private var artists: [RadioArtist]?
     @State private var query = ""
     @FocusState private var focused: Bool
+    var adding = false
     let choose: (String) -> Void
 
     private struct Revision: Hashable {
@@ -484,7 +503,7 @@ private struct RadioPicker: View {
     }
     var body: some View {
         VStack(spacing:12) {
-            Text(verbatim:MixKind.radio.name).font(.headline)
+            Text(verbatim:adding ? String(localized:"Add Artists") : MixKind.radio.name).font(.headline)
             HStack {
                 TextField("Search artists",text:$query)
                     .focused($focused).autocorrectionDisabled().textInputAutocapitalization(.never)
@@ -525,9 +544,11 @@ private struct RadioPicker: View {
         .padding(16).foregroundStyle(.white).tint(.white).buttonStyle(.plain)
         .task(id:revision) {
             artists = nil
-            let current = revision, local = library.tracks, streaming = remote.tracks
+            await remote.prepareOfflineIndex(pickerSettings)
+            let current = revision, snapshot = radioPlayer.smartLists.snapshot(library,remote,radioPlayer)
             let worker = Task.detached(priority:.userInitiated) {
-                try RadioArtist.index(local:local,remote:streaming)
+                let music = try snapshot.rows(source:0,mixing:true).filter { !$0.book && !$0.genres.contains(where:RadioArtist.isBook) }
+                return try RadioArtist.index(local:music.map(\.track),remote:[])
             }
             let result = await withTaskCancellationHandler { try? await worker.value } onCancel: { worker.cancel() }
             guard !Task.isCancelled, current == revision else { return }
@@ -688,5 +709,220 @@ struct RatingPresentation: ViewModifier {
                 }
             }
         }
+    }
+}
+
+struct RadioRequest: Identifiable {
+    let id = UUID()
+    let seed:String
+    var edit = false
+    var session:UUID?
+    var remoteArtist:RemoteArtist?
+}
+
+func radioTitle(_ seed:String) -> String {
+    String(format:String(localized:"%1$@ Radio"),seed)
+}
+
+struct ArtistRadioButton: View {
+    let seed:String
+    var remoteArtist:RemoteArtist?
+    @EnvironmentObject private var settings:AppSettings
+    @State private var request:RadioRequest?
+    var body:some View {
+        ResonanceHeroMenuLabel(title:"Radio",systemImage:"antenna.radiowaves.left.and.right",tint:settings.accentColor,prominent:false)
+        .gesture(LongPressGesture(minimumDuration:0.45).exclusively(before:TapGesture()).onEnded { action in
+            switch action {
+            case .first: edit()
+            case .second: start()
+            }
+        })
+        .accessibilityElement(children:.ignore)
+        .accessibilityLabel("Radio")
+        .accessibilityAddTraits(.isButton)
+        .accessibilityAction { start() }
+        .accessibilityAction(named:"Edit Radio") { edit() }
+        .modifier(RadioLaunch(request:$request))
+    }
+    private func start() { request = RadioRequest(seed:seed,remoteArtist:remoteArtist) }
+    private func edit() { request = RadioRequest(seed:seed,edit:true,remoteArtist:remoteArtist) }
+}
+
+struct RadioLaunch: ViewModifier {
+    @Binding var request:RadioRequest?
+    @State private var editor:RadioRequest?
+    @EnvironmentObject private var player:PlayerController
+    @EnvironmentObject private var library:LibraryStore
+    @EnvironmentObject private var remote:RemoteLibraryStore
+    @EnvironmentObject private var settings:AppSettings
+    func body(content:Content) -> some View {
+        content.sheet(item:$editor) { item in
+            RadioEditor(item:item).presentationBackground(.clear)
+        }.task(id:request?.id) {
+            guard let item = request else { return }
+            defer { if request?.id == item.id { request = nil } }
+            let scope = remote.offlineScope(settings)
+            let token = player.radioSession
+            await remote.prepareOfflineIndex(settings)
+            if let artist = item.remoteArtist { await remote.prepareRadioArtist(artist,settings:settings) }
+            guard !Task.isCancelled, scope == remote.offlineScope(settings) else { return }
+            guard !item.edit, let saved = RadioStation.saved(item.seed) else { editor = item; return }
+            let snapshot = player.smartLists.snapshot(library,remote,player)
+            let mix = PersonalizedMix(kind:.radio,seedArtist:item.seed)
+            let worker = Task.detached(priority:.userInitiated) {
+                try mix.plan(snapshot,variation:Int.random(in:1...Int.max),now:Date(),station:saved)
+            }
+            let result = await withTaskCancellationHandler { try? await worker.value } onCancel: { worker.cancel() }
+            guard !Task.isCancelled, token == player.radioSession, scope == remote.offlineScope(settings) else { return }
+            if let result, let first = result.tracks.first { player.startRadio(item.seed,plan:result,at:first) }
+            else { editor = item }
+        }
+    }
+}
+
+private extension RadioLevel {
+    var label:LocalizedStringKey {
+        switch self {
+        case .preferred: "Preferred"
+        case .included: "Included"
+        case .excluded: "Excluded"
+        }
+    }
+}
+
+private struct RadioEditor:View {
+    let item:RadioRequest
+    @Environment(\.dismiss) private var dismiss
+    @EnvironmentObject private var player:PlayerController
+    @EnvironmentObject private var library:LibraryStore
+    @EnvironmentObject private var remote:RemoteLibraryStore
+    @EnvironmentObject private var settings:AppSettings
+    @State private var draft = RadioStation(choices:[])
+    @State private var recommendations:[RadioChoice]?
+    @State private var adding = false
+    @State private var target:RadioChoice?
+    @State private var reset = false
+    @State private var invalid = false
+    @State private var saving = false
+    @State private var scrollID:String?
+    private let teal = Color(red:0,green:0.4,blue:0.6)
+    private var suggestions:[RadioChoice] {
+        let known = Set(draft.choices.map(\.id))
+        return Array((recommendations ?? []).lazy.filter { !known.contains($0.id) }.prefix(12))
+    }
+    private func row(_ choice:RadioChoice, suggestion:Bool = false) -> some View {
+        Button { target = choice } label: {
+            HStack {
+                Text(verbatim:choice.name).multilineTextAlignment(.leading)
+                Spacer()
+                if suggestion { Image(systemName:"plus").accessibilityLabel("Add Artists") }
+                else {
+                    Text(choice.level.label).font(.caption.bold()).padding(.horizontal,10).padding(.vertical,7)
+                        .foregroundStyle(choice.level == .preferred ? teal : .white)
+                        .background(choice.level == .preferred ? Color.white :
+                            choice.level == .included ? Color(red:0,green:0.52,blue:0.8) : Color(red:0,green:0.22,blue:0.34),in:Capsule())
+                }
+            }.frame(minHeight:46).contentShape(Rectangle())
+        }.id(choice.id)
+    }
+    private func add(_ name:String,level:RadioLevel? = nil) {
+        draft.put(name,level:level)
+        invalid = false
+        scrollID = RadioArtist.key(name)
+    }
+    private var list:some View {
+        ScrollViewReader { proxy in
+            ScrollView {
+                LazyVStack(alignment:.leading,spacing:6) {
+                    Text("Choose which artists belong in this station.")
+                    Text("Tap an artist to change how often they play.").font(.callout)
+                    ForEach(draft.choices) { choice in row(choice) }
+                    if !suggestions.isEmpty {
+                        Text("Suggestions").font(.headline).padding(.top,10)
+                        ForEach(suggestions) { choice in row(choice,suggestion:true) }
+                    }
+                    Button("Reset Recommendations") { reset = true }.frame(minHeight:44)
+                }
+            }.onChange(of:scrollID) { _,id in
+                if let id { withAnimation { proxy.scrollTo(id,anchor:.center) }; scrollID = nil }
+            }
+        }
+    }
+    var body:some View {
+        VStack(spacing:8) {
+            Text(verbatim:radioTitle(item.seed)).font(.title2.bold()).multilineTextAlignment(.center)
+            if recommendations == nil { ProgressView().frame(maxHeight:.infinity) }
+            else {
+                list
+                if invalid { Text("Choose at least one artist with playable music.").accessibilityAddTraits(.isStaticText) }
+                Button("Add Artists") { adding = true }.frame(minHeight:44)
+                Button { saving = true } label: {
+                    Text(item.session == nil ? LocalizedStringKey("Save & Play Radio") : "Save Changes")
+                        .bold().foregroundStyle(teal).frame(maxWidth:.infinity,minHeight:48)
+                        .background(.white,in:RoundedRectangle(cornerRadius:14))
+                }
+            }
+            Button("Cancel") { dismiss() }.frame(minHeight:44)
+        }.disabled(saving).buttonStyle(.plain).foregroundStyle(.white).tint(.white)
+            .padding(18).background(teal,in:RoundedRectangle(cornerRadius:24))
+            .overlay(RoundedRectangle(cornerRadius:24).stroke(.white,lineWidth:1)).padding(10)
+            .sheet(isPresented:$adding) {
+                RadioPicker(adding:true) { add($0) }.presentationBackground(teal)
+            }
+            .sheet(item:$target) { choice in
+                VStack {
+                    Text(verbatim:choice.name).font(.headline)
+                    ForEach([RadioLevel.preferred,.included,.excluded],id:\.rawValue) { level in
+                        let selected = draft.choices.first(where:{ $0.id == choice.id })?.level == level
+                        Button { add(choice.name,level:level); target = nil } label: {
+                            HStack {
+                                Text(level.label)
+                                Spacer()
+                                if selected { Image(systemName:"checkmark") }
+                            }.frame(minHeight:48).contentShape(Rectangle())
+                        }.accessibilityAddTraits(selected ? .isSelected : [])
+                    }
+                    Button("Cancel") { target = nil }.frame(minHeight:44)
+                }.buttonStyle(.plain).padding(24).foregroundStyle(.white)
+                    .presentationBackground(teal).presentationDetents([.medium,.large])
+            }
+            .alert("Reset this list to the original recommendations? Changes take effect when you save.",isPresented:$reset) {
+                Button("Reset Recommendations") {
+                    draft = RadioStation(choices:Array((recommendations ?? []).prefix(7)))
+                    invalid = false
+                }
+                Button("Cancel",role:.cancel) {}
+            }
+            .task {
+                let snapshot = player.smartLists.snapshot(library,remote,player), seed = item.seed
+                let worker = Task.detached(priority:.userInitiated) { try RadioStation.recommendations(seed,snapshot:snapshot) }
+                let rows = await withTaskCancellationHandler { try? await worker.value } onCancel: { worker.cancel() }
+                guard !Task.isCancelled, let rows else { return }
+                recommendations = rows
+                draft = RadioStation.saved(seed) ?? RadioStation(choices:Array(rows.prefix(7)))
+            }
+            .task(id:saving) { if saving { await save() } }
+    }
+
+    private func save() async {
+        defer { saving = false }
+        let snapshot = player.smartLists.snapshot(library,remote,player), station = draft
+        let mix = PersonalizedMix(kind:.radio,seedArtist:item.seed)
+        let scope = remote.offlineScope(settings)
+        let worker = Task.detached(priority:.userInitiated) {
+            try mix.plan(snapshot,variation:Int.random(in:1...Int.max),now:Date(),station:station)
+        }
+        let plan = await withTaskCancellationHandler { try? await worker.value } onCancel: { worker.cancel() }
+        guard !Task.isCancelled, scope == remote.offlineScope(settings) else { return }
+        guard let plan, let first = plan.tracks.first else { invalid = true; return }
+        if let session = item.session {
+            while player.radioSession == session && player.radioTransitioning {
+                try? await Task.sleep(for:.milliseconds(150))
+                guard !Task.isCancelled else { return }
+            }
+            guard player.updateRadio(plan,session:session) else { dismiss(); return }
+        } else { player.startRadio(item.seed,plan:plan,at:first) }
+        station.save(item.seed)
+        dismiss()
     }
 }

@@ -128,7 +128,114 @@ final class PlayerController: NSObject, ObservableObject {
   @Published private(set) var queue: [Track] = [] {
     didSet { artworkSourceRevision &+= 1 }
   }
-  @Published private(set) var currentQueueIndex = 0
+  @Published private(set) var currentQueueIndex = 0 {
+    didSet { if radioSeed != nil && oldValue != currentQueueIndex { scheduleRadio() } }
+  }
+  @Published private(set) var radioSeed: String?
+  private(set) var radioSession = UUID()
+  private var rotation = RadioPlan(tracks:[],pool:[])
+  private var generated = [Bool]()
+  private var radioWork: Task<Void,Never>?
+  private var radioToken = UUID()
+
+  var radioTransitioning:Bool { overlapIndex != nil && !overlapPromoted }
+
+  func endRadio() {
+    guard radioSeed != nil else { return }
+    radioWork?.cancel()
+    radioWork = nil
+    radioToken = UUID()
+    radioSession = UUID()
+    radioSeed = nil
+    rotation = RadioPlan(tracks:[],pool:[])
+    generated = []
+    sourceQueue = queue
+  }
+
+  func startRadio(_ seed:String, plan:RadioPlan, at track:Track, shuffle:Bool = false) {
+    guard !plan.tracks.isEmpty else { return }
+    shuffleEnabled = shuffle
+    play(track,in:plan.tracks)
+    radioSession = UUID()
+    radioSeed = seed
+    rotation = plan
+    generated = Array(repeating:true,count:queue.count)
+    scheduleRadio()
+  }
+
+  func updateRadio(_ plan:RadioPlan, session:UUID) -> Bool {
+    guard session == radioSession, radioSeed != nil, queue.indices.contains(currentQueueIndex),
+          generated.count == queue.count, overlapIndex == nil || overlapPromoted else { return false }
+    let cut = currentQueueIndex + 1
+    let manual = queue.indices.dropFirst(cut).filter { !generated[$0] }.map { queue[$0] }
+    let blocked = Set(manual.map(\.id) + [queue[currentQueueIndex].id])
+    let fresh = plan.tracks.filter { !blocked.contains($0.id) }
+    let next = Array(queue.prefix(cut)) + manual + fresh
+    generated = Array(generated.prefix(cut)) + Array(repeating:false,count:manual.count)
+      + Array(repeating:true,count:fresh.count)
+    rotation = plan
+    radioSession = UUID()
+    queue = next
+    sourceQueue = queue
+    // Do not call refreshPreloadedTrackAfterQueueChange, which reloads the playing file.
+    if activeBackend == .remote { refreshRemotePreloadAfterQueueChange() }
+    if activeBackend == .gapless && next.dropFirst(cut).first?.id != preloadedTrackID {
+      stagedIndex = nil
+      preloadedTrackID = nil
+      preloadedTrackTitle = nil
+      if let t = next.dropFirst(cut).first, canFade(to:t),
+         let url = playbackURL(for:t), url.isFileURL { _ = stageFade(t,url:url,index:cut) }
+    }
+    updateNowPlaying()
+    scheduleRadio(excluding:blocked)
+    return true
+  }
+
+  private var continuesRadio: Bool {
+    UserDefaults.standard.object(forKey:"radio_continuous") as? Bool ?? true
+  }
+
+  func scheduleRadio(excluding blocked:Set<UUID> = []) {
+    guard radioSeed != nil else { return }
+    radioWork?.cancel()
+    let token = UUID()
+    radioToken = token
+    let previous = radioWork
+    radioWork = Task { [weak self] in
+      await previous?.value
+      guard let self, !Task.isCancelled, token == radioToken, generated.count == queue.count else { return }
+      if currentQueueIndex > 80 && overlapIndex == nil {
+        let n = currentQueueIndex - 80
+        queue.removeFirst(n)
+        generated.removeFirst(n)
+        sourceQueue = queue
+        stagedIndex = stagedIndex.map { $0 - n }
+        currentQueueIndex = 80
+        return
+      }
+      guard continuesRadio, queue.count - currentQueueIndex <= 6 else { return }
+      let recent = Array(queue.suffix(80)), pool = rotation
+      let worker = Task.detached(priority:.utility) {
+        var copy = pool
+        let additions = try copy.refill(recent,excluding:blocked)
+        return (copy,additions)
+      }
+      let output = await withTaskCancellationHandler { try? await worker.value } onCancel: { worker.cancel() }
+      guard !Task.isCancelled, token == radioToken, continuesRadio, queue.count - currentQueueIndex <= 6,
+            let (copy, additions) = output, !additions.isEmpty else { return }
+      rotation = copy
+      generated.append(contentsOf:Array(repeating:true,count:additions.count))
+      queue.append(contentsOf:additions)
+      sourceQueue = queue
+      updateNowPlaying()
+    }
+  }
+
+  func playUpcoming(_ offset:Int) {
+    let index = currentQueueIndex + offset + 1
+    guard queue.indices.contains(index) else { return }
+    _ = loadAndPlay(queue[index],at:index)
+  }
   @Published var shuffleEnabled = false
   @Published var repeatMode: RepeatMode = .off
   var fetchLocalGain: (@MainActor (URL) async -> ReplayGainTags)?
@@ -677,6 +784,8 @@ final class PlayerController: NSObject, ObservableObject {
     presentsNowPlaying: Bool = true
   ) {
     guard tracks.contains(track) else { return }
+    endRadio()
+    radioSession = UUID()
     if presentsNowPlaying {
       requestNowPlayingPresentation()
     }
@@ -725,7 +834,12 @@ final class PlayerController: NSObject, ObservableObject {
     let requestedIDs = Set(requested.map(\.id))
     let played = Array(queue.prefix(currentQueueIndex + 1))
     let remaining = queue.dropFirst(currentQueueIndex + 1).filter { !requestedIDs.contains($0.id) }
+    if radioSeed != nil {
+      let kept = queue.indices.dropFirst(played.count).filter { !requestedIDs.contains(queue[$0].id) }
+      generated = Array(generated.prefix(played.count)) + Array(repeating:false,count:requested.count) + kept.map { generated[$0] }
+    }
     queue = played + requested + remaining
+    scheduleRadio()
 
     sourceQueue.removeAll { requestedIDs.contains($0.id) }
     if let currentTrack,
@@ -753,9 +867,11 @@ final class PlayerController: NSObject, ObservableObject {
     }
 
     let queuedIDs = Set(queue.map(\.id))
-    let additions = requested.filter { !queuedIDs.contains($0.id) }
+    let additions = radioSeed == nil ? requested.filter { !queuedIDs.contains($0.id) } : requested
     guard !additions.isEmpty else { return }
+    if radioSeed != nil { generated.append(contentsOf:Array(repeating:false,count:additions.count)) }
     queue.append(contentsOf: additions)
+    scheduleRadio()
 
     let sourceIDs = Set(sourceQueue.map(\.id))
     sourceQueue.append(contentsOf: additions.filter { !sourceIDs.contains($0.id) })
@@ -964,7 +1080,15 @@ final class PlayerController: NSObject, ObservableObject {
     shuffleEnabled.toggle()
     guard let currentTrack else { return }
 
-    if shuffleEnabled {
+    if radioSeed != nil {
+      if shuffleEnabled {
+        let order = Array(queue.indices.prefix(currentQueueIndex + 1)) + queue.indices.dropFirst(currentQueueIndex + 1).shuffled()
+        generated = order.map { generated[$0] }
+        queue = order.map { queue[$0] }
+        sourceQueue = queue
+        scheduleRadio()
+      }
+    } else if shuffleEnabled {
       let alreadyPlayed = Array(queue.prefix(currentQueueIndex + 1))
       let upcoming = Array(queue.dropFirst(currentQueueIndex + 1)).shuffled()
       queue = alreadyPlayed + upcoming
@@ -995,8 +1119,10 @@ final class PlayerController: NSObject, ObservableObject {
     let removedIDs = Set(
       absoluteIndices.compactMap { queue.indices.contains($0) ? queue[$0].id : nil })
     for index in absoluteIndices where queue.indices.contains(index) {
+      if radioSeed != nil { generated.remove(at:index) }
       queue.remove(at: index)
     }
+    scheduleRadio()
     sourceQueue.removeAll { removedIDs.contains($0.id) }
     updateNowPlaying()
     refreshPreloadedTrackAfterQueueChange()
@@ -1015,6 +1141,13 @@ final class PlayerController: NSObject, ObservableObject {
     let removedBeforeDestination = validOffsets.filter { $0 < destination }.count
     let adjustedDestination = min(max(0, destination - removedBeforeDestination), upcoming.count)
     upcoming.insert(contentsOf: movingTracks, at: adjustedDestination)
+    if radioSeed != nil {
+      let cut = currentQueueIndex + 1
+      let flags = validOffsets.map { generated[cut+$0] }
+      for i in validOffsets.reversed() { generated.remove(at:cut+i) }
+      generated.insert(contentsOf:flags,at:cut+adjustedDestination)
+      scheduleRadio()
+    }
 
     queue = Array(queue.prefix(currentQueueIndex + 1)) + upcoming
     sourceQueue = queue
@@ -1023,6 +1156,7 @@ final class PlayerController: NSObject, ObservableObject {
   }
 
   func clearUpcoming() {
+    endRadio()
     guard !queue.isEmpty else { return }
     queue = Array(queue.prefix(currentQueueIndex + 1))
     let retainedIDs = Set(queue.map(\.id))
@@ -1106,6 +1240,7 @@ final class PlayerController: NSObject, ObservableObject {
     duration = 0
     meterLevel = 0
     currentTrack = nil
+    endRadio()
     queue = []
     sourceQueue = []
     currentQueueIndex = 0
@@ -1694,7 +1829,8 @@ final class PlayerController: NSObject, ObservableObject {
       return false
     }
 
-    let resolvedIndex = targetIndex ?? queue.firstIndex(of: track) ?? currentQueueIndex
+    let currentOccurrence = radioSeed != nil && queue.indices.contains(currentQueueIndex) && queue[currentQueueIndex].id == track.id
+    let resolvedIndex = targetIndex ?? (currentOccurrence ? currentQueueIndex : queue.firstIndex(of: track)) ?? currentQueueIndex
     if castService.isConnected && !forcePhonePlayback {
       return loadTrackOnCast(track, at: resolvedIndex, startTime: startTime, autoplay: autoPlay)
     }
@@ -2314,7 +2450,8 @@ final class PlayerController: NSObject, ObservableObject {
   }
 
   private func handleRemoteQueueBoundary(_ finishedTrack: Track) {
-    let finishedIndex = queue.firstIndex(of: finishedTrack) ?? currentQueueIndex
+    let finishedIndex = queue.indices.contains(currentQueueIndex) && queue[currentQueueIndex].id == finishedTrack.id
+      ? currentQueueIndex : (queue.firstIndex(of:finishedTrack) ?? currentQueueIndex)
 
     if repeatMode == .one {
       guard let currentItem = activeRemotePlayer?.currentItem else {
@@ -2750,6 +2887,7 @@ final class PlayerController: NSObject, ObservableObject {
           self.gaplessEngine.endOverlap()
           self.overlapIndex = nil
           self.overlapPromoted = false
+          if self.currentQueueIndex > 80 { self.scheduleRadio() }
           self.scheduleTrackAfterCurrentBoundary()
         }
       }

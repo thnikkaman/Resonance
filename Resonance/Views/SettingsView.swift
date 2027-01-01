@@ -224,6 +224,10 @@ struct SettingsView: View {
                         .font(.caption).foregroundStyle(.secondary)
                 }
 
+                Toggle("Continuous Artist Radio",isOn:$settings.continuousRadio)
+                MeiKyoPicker("Radio discovery",selection:$settings.radioDiscovery,
+                             options:[("Familiar",0),("Balanced",1),("Discovery",2)])
+
                 Toggle("Resume playback after audio change", isOn: $settings.resumePlaybackAfterAudioChange)
                 Text("Resume music that was playing before a call or voice conversation.")
                     .font(.caption)

@@ -45,6 +45,12 @@ private actor Counter {
         let snapshot = SmartSnapshot(local:[],remote:[a,b],scope:disk.scope,favorites:[],recent:[:],books:.init(),history:[:],playbackFormats:[:],details:[:])
         let smart = SmartList(name:"one",rules:[SmartRule(field:0,value:"B")])
         let membership = OfflineMembership(snapshot:snapshot,definitions:[smart.id:smart],playlists:[],provider:provider)
+        let seed = "fixture-" + UUID().uuidString
+        defer { UserDefaults.standard.removeObject(forKey:RadioStation.key(seed)) }
+        let radio = PersonalizedMix(kind:.radio,seedArtist:seed)
+        RadioStation(choices:[RadioChoice(name:"Band",level:.included)]).save(seed)
+        let pinned = try await membership.resolve([.mix(radio)],now:Date())
+        precondition(Set(pinned.map(\.id)) == [a.id,b.id])
         let union = try await membership.resolve(Set(options.pins.keys),now:Date())
         precondition(union.count == 1 && union[0].id == a.id)
         let calls = Counter()

@@ -1356,6 +1356,22 @@ struct ArtistDetailView: View {
                     if settings.focusAlbumArt {
                         ArtworkView(data: artistCover, embedded: liveArtist.artworkIsEmbedded, size: 360, showWarningBorder: false)
                         .resonanceHeroArtworkSwipe()
+                        .contextMenu {
+                            Button { artistToEdit = liveArtist } label: {
+                                Label("Edit Artist Metadata", systemImage: "pencil")
+                            }
+                            Divider()
+                            Button {
+                                if let first = allTracks.first { player.play(first, in: allTracks) }
+                            } label: {
+                                Label("Play Artist", systemImage: "play.fill")
+                            }
+                            Button {
+                                player.shuffleAndPlay(allTracks)
+                            } label: {
+                                Label("Shuffle Artist", systemImage: "shuffle")
+                            }
+                        }
                             .aspectRatio(1, contentMode: .fit)
                             .frame(maxWidth: .infinity)
                         HStack(spacing: 6) {
@@ -1365,9 +1381,7 @@ struct ArtistDetailView: View {
                             ResonanceHeroActionButton(title: "Shuffle", systemImage: "shuffle", tint: settings.accentColor, prominent: false) {
                                 player.shuffleAndPlay(allTracks)
                             }
-                            ResonanceHeroActionButton(title: "Edit", systemImage: "pencil", tint: settings.accentColor, prominent: false) {
-                                artistToEdit = liveArtist
-                            }
+                            ArtistRadioButton(seed:liveArtist.name)
                             ResonanceHeroActionButton(title: "Add to Queue", systemImage: "text.append", tint: settings.accentColor, prominent: false) {
                                 player.addToQueue(allTracks)
                             }
@@ -1390,11 +1404,25 @@ struct ArtistDetailView: View {
                             showWarningBorder: false
                         )
                         .resonanceHeroArtworkSwipe()
+                        .contextMenu {
+                            Button { artistToEdit = liveArtist } label: {
+                                Label("Edit Artist Metadata", systemImage: "pencil")
+                            }
+                            Divider()
+                            Button {
+                                if let first = allTracks.first { player.play(first, in: allTracks) }
+                            } label: {
+                                Label("Play Artist", systemImage: "play.fill")
+                            }
+                            Button {
+                                player.shuffleAndPlay(allTracks)
+                            } label: {
+                                Label("Shuffle Artist", systemImage: "shuffle")
+                            }
+                        }
 
                         VStack(spacing: 6) {
-                            ResonanceHeroActionButton(title: "Edit", systemImage: "pencil", tint: settings.accentColor, prominent: false) {
-                                artistToEdit = liveArtist
-                            }
+                            ArtistRadioButton(seed:liveArtist.name)
                             ResonanceHeroActionButton(title: "Add to Queue", systemImage: "text.append", tint: settings.accentColor, prominent: false) {
                                 player.addToQueue(allTracks)
                             }
@@ -1404,22 +1432,7 @@ struct ArtistDetailView: View {
                 }
                 .contentShape(Rectangle())
                 .resonanceHeroSurface()
-                .contextMenu {
-                    Button { artistToEdit = liveArtist } label: {
-                        Label("Edit Artist Metadata", systemImage: "pencil")
-                    }
-                    Divider()
-                    Button {
-                        if let first = allTracks.first { player.play(first, in: allTracks) }
-                    } label: {
-                        Label("Play Artist", systemImage: "play.fill")
-                    }
-                    Button {
-                        player.shuffleAndPlay(allTracks)
-                    } label: {
-                        Label("Shuffle Artist", systemImage: "shuffle")
-                    }
-                }
+
             }
 
             VStack(spacing: 2) {

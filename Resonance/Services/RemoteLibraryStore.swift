@@ -2676,6 +2676,30 @@ extension RemoteLibraryStore {
 }
 
 extension RemoteLibraryStore {
+    // A display snapshot normally contains complete track metadata. Request details
+    // only for selected Subsonic albums still missing after cached URL restoration.
+    func prepareRadioArtist(_ artist:RemoteArtist,settings:AppSettings) async {
+        guard settings.streamBackend == .subsonic, !isLoading,
+              activeServerIdentity == serverIdentity(using:settings),
+              let client = try? makeSubsonicClient(using:settings) else { return }
+        let scope = smartScope
+        let snapshot = tracks
+        let missing = await Task.detached(priority:.userInitiated) {
+            let ids = Set(artist.tracks.compactMap(\.serverAlbumID))
+            let indexed = Set(snapshot.lazy.filter { $0.streamURL.scheme == "https" }.compactMap(\.serverAlbumID))
+            return ids.subtracting(indexed)
+        }.value
+        var received = [RemoteTrackItem]()
+        for id in missing {
+            guard !Task.isCancelled, smartScope == scope else { return }
+            let summary = SubsonicAlbumSummary(id:id,name:"",artist:nil,albumArtist:nil,coverArt:nil,songCount:nil,year:nil)
+            if let items = try? await client.fetchTracks(for:summary,requireComplete:true) { received += items }
+        }
+        guard !received.isEmpty, !Task.isCancelled, !isLoading, smartScope == scope,
+              activeServerIdentity == serverIdentity(using:settings) else { return }
+        tracks = applyingFavorites(Self.uniqueTracks(received + tracks))
+    }
+
     func prepareOfflineIndex(_ settings:AppSettings) async {
         await loadCachedStartupStateIfNeeded()
         guard !isLoading, activeServerIdentity == nil || activeServerIdentity == serverIdentity(using:settings) else { return }
@@ -2683,9 +2707,18 @@ extension RemoteLibraryStore {
         let identity = serverIdentity(using:settings)
         if settings.streamBackend == .subsonic {
             guard let cached = pendingSubsonicCache, cached.serverIdentity == identity,
-                  let client = try? makeSubsonicClient(using:settings),
-                  let restored = try? cached.tracks.map({ try client.restoreCachedTrack($0) }) else { return }
-            tracks = applyingFavorites(Self.canonicalizeAlbumArtists(restored))
+                  let client = try? makeSubsonicClient(using:settings) else { return }
+            let revision = browseRevisionForViews
+            let worker = Task.detached(priority:.userInitiated) {
+                try Self.canonicalizeAlbumArtists(cached.tracks.map {
+                    try Task.checkCancellation()
+                    return try client.restoreCachedTrack($0)
+                })
+            }
+            let restored = await withTaskCancellationHandler { try? await worker.value } onCancel: { worker.cancel() }
+            guard !Task.isCancelled, let restored, !isLoading, revision == browseRevisionForViews,
+                  identity == serverIdentity(using:settings) else { return }
+            tracks = applyingFavorites(restored)
             isDisplaySnapshotActive = false
         } else if cachedManifestIdentity != identity { return }
         activeServerIdentity = identity

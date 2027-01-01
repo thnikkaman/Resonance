@@ -926,7 +926,8 @@ private struct RemoteArtistCollectionView: View {
   private let sectionIdentities: [String]
   @State private var sections: [ArtistIndexSection<RemoteArtist>] = []
   @State private var destinationArtist: RemoteArtist?
-  @State private var longPressRecognized = false
+  @EnvironmentObject private var downloads:RemoteDownloadManager
+  @EnvironmentObject private var library:LibraryStore
 
   init(
     artists: [RemoteArtist],
@@ -998,9 +999,7 @@ private struct RemoteArtistCollectionView: View {
     private func artistItem(_ artist: RemoteArtist) -> some View {
         Button {
             guard !gestureCoordinator.isHorizontalSwipeSuppressed else { return }
-            if longPressRecognized {
-                longPressRecognized = false
-            } else if selectionMode {
+            if selectionMode {
                 toggleSelection(artist)
             } else {
                 ResonanceDiagnostics.shared.recordDeferred(
@@ -1031,19 +1030,14 @@ private struct RemoteArtistCollectionView: View {
         .buttonStyle(.plain)
         .buttonStyle(ResonanceSwipeAwareButtonStyle())
         .contentShape(Rectangle())
-        .simultaneousGesture(
-            // A zero-distance drag also receives the ScrollView's first touch and
-            // turns a slow scroll into a selection. LongPressGesture cancels when
-            // the finger moves beyond its small hold radius, leaving scrolling to
-            // the enclosing ScrollView.
-            LongPressGesture(minimumDuration: 0.45, maximumDistance: 12)
-                .onEnded { _ in
-                    guard !selectionMode else { return }
-                    longPressRecognized = true
-                    UIImpactFeedbackGenerator(style: .medium).impactOccurred()
-                    onBeginSelection(artist.id)
-                }
-        )
+        .contextMenu {
+            Button { downloads.requestDownload(artist.tracks,into:library) } label: {
+                Label("Download Artist",systemImage:"arrow.down.circle")
+            }
+            Button {
+                if selectionMode { toggleSelection(artist) } else { onBeginSelection(artist.id) }
+            } label: { Label("Select Artists",systemImage:"checkmark.circle") }
+        }
     }
 
     var body: some View {
@@ -1610,6 +1604,11 @@ struct RemoteArtistDetailView: View {
                     if settings.focusAlbumArt {
                         RemoteArtwork(context: RemoteArtworkContext(artist), size: 360)
                         .resonanceHeroArtworkSwipe()
+                        .contextMenu {
+                            Button { downloads.requestDownload(allTracks,into:library) } label: {
+                                Label("Download Artist",systemImage:"arrow.down.circle")
+                            }
+                        }
                             .aspectRatio(1, contentMode: .fit)
                             .frame(maxWidth: .infinity)
                         HStack(spacing: 6) {
@@ -1619,7 +1618,7 @@ struct RemoteArtistDetailView: View {
                             ResonanceHeroActionButton(title: "Shuffle", systemImage: "shuffle", tint: settings.accentColor, prominent: false) {
                                 Task { await remote.playArtist(artist, using: player, shuffle: true) }
                             }
-                            RemoteDownloadHeroMenu(scope: "Artist", tracks: allTracks)
+                            ArtistRadioButton(seed:artist.name,remoteArtist:artist)
                             ResonanceHeroActionButton(title: "Add to Queue", systemImage: "text.append", tint: settings.accentColor, prominent: false) {
                                 Task { await remote.addToQueue(allTracks, using: player) }
                             }
@@ -1640,9 +1639,14 @@ struct RemoteArtistDetailView: View {
                             size: 158,
                         )
                         .resonanceHeroArtworkSwipe()
+                        .contextMenu {
+                            Button { downloads.requestDownload(allTracks,into:library) } label: {
+                                Label("Download Artist",systemImage:"arrow.down.circle")
+                            }
+                        }
 
                         VStack(spacing: 6) {
-                            RemoteDownloadHeroMenu(scope: "Artist", tracks: allTracks)
+                            ArtistRadioButton(seed:artist.name,remoteArtist:artist)
                             ResonanceHeroActionButton(title: "Add to Queue", systemImage: "text.append", tint: settings.accentColor, prominent: false) {
                                 Task { await remote.addToQueue(allTracks, using: player) }
                             }
@@ -1651,6 +1655,7 @@ struct RemoteArtistDetailView: View {
                     }
                 }
                 .resonanceHeroSurface()
+
             }
 
             VStack(spacing: 2) {

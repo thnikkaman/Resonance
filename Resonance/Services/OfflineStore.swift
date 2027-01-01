@@ -308,7 +308,7 @@ struct OfflineMembership: Sendable {
                 guard let list = definitions[id], list.source != 1 else { throw OfflineFailure.incomplete }
                 try includeMatches(list.evaluate(snapshot.rows(source:list.source),now:now))
             case .mix(let mix):
-                if mix.kind == .radio && !remote.contains(where:{ RadioArtist.key($0.artist) == RadioArtist.key(mix.seedArtist) })
+                if mix.kind == .radio && RadioStation.saved(mix.seedArtist) == nil && !remote.contains(where:{ RadioArtist.key($0.artist) == RadioArtist.key(mix.seedArtist) })
                     && !snapshot.local.contains(where:{ RadioArtist.key($0.artist) == RadioArtist.key(mix.seedArtist) }) {
                     throw OfflineFailure.incomplete
                 }

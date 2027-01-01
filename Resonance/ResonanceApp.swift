@@ -76,6 +76,7 @@ struct ResonanceApp: App {
                               settings.streamManifestPath,settings.streamUsername]) { _,_ in
                     remoteDownloads.offline.accountChanged()
                 }
+                .onChange(of:settings.continuousRadio) { _,_ in player.scheduleRadio() }
                 .environmentObject(errorLog)
                 .environmentObject(lyricsStore)
                 .environmentObject(accessoryBatteries)

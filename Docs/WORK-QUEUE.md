@@ -1,8 +1,15 @@
 # Resonance work queue
 
-## Artist Radio station editor • iOS implementation pending
+## Artist Radio stations
 
-Brian approved Android 418 on his Samsung. Follow the [station and continuous playback handoff](ARTIST-RADIO.md) and [five-language labels](RADIO-418-STRINGS.json). Extend the existing searchable picker, save Preferred, Included and Excluded choices per artist, and preserve playback and manual entries during live queue edits. Validate the iOS behavior separately.
+The [Artist Radio handoff](ARTIST-RADIO.md) is implemented for iOS. Tap Radio on a local or streaming artist to set up or start a saved station. Hold Radio to edit, or hold the player title to start a station. The artist cover retains metadata or download actions. Playlists → Personalized Mixes → Artist Radio opens the searchable picker. Settings → Playback includes Continuous Artist Radio (on) and Radio discovery (Balanced).
+
+SmartPlaylistStore ranks indexed tracks and persists ordered artist choices by folded seed. Pinned stations resolve a finite batch through OfflineStore. PlayerController manages a transient rotation, protects manual queue entries during live edits and invalidates old refill work. Edit Radio and End Radio are in the playback queue. End Radio leaves existing tracks queued.
+
+Signed device and simulator builds passed. Verified the in-place 1.2.3 (410) override on SaiyanDenwa. Project defaults remain 1.2.1 (373). No Apple upload or app launch. Rollback source a5a240a.
+
+Run bash Tools/ArtistRadioChecks.sh for station persistence, genre overrides, finite playback, a one-song pool, six refills, history limits, duplicate manual entries, moving tracks, paused editing and ending a session with a silent transport. Offline, SmartPlaylist, MixProvider and QueueGain checks passed. All 27 labels matched the five compiled translations. Swift parsing and plist lint passed. Legacy RegressionChecks stops at its historical branch requirement. Physical playback, background transitions, live provider requests, crossfades and UI gestures still need device testing.
+
 
 ## Automatic offline downloads
 
