@@ -1,5 +1,11 @@
 # Resonance work queue
 
+## Smart Playlist Options correction
+
+The open playlist, row menu and long press share Edit Smart Playlist, Duplicate Smart Playlist, then Restore Defaults for presets or Delete Smart Playlist for custom lists. Manual reads are under Missing library data. Editing or restoring refreshes the current results. Duplicating leaves them in place. No playback or storage changes.
+
+Installed Debug 1.2.3 (410) in place on iPhone 17 Pro, verified by a changed installation URL. Project defaults unchanged. The database and caches retained their reported sizes. Only the streaming display cache timestamp advanced. Swift parsing, menu source checks, SmartPlaylistChecks, device and simulator builds and signatures passed. ProjectStateCheck and RegressionChecks stopped at the legacy branch guard. No runtime UI test. Verify Random 100 → Options, edit, duplicate, restore and custom deletion on hardware. Rollback point 9de7e41.
+
 ## Smart Playlists for iPhone · Android 417 parity
 
 Based on [the Android 417 handoff](SMART-PLAYLISTS.md) at 6e845dd. Debug overrides retain 1.2.3 (410). Project defaults remain 1.2.1 (373). No Apple distribution changes.

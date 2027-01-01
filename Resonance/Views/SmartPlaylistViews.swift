@@ -27,15 +27,28 @@ struct SmartPlaylistSection: View {
                                 Text(verbatim:SmartLabels.sources[list.source]).font(.caption).foregroundStyle(.secondary)
                             }
                         }
-                        Menu { actions(list) } label: {
+                        Menu { SmartPlaylistActions(list:list, draft:$draft, confirmation:$confirmation) } label: {
                             Image(systemName:"ellipsis.circle").frame(width:44,height:44)
-                        }.buttonStyle(.borderless).accessibilityLabel("Options")
-                    }.contextMenu { actions(list) }
+                        }.menuOrder(.fixed).buttonStyle(.borderless).accessibilityLabel("Options")
+                    }.contextMenu { SmartPlaylistActions(list:list, draft:$draft, confirmation:$confirmation) }
                 }
             }
         }
         .listRowBackground(MeiKyoMenuStyle.row)
-        .sheet(item:$draft) { SmartEditor(list:$0) }
+        .modifier(SmartPlaylistSheets(draft:$draft, confirmation:$confirmation))
+    }
+}
+
+private struct SmartPlaylistSheets: ViewModifier {
+    @EnvironmentObject private var store: SmartPlaylistStore
+    @Binding var draft: SmartList?
+    @Binding var confirmation: SmartList?
+    var onSaved: (SmartList) -> Void = { _ in }
+    var onRemoved: (SmartList, Bool) -> Void = { _, _ in }
+
+    func body(content: Content) -> some View {
+        content
+        .sheet(item:$draft) { SmartEditor(list:$0, onSaved:onSaved) }
         .sheet(item:$confirmation) { item in
             let custom = store.definitions[item.id] != nil
             VStack(alignment:.leading,spacing:20) {
@@ -49,6 +62,7 @@ struct SmartPlaylistSection: View {
                     Spacer()
                     Button(custom ? "Delete Smart Playlist" : "Restore Defaults") {
                         store.remove(item.id)
+                        onRemoved(item, custom)
                         confirmation = nil
                     }
                 }.buttonStyle(.bordered)
@@ -57,7 +71,15 @@ struct SmartPlaylistSection: View {
         }
     }
 
-    @ViewBuilder private func actions(_ list:SmartList) -> some View {
+}
+
+private struct SmartPlaylistActions: View {
+    @EnvironmentObject private var store: SmartPlaylistStore
+    let list: SmartList
+    @Binding var draft: SmartList?
+    @Binding var confirmation: SmartList?
+
+    var body: some View {
         Button("Edit Smart Playlist") { draft = list }
         Button("Duplicate Smart Playlist") {
             var copy = list
@@ -75,6 +97,7 @@ private struct SmartEditor: View {
     @EnvironmentObject private var store: SmartPlaylistStore
     @Environment(\.dismiss) private var dismiss
     @State var list: SmartList
+    let onSaved: (SmartList) -> Void
     @State private var limit = ""
     @State private var rule: SmartRule?
     @State private var initialized = false
@@ -113,6 +136,7 @@ private struct SmartEditor: View {
                         list.limit = parsedLimit
                         list.name = list.name.trimmingCharacters(in:.whitespacesAndNewlines)
                         store.save(list)
+                        onSaved(list)
                         dismiss()
                     }.disabled(!list.valid || (parsedLimit ?? -1) < 0)
                 }
@@ -178,7 +202,10 @@ private struct SmartRuleEditor: View {
 }
 
 private struct SmartResults: View {
-    let list:SmartList
+    @State var list: SmartList
+    @Environment(\.dismiss) private var dismiss
+    @State private var draft: SmartList?
+    @State private var confirmation: SmartList?
     @EnvironmentObject private var store:SmartPlaylistStore
     @EnvironmentObject private var library:LibraryStore
     @EnvironmentObject private var remote:RemoteLibraryStore
@@ -206,7 +233,12 @@ private struct SmartResults: View {
                     }
                 } else { ProgressView("Finding matching tracks…") }
                 Button("Refresh results") { refresh() }.disabled(tools != nil)
-                DisclosureGroup("Options") {
+                Menu("Options") {
+                    SmartPlaylistActions(list:list, draft:$draft, confirmation:$confirmation)
+                }.menuOrder(.fixed)
+            }.listRowBackground(MeiKyoMenuStyle.row)
+            if list.source != 2 || settings.streamBackend == .subsonic {
+                DisclosureGroup("Missing library data") {
                     Text("Uses indexed songs. Read missing local audio headers or load uncached album track lists only when needed. No music is downloaded.").font(.caption)
                     if tools == nil {
                         if list.source != 2 { Button("Read missing audio details") { run(false) } }
@@ -215,8 +247,8 @@ private struct SmartResults: View {
                         }
                     } else { Button("Cancel") { tools?.cancel() } }
                     if !progress.isEmpty { Text(verbatim:progress).font(.footnote) }
-                }
-            }.listRowBackground(MeiKyoMenuStyle.row)
+                }.listRowBackground(MeiKyoMenuStyle.row)
+            }
             if let rows, !changed {
                 ForEach(rows.indices,id:\.self) { i in
                     let t = rows[i]
@@ -230,13 +262,26 @@ private struct SmartResults: View {
             }
         }.modifier(MeiKyoMenuStyle()).navigationTitle(list.name).navigationBarTitleDisplayMode(.inline)
             .modifier(PlaylistSurface())
+            .modifier(SmartPlaylistSheets(draft:$draft, confirmation:$confirmation, onSaved:{ saved in
+                // Saving a duplicate leaves the current results and queue intact.
+                guard saved.id == list.id else { return }
+                list = saved
+                refresh()
+            }, onRemoved:{ item, custom in
+                if custom { dismiss() }
+                else if let original = SmartList.templates.first(where: { $0.id == item.id }) {
+                    list = original
+                    refresh()
+                }
+            }))
             .task(id:request) {
                 guard rows == nil else { return }
                 let snapshot = store.snapshot(library,remote,player)
                 let generation = request
+                let definition = list
                 let localRevision = library.browseRevision, remoteRevision = remote.browseRevisionForViews
                 let worker = Task.detached(priority:.userInitiated) {
-                    try list.evaluate(snapshot.rows(source:list.source))
+                    try definition.evaluate(snapshot.rows(source:definition.source))
                 }
                 let output = await withTaskCancellationHandler { try? await worker.value } onCancel: { worker.cancel() }
                 guard !Task.isCancelled, request == generation, let output else { return }
