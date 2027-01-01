@@ -1814,8 +1814,8 @@ final class LibraryStore: ObservableObject {
         )
     }
 
-    func catalogArtists() -> [Artist] {
-        cachedArtistsResult(useAlbumArtist: false, applyBrowseFilters: false)
+    func catalogArtists(useAlbumArtist: Bool = false) -> [Artist] {
+        cachedArtistsResult(useAlbumArtist: useAlbumArtist, applyBrowseFilters: false)
     }
 
     private func cachedArtistsResult(useAlbumArtist: Bool, applyBrowseFilters: Bool = true) -> [Artist] {

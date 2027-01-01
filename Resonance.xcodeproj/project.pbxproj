@@ -25,6 +25,8 @@
 			"buildActionMask" = "2147483647";
 			"files" = (
 				"E37200000000000000000001",
+				"A41700000000000000000003",
+				"A41700000000000000000002",
 				"E37200000000000000000003",
 				"C66A6E6203DFF9DE9CADAFDB",
 				"E13B25083B269E0B17A74C59",
@@ -120,6 +122,7 @@
 				"D34100000000000000000002",
 				"B7A000000000000000000002",
 				"E4A100000000000000000002",
+				"A41700000000000000000000",
 				"E4A100000000000000000004",
 				"F0A100000000000000000002",
 				"F0A100000000000000000004",
@@ -294,7 +297,9 @@
 			"lastKnownFileType" = "wrapper.xcframework";
 			"sourceTree" = "<group>";
 		};
-			"E4A100000000000000000002" = {
+			"A41700000000000000000000" = { isa = PBXFileReference; path = "SmartPlaylistStore.swift"; lastKnownFileType = sourcecode.swift; sourceTree = "<group>"; };
+            "A41700000000000000000002" = { isa = PBXBuildFile; fileRef = "A41700000000000000000000"; };
+            "E4A100000000000000000002" = {
 			"path" = "LibraryBrowseGrouping.swift";
 			"isa" = "PBXFileReference";
 			"lastKnownFileType" = "sourcecode.swift";
@@ -945,6 +950,7 @@
 				"B81C6525BD42FF8925A4C53D",
 				"978160B2EA4BD4E4E8A7B93B",
 				"A23E8C95CE1F18D93B3AA44D",
+				"A41700000000000000000001",
 				"D34100000000000000000004",
 				"B7A000000000000000000004",
 				"A0B000000000000000000004",
@@ -977,7 +983,9 @@
 			"lastKnownFileType" = "wrapper.xcframework";
 			"sourceTree" = "<group>";
 		};
-			"A23E8C95CE1F18D93B3AA44D" = {
+			"A41700000000000000000001" = { isa = PBXFileReference; path = "SmartPlaylistViews.swift"; lastKnownFileType = sourcecode.swift; sourceTree = "<group>"; };
+            "A41700000000000000000003" = { isa = PBXBuildFile; fileRef = "A41700000000000000000001"; };
+            "A23E8C95CE1F18D93B3AA44D" = {
 			"path" = "SmartLibraryViews.swift";
 			"isa" = "PBXFileReference";
 			"lastKnownFileType" = "sourcecode.swift";

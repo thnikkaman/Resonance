@@ -37,6 +37,7 @@ struct SmartTrackCollectionView: View {
 }
 
 struct PlaylistCollectionView: View {
+    var manualOnly = false
     @EnvironmentObject private var library: LibraryStore
     @State private var showingNewPlaylist = false
     @State private var newPlaylistName = ""
@@ -56,6 +57,7 @@ struct PlaylistCollectionView: View {
 
     var body: some View {
         List {
+            if !manualOnly { SmartPlaylistSection(search:searchText) }
             Section {
                 Button {
                     newPlaylistName = ""
@@ -273,6 +275,7 @@ struct PlaylistDetailView: View {
                 }
                 .modifier(MeiKyoMenuStyle())
                 .navigationTitle(playlist.name)
+                .modifier(PlaylistSurface())
                 .navigationBarTitleDisplayMode(.inline)
                 .toolbar {
                     ToolbarItem(placement: .topBarTrailing) {
@@ -332,7 +335,7 @@ struct PlaylistPickerSheet: View {
             List {
                 Section {
                     NavigationLink {
-                        PlaylistCollectionView()
+                        PlaylistCollectionView(manualOnly:true)
                     } label: {
                         Label("Add a Playlist", systemImage: "plus.circle.fill")
                     }
@@ -427,6 +430,7 @@ private struct TrackLibraryActionsModifier: ViewModifier {
                 .tint(.purple)
             }
             .contextMenu {
+                SmartRating(track:track)
                 Button {
                     player.playNext([track])
                 } label: {

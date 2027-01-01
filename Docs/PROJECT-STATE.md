@@ -1,5 +1,17 @@
 # Resonance verified project state
 
+## Smart Playlists for iPhone · Android 417 parity
+
+Based on [the Android 417 handoff](SMART-PLAYLISTS.md) at 6e845dd. Debug overrides retain 1.2.3 (410). Project defaults remain 1.2.1 (373). No Apple distribution changes.
+
+Both playlist managers now show eight built-ins and editable custom lists. Rules and per-template overrides stay separate from manual playlists. Ratings use local or server/account IDs. Explicit Subsonic ratings attempt setRating and retain changes on failure. The device evaluates indexed tracks off the main actor, skipping temporary display-only URLs until the server provides playable entries. Missing header and track listing reads are manual. PlayerController defers new load history until playback advances and handles promoted decks independently.
+
+Player dismissal preserves playlist state. Explicit Album resolves the current track against the full source catalog and sets the album artist. Verify partially scrolled covers, reversed drags, multitouch, returning from a mixed queue after a skip, and navigation from ordinary and server playlists.
+
+Device and simulator Debug builds and signature checks passed. Run `bash Tools/SmartPlaylistChecks.sh` for synthetic coverage of all presets, date boundaries, tag and manual book exclusions, duplicate independence, persistence, source preference, rating scope and queue snapshots. The legacy ProjectStateCheck and RegressionChecks scripts stopped at their historical branch guard on detached main. No runtime launch, live server writes or gesture tests performed. Test those on hardware. Rollback source is 6e845dd. Existing caches decode absent fields as unknown.
+
+Direct in-place install on iPhone 17 Pro succeeded on retry after a wireless disconnect. CoreDevice confirmed a new installation URL and 1.2.3 (410). The database, two display caches and streaming catalog retained their reported sizes and modification times.
+
 ## iPhone test port of Android 415
 
 Source 5859dba on baseline 62aa8b6. Debug 1.2.3 (410) uses build overrides. Project defaults remain 1.2.1 (373). Device and simulator builds passed signature checks. After reconnecting, the direct in-place install succeeded on iPhone 17 Pro. CoreDevice confirmed a changed installation URL and 1.2.3 (410). The library database, both display caches and the streaming catalog retained their reported sizes and modification times. No app launch or physical feature testing performed. No App Store or TestFlight changes.

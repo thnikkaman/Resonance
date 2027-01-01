@@ -164,6 +164,8 @@ final class ResonanceLayerNavigation: ObservableObject {
   @Published var remoteAllAlbumsTracks: [RemoteTrackItem]?
   private var layerBeforeSettings: ResonanceLayer = .root
 
+  @Published var playlistVisible = false
+  @Published var browseStackID = UUID()
   private(set) var layerBeforePlayer: ResonanceLayer = .root
 
   func showPlayer(returningTo destination: ResonanceLayer? = nil) {
@@ -333,7 +335,9 @@ private struct ResonanceLayeredNavigationView: View {
         if let artist = navigation.localArtist {
           NavigationStack {
             ArtistDetailView(artist: artist)
+              .id(artist.id)
           }
+          .id(navigation.browseStackID)
           .environment(\.resonanceLayeredNavigationActive, true)
           .toolbarBackground(.hidden, for: .navigationBar)
           .background(Color.clear)
@@ -345,7 +349,9 @@ private struct ResonanceLayeredNavigationView: View {
         } else if let artist = navigation.remoteArtist {
           NavigationStack {
             RemoteArtistDetailView(artist: artist)
+              .id(artist.id)
           }
+          .id(navigation.browseStackID)
           .environment(\.resonanceLayeredNavigationActive, true)
           .toolbarBackground(.hidden, for: .navigationBar)
           .background(Color.clear)
@@ -368,6 +374,7 @@ private struct ResonanceLayeredNavigationView: View {
           NavigationStack {
             AllAlbumsTrackListView(artistName: artistName, tracks: tracks)
           }
+          .id(navigation.browseStackID)
           .environment(\.resonanceLayeredNavigationActive, true)
           .toolbarBackground(.hidden, for: .navigationBar)
           .background(Color.clear)
@@ -381,6 +388,7 @@ private struct ResonanceLayeredNavigationView: View {
           NavigationStack {
             RemoteAllAlbumsTrackListView(artistName: artistName, tracks: tracks)
           }
+          .id(navigation.browseStackID)
           .environment(\.resonanceLayeredNavigationActive, true)
           .toolbarBackground(.hidden, for: .navigationBar)
           .background(Color.clear)
@@ -394,7 +402,9 @@ private struct ResonanceLayeredNavigationView: View {
         if let album = navigation.localAlbum {
           NavigationStack {
             AlbumDetailView(album: album)
+              .id(album.id)
           }
+          .id(navigation.browseStackID)
           .environment(\.resonanceLayeredNavigationActive, true)
           .toolbarBackground(.hidden, for: .navigationBar)
           .background(Color.clear)
@@ -407,7 +417,9 @@ private struct ResonanceLayeredNavigationView: View {
         } else if let album = navigation.remoteAlbum {
           NavigationStack {
             RemoteAlbumDetailView(album: album)
+              .id(album.id)
           }
+          .id(navigation.browseStackID)
           .environment(\.resonanceLayeredNavigationActive, true)
           .toolbarBackground(.hidden, for: .navigationBar)
           .background(Color.clear)
@@ -512,6 +524,7 @@ private struct ResonanceLayeredNavigationView: View {
         )
       }
     }
+    .id(navigation.browseStackID)
     .environment(\.resonanceLayeredNavigationActive, true)
     .toolbarBackground(.hidden, for: .navigationBar)
     .background(Color.clear)
@@ -559,6 +572,7 @@ private struct ResonanceLayeredPlaybackCoordinator: View {
       }
       .onChange(of: player.nowPlayingPresentationRequest) { _, _ in
         guard navigation.layer != .player else { return }
+        if navigation.playlistVisible { navigation.showPlayer(); return }
         prepareCurrentContext()
         let hasAlbum = navigation.localAlbum != nil || navigation.remoteAlbum != nil
         navigation.showPlayer(returningTo: hasAlbum ? .album : .root)
@@ -1544,11 +1558,18 @@ private struct ResonanceBrowseBottomClearance: ViewModifier {
     }
 }
 
+private struct HeroCancelKey: EnvironmentKey {
+    static let defaultValue: (() -> Void)? = nil
+}
 private struct HeroDismissGestureKey: EnvironmentKey {
     static let defaultValue: AnyGesture<DragGesture.Value>? = nil
 }
 
 private extension EnvironmentValues {
+    var cancelHeroDrag: (() -> Void)? {
+        get { self[HeroCancelKey.self] }
+        set { self[HeroCancelKey.self] = newValue }
+    }
     var heroDismissGesture: AnyGesture<DragGesture.Value>? {
         get { self[HeroDismissGestureKey.self] }
         set { self[HeroDismissGestureKey.self] = newValue }
@@ -1557,9 +1578,17 @@ private extension EnvironmentValues {
 
 private struct HeroArtworkSwipe: ViewModifier {
     @Environment(\.heroDismissGesture) private var gesture
+    @Environment(\.cancelHeroDrag) private var reject
 
     func body(content: Content) -> some View {
-        content.contentShape(Rectangle()).simultaneousGesture(gesture)
+        let image = content.contentShape(Rectangle()).simultaneousGesture(gesture)
+        if #available(iOS 18, *) {
+            image.simultaneousGesture(SpatialEventGesture().onChanged { events in
+                if events.count > 1 { reject?() }
+            })
+        } else {
+            image.simultaneousGesture(MagnifyGesture(minimumScaleDelta: 0).onChanged { _ in reject?() })
+        }
     }
 }
 
@@ -1579,6 +1608,7 @@ private struct ResonanceInteractiveTopDownDismissModifier: ViewModifier {
     @State private var dragOffset: CGFloat = 0
     @State private var isCompleting = false
     @GestureState private var dragging = false
+    @State private var rejected = false
 
     func body(content: Content) -> some View {
         // Approximate the display curve from the phone's safe area. Keep
@@ -1599,8 +1629,12 @@ private struct ResonanceInteractiveTopDownDismissModifier: ViewModifier {
             .transformEnvironment(\.heroDismissGesture) { gesture in
                 if enabled && artworkOnly { gesture = AnyGesture(dismissDrag) }
             }
+            .transformEnvironment(\.cancelHeroDrag) { reject in
+                if enabled && artworkOnly { reject = { rejected = true } }
+            }
             .simultaneousGesture(dismissDrag, including: enabled && !artworkOnly ? .all : .subviews)
             .onChange(of: dragging) { _, active in
+                if !active { rejected = false }
                 if !active && !isCompleting && dragOffset > 0 {
                     gestureCoordinator.releasePlayerSwipe(.vertical)
                     cancel()
@@ -1615,7 +1649,10 @@ private struct ResonanceInteractiveTopDownDismissModifier: ViewModifier {
                 guard !isCompleting else { return }
                 if !artworkOnly && value.startLocation.y >= (travel == nil ? 150 : 340) { return }
                 let delta = value.translation
-                guard delta.height > abs(delta.width) + 4 else { return }
+                if artworkOnly && (value.startLocation.y < topInset + 44 || delta.height <= abs(delta.width) * 1.15) {
+                    rejected = true
+                }
+                guard !rejected, delta.height > abs(delta.width) * (artworkOnly ? 1.15 : 1) else { return }
                 guard gestureCoordinator.claimPlayerSwipe(.vertical) else { return }
                 dragOffset = max(0, delta.height)
             }
@@ -1623,7 +1660,9 @@ private struct ResonanceInteractiveTopDownDismissModifier: ViewModifier {
                 gestureCoordinator.releasePlayerSwipe(.vertical)
                 guard !isCompleting, dragOffset > 0 else { return }
                 let delta = value.translation
-                guard delta.height >= 70, delta.height > abs(delta.width) + 4 else {
+                let allow = artworkOnly ? delta.height >= 64 && delta.height > 1.15 * abs(delta.width)
+                    : delta.height >= 70 && delta.height > abs(delta.width) + 4
+                guard !rejected && allow else {
                     cancel()
                     return
                 }
@@ -2330,7 +2369,9 @@ private struct PlaybackCoordinatorView: View {
                 player.onRuntimeError = { source, message in
                     errorLog.report(source: source, message: message)
                 }
+                let smartLists = player.smartLists
                 player.onTrackStarted = { track in
+                    smartLists.started(track,remote:remote,recent:library.recentPlayDates[track.id])
                     if track.isRemote {
                         Task { await remote.markPlayed(trackID: track.id, using: settings) }
                     } else {

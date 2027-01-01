@@ -53,9 +53,11 @@ struct ResonanceApp: App {
     var body: some Scene {
         WindowGroup {
             RootView()
+                .overlay(alignment:.top) { SmartRatingNotice(store:player.smartLists) }
                 .environmentObject(library)
                 .environmentObject(player)
                 .environmentObject(player.equalizer)
+                .environmentObject(player.smartLists)
                 .environmentObject(player.progress)
                 .environmentObject(settings)
                 .environmentObject(remoteLibrary)

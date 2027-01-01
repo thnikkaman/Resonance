@@ -57,6 +57,9 @@ struct RemoteTrackItem: Identifiable, Hashable, Codable, Sendable {
     let lastPlayed: Date?
     var replayGain: ReplayGainTags? = nil
     var serverAlbumID: String? = nil
+    var playCount: Int? = nil
+    var userRating: Int? = nil
+    var technical: SmartAudio? = nil
 
     var isFavorite: Bool { starred == true }
     var albumKey: String {
@@ -130,7 +133,8 @@ struct RemoteTrackItem: Identifiable, Hashable, Codable, Sendable {
             starred: value,
             dateAdded: dateAdded,
             lastPlayed: lastPlayed,
-            replayGain: replayGain, serverAlbumID: serverAlbumID
+            replayGain: replayGain, serverAlbumID: serverAlbumID,
+            playCount: playCount, userRating: userRating, technical: technical
         )
     }
 
@@ -158,7 +162,8 @@ struct RemoteTrackItem: Identifiable, Hashable, Codable, Sendable {
             starred: starred,
             dateAdded: dateAdded,
             lastPlayed: date,
-            replayGain: replayGain, serverAlbumID: serverAlbumID
+            replayGain: replayGain, serverAlbumID: serverAlbumID,
+            playCount: playCount, userRating: userRating, technical: technical
         )
     }
 
@@ -186,7 +191,8 @@ struct RemoteTrackItem: Identifiable, Hashable, Codable, Sendable {
             starred: starred,
             dateAdded: dateAdded,
             lastPlayed: lastPlayed,
-            replayGain: replayGain, serverAlbumID: serverAlbumID
+            replayGain: replayGain, serverAlbumID: serverAlbumID,
+            playCount: playCount, userRating: userRating, technical: technical
         )
     }
 }
@@ -267,6 +273,9 @@ private struct CachedRemoteTrack: Codable, Sendable {
     let lastPlayed: Date?
     var replayGain: ReplayGainTags? = nil
     var serverAlbumID: String? = nil
+    var playCount: Int? = nil
+    var userRating: Int? = nil
+    var technical: SmartAudio? = nil
 
     init?(_ track: RemoteTrackItem) {
         guard let sourceID = track.sourceID?.nonEmpty else { return nil }
@@ -291,6 +300,9 @@ private struct CachedRemoteTrack: Codable, Sendable {
         self.lastPlayed = track.lastPlayed
         self.replayGain = track.replayGain
         self.serverAlbumID = track.serverAlbumID
+        self.playCount = track.playCount
+        self.userRating = track.userRating
+        self.technical = track.technical
     }
 }
 
@@ -595,6 +607,7 @@ final class RemoteLibraryStore: ObservableObject {
     var filteredTracks: [RemoteTrackItem] { browseData(need: .filtered).filteredTracks }
     var browseAlbums: [RemoteAlbum] { browseData(need: .albums).albums ?? [] }
     var albums: [RemoteAlbum] { browseData(need: .albums, applyFilters: false).albums ?? [] }
+    var catalogAlbumArtists: [RemoteArtist] { browseData(need: .albumArtists, applyFilters: false).albumArtists ?? [] }
     var artists: [RemoteArtist] { browseData(need: .artists, applyFilters: false).artists ?? [] }
 
     func artists(groupCompilationArtists: Bool) -> [RemoteArtist] {
@@ -1541,7 +1554,8 @@ final class RemoteLibraryStore: ObservableObject {
             starred: cached.starred,
             dateAdded: cached.dateAdded,
             lastPlayed: cached.lastPlayed,
-            replayGain: cached.replayGain, serverAlbumID: cached.serverAlbumID
+            replayGain: cached.replayGain, serverAlbumID: cached.serverAlbumID,
+            playCount: cached.playCount, userRating: cached.userRating, technical: cached.technical
         )
     }
 
@@ -1564,6 +1578,62 @@ final class RemoteLibraryStore: ObservableObject {
               track.id == Self.stableUUID(for: "subsonic|\(client.apiBaseURL.absoluteString)|\(id)")
         else { return nil }
         return try? await client.replayGain(for: id)
+    }
+
+    var smartScope: String {
+        SHA256.hash(data: Data((activeServerIdentity ?? pendingSubsonicCache?.serverIdentity ?? "").utf8))
+            .map { String(format:"%02x",$0) }.joined()
+    }
+
+    func syncRating(_ track: Track, stars: Int, using settings: AppSettings) async throws {
+        guard settings.streamBackend == .subsonic, activeServerIdentity == serverIdentity(using:settings),
+              let source = track.replayGainSourceID, (0...5).contains(stars) else { throw RemoteLibraryError.invalidServerAddress }
+        let client = try makeSubsonicClient(using:settings)
+        guard track.id == Self.stableUUID(for:"subsonic|\(client.apiBaseURL.absoluteString)|\(source)") else {
+            throw RemoteLibraryError.invalidServerAddress
+        }
+        try await client.rate(source,stars:stars)
+    }
+
+    func loadMissingAlbums(using settings: AppSettings, progress:(Int,Int,Int)->Void) async throws {
+        guard !isLoading, settings.streamBackend == .subsonic, activeServerIdentity == serverIdentity(using:settings)
+        else { throw RemoteLibraryError.invalidServerAddress }
+        let scope = smartScope
+        let client = try makeSubsonicClient(using:settings)
+        let summaries = try await client.fetchAlbumSummaries()
+        let counts = Dictionary(grouping: tracks.compactMap(\.serverAlbumID), by: { $0 }).mapValues(\.count)
+        let missing = summaries.filter { counts[$0.id,default:0] < ($0.songCount ?? 1) }
+        var received = [UUID:RemoteTrackItem]()
+        var failed = 0
+        defer {
+            if !received.isEmpty, smartScope == scope, !isLoading, activeServerIdentity == serverIdentity(using:settings) {
+                let merged = tracks.map { existing -> RemoteTrackItem in
+                    guard var fresh = received.removeValue(forKey:existing.id) else { return existing }
+                    if let date = existing.lastPlayed, date > (fresh.lastPlayed ?? .distantPast) {
+                        fresh = fresh.settingLastPlayed(date)
+                    }
+                    return fresh
+                } + Array(received.values.sorted { $0.id.uuidString < $1.id.uuidString })
+                tracks = Self.uniqueTracks(merged)
+                let catalog = CachedRemoteCatalog(serverIdentity:serverIdentity(using:settings),serverName:serverName,
+                    savedAt:Date(),albumFingerprint:pendingSubsonicCache?.albumFingerprint ?? "",
+                    tracks:tracks.compactMap(CachedRemoteTrack.init))
+                pendingSubsonicCache = catalog
+                if let data = try? JSONEncoder().encode(catalog) { try? data.write(to:Self.cachedSubsonicCatalogURL,options:.atomic) }
+                persistDisplaySnapshot(catalog)
+            }
+        }
+        for (i,summary) in missing.enumerated() {
+            try Task.checkCancellation()
+            guard smartScope == scope, !isLoading else { throw CancellationError() }
+            do {
+                let items = try await client.fetchTracks(for:summary)
+                if items.count < (summary.songCount ?? 1) { failed += 1 }
+                for item in items { received[item.id] = item }
+            } catch { try Task.checkCancellation(); failed += 1 }
+            progress(i+1,missing.count,failed)
+        }
+        if missing.isEmpty { progress(0,0,0) }
     }
 
     func originalURL(for track: RemoteTrackItem, using settings: AppSettings) throws -> URL? {
@@ -1709,7 +1779,8 @@ final class RemoteLibraryStore: ObservableObject {
             starred: track.starred,
             dateAdded: track.dateAdded,
             lastPlayed: track.lastPlayed,
-            replayGain: track.replayGain, serverAlbumID: track.serverAlbumID
+            replayGain: track.replayGain, serverAlbumID: track.serverAlbumID,
+            playCount: track.playCount, userRating: track.userRating, technical: track.technical
         )
     }
 
@@ -1980,7 +2051,11 @@ private struct SubsonicClient: Sendable {
             starred: song.starred != nil,
             dateAdded: parseSubsonicDate(song.created),
             lastPlayed: parseSubsonicDate(song.played),
-            replayGain: song.replayGain, serverAlbumID: song.albumId ?? fallbackAlbumID
+            replayGain: song.replayGain, serverAlbumID: song.albumId ?? fallbackAlbumID,
+            playCount: song.playCount, userRating: song.userRating,
+            technical: SmartAudio(channels: song.channelCount.flatMap { $0 > 0 ? $0 : nil },
+                                  rate: song.samplingRate.flatMap { $0 > 0 ? $0 : nil },
+                                  bits: song.bitDepth.flatMap { $0 > 0 ? $0 : nil })
         )
     }
 
@@ -2017,8 +2092,16 @@ private struct SubsonicClient: Sendable {
             starred: cached.starred,
             dateAdded: cached.dateAdded,
             lastPlayed: cached.lastPlayed,
-            replayGain: cached.replayGain, serverAlbumID: cached.serverAlbumID
+            replayGain: cached.replayGain, serverAlbumID: cached.serverAlbumID,
+            playCount: cached.playCount, userRating: cached.userRating, technical: cached.technical
         )
+    }
+
+    func rate(_ id: String, stars: Int) async throws {
+        let envelope: SubsonicStatusEnvelope = try await fetch("setRating.view", queryItems: [
+            URLQueryItem(name:"id", value:id), URLQueryItem(name:"rating", value:String(stars))
+        ])
+        try validate(status: envelope.response.status, error: envelope.response.error)
     }
 
     func setStarred(songID: String, starred: Bool) async throws {
@@ -2185,6 +2268,11 @@ private struct ReplayGainEnvelope: Decodable, Sendable {
 private struct SubsonicSong: Decodable, Sendable {
     let replayGain: ReplayGainTags?
     let albumId: String?
+    let playCount: Int?
+    let userRating: Int?
+    let channelCount: Int?
+    let samplingRate: Int?
+    let bitDepth: Int?
     let id: String
     let title: String
     let album: String?

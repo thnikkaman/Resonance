@@ -316,11 +316,11 @@ struct NowPlayingView: View {
       layeredNavigationState.localAlbum = nil
       layeredNavigationState.localArtist = nil
       layeredNavigationState.remoteAlbum = album
-      layeredNavigationState.remoteArtist = remote.artists.first { artist in
-        artist.albums.contains(where: { $0.id == album.id })
+      layeredNavigationState.remoteArtist = remote.catalogAlbumArtists.first { artist in
+        artist.albums.contains(where: { $0.id == album.id || $0.tracks.contains(where: { $0.id == track.id }) })
       }
     } else {
-      guard let album = library.albums.first(where: { album in
+      guard let album = library.catalogAlbums().first(where: { album in
         album.tracks.contains(where: { $0.id == track.id })
       }) else {
         ResonanceDiagnostics.shared.recordDeferred(
@@ -334,11 +334,19 @@ struct NowPlayingView: View {
       layeredNavigationState.remoteAlbum = nil
       layeredNavigationState.remoteArtist = nil
       layeredNavigationState.localAlbum = album
-      layeredNavigationState.localArtist = library.artists.first { artist in
-        artist.albums.contains(where: { $0.id == album.id })
+      layeredNavigationState.localArtist = library.catalogArtists(useAlbumArtist: true).first { artist in
+        artist.albums.contains(where: { $0.tracks.contains(where: { $0.id == track.id }) })
       }
     }
 
+    if layeredNavigationState.playlistVisible {
+      layeredNavigationState.localAllAlbumsArtistName = nil
+      layeredNavigationState.localAllAlbumsTracks = nil
+      layeredNavigationState.remoteAllAlbumsArtistName = nil
+      layeredNavigationState.remoteAllAlbumsTracks = nil
+      layeredNavigationState.browseStackID = UUID()
+      layeredNavigationState.playlistVisible = false
+    }
     layeredNavigationState.showAlbum()
   }
 }

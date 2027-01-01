@@ -268,6 +268,7 @@ final class PlayerController: NSObject, ObservableObject {
   @Published private(set) var playbackRuntimeDiagnostic =
     UserDefaults.standard.string(forKey: "resonance.lastPlaybackRuntimeStage") ?? "No playback runtime stage recorded"
 
+  let smartLists = SmartPlaylistStore()
   var onTrackStarted: (@MainActor (Track) -> Void)?
   var onRuntimeError: (@MainActor (_ source: String, _ message: String) -> Void)?
 
@@ -311,6 +312,7 @@ final class PlayerController: NSObject, ObservableObject {
   private var playbackTimerTask: Task<Void, Never>?
   private var sleepTimerTask: Task<Void, Never>?
   private var lastNowPlayingProgressUpdate = 0.0
+  private var pendingPlaybackStart: UUID?
   private var hasRecordedFirstPlaybackTick = false
   private var playbackAnchorDate: Date?
   private var playbackAnchorElapsed = 0.0
@@ -1579,6 +1581,7 @@ final class PlayerController: NSObject, ObservableObject {
       duration = prepared.current.duration
       engineDurations[track.id] = prepared.current.duration
       engineChannelCounts[track.id] = prepared.current.channelCount
+      smartLists.rememberFormat(track, channels: Int(prepared.current.channelCount), rate: prepared.sourceSampleRate)
       engineDurations[following.id] = followingSchedule.duration
       engineChannelCounts[following.id] = followingSchedule.channelCount
       audioFormatStatus = Self.audioFormatDescription(
@@ -1598,11 +1601,7 @@ final class PlayerController: NSObject, ObservableObject {
       isPlaying = autoPlay
       if autoPlay { markPlaybackRestart() }
       if !autoPlay { gaplessEngine.pause() }
-      if notifyTrackStarted {
-        ResonanceDiagnostics.shared.record("playback.trackStarted.callback.begin")
-        onTrackStarted?(track)
-        ResonanceDiagnostics.shared.record("playback.trackStarted.callback.end")
-      }
+      if notifyTrackStarted { pendingPlaybackStart = track.id }
       lastNowPlayingProgressUpdate = 0
       hasRecordedFirstPlaybackTick = false
       ResonanceDiagnostics.shared.record(
@@ -1778,6 +1777,7 @@ final class PlayerController: NSObject, ObservableObject {
       duration = prepared.current.duration
       engineDurations[track.id] = prepared.current.duration
       engineChannelCounts[track.id] = prepared.current.channelCount
+      smartLists.rememberFormat(track, channels: Int(prepared.current.channelCount), rate: prepared.sourceSampleRate)
       audioFormatStatus = Self.audioFormatDescription(
         sourceChannels: prepared.current.channelCount,
         outputChannels: gaplessEngine.outputChannelCount
@@ -1834,11 +1834,7 @@ final class PlayerController: NSObject, ObservableObject {
       isPlaying = autoPlay
       if autoPlay { markPlaybackRestart() }
       if !autoPlay { gaplessEngine.pause() }
-      if notifyTrackStarted {
-        ResonanceDiagnostics.shared.record("playback.trackStarted.callback.begin")
-        onTrackStarted?(track)
-        ResonanceDiagnostics.shared.record("playback.trackStarted.callback.end")
-      }
+      if notifyTrackStarted { pendingPlaybackStart = track.id }
       lastNowPlayingProgressUpdate = 0
       hasRecordedFirstPlaybackTick = false
       markPlaybackRuntimeStage("Publishing Lock Screen metadata")
@@ -1931,11 +1927,7 @@ final class PlayerController: NSObject, ObservableObject {
       playbackAnchorDate = autoPlay ? Date() : nil
       isPlaying = autoPlay
       if autoPlay { markPlaybackRestart() }
-      if notifyTrackStarted {
-        ResonanceDiagnostics.shared.record("playback.trackStarted.callback.begin")
-        onTrackStarted?(track)
-        ResonanceDiagnostics.shared.record("playback.trackStarted.callback.end")
-      }
+      if notifyTrackStarted { pendingPlaybackStart = track.id }
       lastNowPlayingProgressUpdate = 0
       hasRecordedFirstPlaybackTick = false
       markPlaybackRuntimeStage("Publishing Lock Screen metadata")
@@ -2029,11 +2021,7 @@ final class PlayerController: NSObject, ObservableObject {
       }
       ResonanceDiagnostics.shared.record("remote.player.play.end")
     }
-    if notifyTrackStarted {
-      ResonanceDiagnostics.shared.record("playback.trackStarted.callback.begin")
-      onTrackStarted?(track)
-      ResonanceDiagnostics.shared.record("playback.trackStarted.callback.end")
-    }
+    if notifyTrackStarted { pendingPlaybackStart = track.id }
     lastNowPlayingProgressUpdate = 0
     hasRecordedFirstPlaybackTick = false
     markPlaybackRuntimeStage("Publishing Lock Screen metadata")
@@ -2316,6 +2304,7 @@ final class PlayerController: NSObject, ObservableObject {
       isPlaying = true
       remoteEndHandledTrackID = nil
       activeRemotePlayer?.playImmediately(atRate: 1)
+      pendingPlaybackStart = nil
       onTrackStarted?(finishedTrack)
       updateNowPlaying()
       ResonanceDiagnostics.shared.recordDeferred(
@@ -2386,6 +2375,7 @@ final class PlayerController: NSObject, ObservableObject {
     // Start the newly current item before callbacks and queue maintenance can
     // do additional main-actor work at the boundary.
     targetPlayer.playImmediately(atRate: 1)
+    pendingPlaybackStart = nil
     onTrackStarted?(target)
     refreshRemotePreloadAfterQueueChange()
     updateNowPlaying()
@@ -2754,6 +2744,7 @@ final class PlayerController: NSObject, ObservableObject {
     lastNowPlayingProgressUpdate = 0
     preloadedTrackID = nil
     preloadedTrackTitle = nil
+    pendingPlaybackStart = nil
     onTrackStarted?(track)
     updateNowPlaying()
   }
@@ -2963,6 +2954,7 @@ final class PlayerController: NSObject, ObservableObject {
     currentTrack = target
     duration = engineDurations[target.id] ?? max(0, target.duration)
     if let channels = engineChannelCounts[target.id] {
+      smartLists.rememberFormat(target, channels: Int(channels))
       audioFormatStatus = Self.audioFormatDescription(
         sourceChannels: channels,
         outputChannels: gaplessEngine.outputChannelCount
@@ -2992,6 +2984,7 @@ final class PlayerController: NSObject, ObservableObject {
       }
     }
 
+    pendingPlaybackStart = nil
     onTrackStarted?(target)
     scheduleTrackAfterCurrentBoundary()
     updateNowPlaying()
@@ -3194,7 +3187,15 @@ final class PlayerController: NSObject, ObservableObject {
         details: ["tick": String(playbackTimerTickCount)]
       )
     }
+    let previousElapsed = elapsed
     updateElapsedFromClock()
+    // Loading or buffering alone is not a play. Deck promotions report their own transition.
+    if let pendingPlaybackStart, let track = currentTrack, track.id == pendingPlaybackStart,
+       isPlaying, elapsed > previousElapsed,
+       activeBackend != .remote || activeRemotePlayer?.timeControlStatus == .playing {
+      self.pendingPlaybackStart = nil
+      onTrackStarted?(track)
+    }
 
     switch activeBackend {
     case .gapless:

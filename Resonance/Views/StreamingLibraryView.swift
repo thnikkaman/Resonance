@@ -1409,6 +1409,7 @@ private struct RemoteTrackCollectionView: View {
                 .remoteTrackSwipeActions(track)
                 .remoteTrackDownloadSwipeAction(track)
                 .contextMenu {
+                    SmartRating(track:track.asTrack(artworkData:nil))
                     Button {
                         Task { await remote.playNext([track], using: player) }
                     } label: {
@@ -1992,6 +1993,7 @@ struct RemoteAllAlbumsTrackListView: View {
                     .remoteTrackSwipeActions(track)
                     .remoteTrackDownloadSwipeAction(track)
                     .contextMenu {
+                    SmartRating(track:track.asTrack(artworkData:nil))
                         Button { Task { await remote.playNext([track], using: player) } } label: {
                             Label("Play Next", systemImage: "text.insert")
                         }
@@ -2221,6 +2223,7 @@ struct RemoteAlbumDetailView: View {
         .remoteTrackSwipeActions(track)
         .remoteTrackDownloadSwipeAction(track)
         .contextMenu {
+                    SmartRating(track:track.asTrack(artworkData:nil))
             Button { Task { await remote.playNext([track], using: player) } } label: {
                 Label("Play Next", systemImage: "text.insert")
             }
@@ -2412,6 +2415,7 @@ private struct RemotePlaylistCollectionView: View {
 
     var body: some View {
         List {
+            SmartPlaylistSection(search:remote.playlistSearchText)
             Section {
                 Button {
                     newName = ""
@@ -2578,6 +2582,7 @@ private struct RemotePlaylistDetailView: View {
                             }
                             .buttonStyle(.plain)
                             .remoteTrackSwipeActions(track)
+                            .contextMenu { SmartRating(track:track.asTrack(artworkData:nil)) }
                             .swipeActions(edge: .trailing, allowsFullSwipe: false) {
                                 Button {
                                     downloads.requestDownload([track], into: library)
@@ -2620,6 +2625,7 @@ private struct RemotePlaylistDetailView: View {
                     }
                 }
                 .navigationTitle(playlist.name)
+                .modifier(PlaylistSurface())
                 .navigationBarTitleDisplayMode(.inline)
                 .alert("Rename Server Playlist", isPresented: $showingRename) {
                     TextField("Playlist name", text: $renameText)
