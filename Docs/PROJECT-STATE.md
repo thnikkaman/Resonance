@@ -1,5 +1,9 @@
 # Resonance verified project state
 
+## Jellyfin handoff
+
+[Jellyfin handoff](JELLYFIN.md) only. Clean detached GitHub main baseline a72e5f3, project defaults 1.2.1 (373). ProjectStateCheck.sh --source-only rejected the detached branch because it expects agent/alpha-3.7.4-source. Android 418 emulator fixtures and Samsung demo confirmation are Android evidence only. No Swift changes or iOS runtime tests.
+
 ## Plex browser sign-in repair
 
 Plex returned HTTP 201 on PIN creation. ServerTransport previously required 200, so the app failed before opening the browser. Accept 201 only on the HTTPS PIN creation POST. Keep redirect rejection and strict reads. Test builds log the sign-in stage, error type and numeric code without URLs, PINs or grants.

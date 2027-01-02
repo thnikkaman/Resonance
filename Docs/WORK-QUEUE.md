@@ -1,5 +1,9 @@
 # Resonance work queue
 
+## Jellyfin handoff
+
+Finish Plex browser authorization and library selection on device. Then implement [Jellyfin](JELLYFIN.md) with [matching translations](JELLYFIN-418-STRINGS.json). Extend provider identity, scoped catalogs and media routes while preserving legacy IDs. Verify the public demo and existing connections together.
+
 ## Plex browser sign-in repair
 
 Plex returned HTTP 201 on PIN creation. ServerTransport previously required 200, so the app failed before opening the browser. Accept 201 only on the HTTPS PIN creation POST. Keep redirect rejection and strict reads. Test builds log the sign-in stage, error type and numeric code without URLs, PINs or grants.

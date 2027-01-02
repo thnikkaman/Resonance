@@ -1,5 +1,9 @@
 # MeiKyo 鳴響 — Project Resonance
 
+## Jellyfin handoff
+
+[Jellyfin handoff](Docs/JELLYFIN.md) for the next provider after Plex verification. iOS implementation pending.
+
 ## Plex browser sign-in repair
 
 Plex returned HTTP 201 on PIN creation. ServerTransport previously required 200, so the app failed before opening the browser. Accept 201 only on the HTTPS PIN creation POST. Keep redirect rejection and strict reads. Test builds log the sign-in stage, error type and numeric code without URLs, PINs or grants.
