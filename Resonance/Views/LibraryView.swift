@@ -1224,6 +1224,9 @@ private struct ScrollableArtistName: View {
 struct ArtistAlbumLayoutToggle: View {
     @EnvironmentObject private var settings: AppSettings
 
+    var streaming = false
+    private var current: ArtistAlbumLayout { streaming ? settings.streamingArtistLayout : settings.artistAlbumLayout }
+    private var grid: Bool { (streaming ? settings.streamingLayout : settings.albumLayout) == .grid }
     var body: some View {
         HStack(spacing: 4) {
             layoutButton(.grid, systemImage: "square.grid.2x2")
@@ -1244,7 +1247,7 @@ struct ArtistAlbumLayoutToggle: View {
             var transaction = Transaction()
             transaction.animation = nil
             withTransaction(transaction) {
-                settings.artistAlbumLayout = layout
+                if streaming { settings.streamingArtistLayout = layout } else { settings.artistAlbumLayout = layout }
             }
         } label: {
             Label(LocalizedStringKey(layout.rawValue), systemImage: systemImage)
@@ -1254,8 +1257,8 @@ struct ArtistAlbumLayoutToggle: View {
         }
         .buttonStyle(.plain)
         .foregroundStyle(
-            (layout == .grid && settings.artistAlbumLayout == .grid && settings.albumLayout == .grid)
-                || (layout == .list && (settings.artistAlbumLayout != .grid || settings.albumLayout != .grid))
+            (layout == .grid && current == .grid && grid)
+                || (layout == .list && (current != .grid || !grid))
                 ? settings.accentColor
                 : settings.themeSecondaryColor
         )

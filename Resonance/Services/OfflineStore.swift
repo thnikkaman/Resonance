@@ -564,7 +564,8 @@ final class OfflineStore: ObservableObject {
         let lists = player.smartLists
         var definitions = lists.definitions
         for list in SmartList.templates { definitions[list.id] = lists.overrides[list.id] ?? list }
-        let snapshot = lists.snapshot(library,remote,player)
+        var snapshot = lists.snapshot(library,remote,player)
+        snapshot.remote = remote.primaryTracks
         let membership = OfflineMembership(snapshot:snapshot,definitions:definitions,playlists:library.playlists,provider:provider)
         let options = choices, disk = files, token = UUID(), previous = work
         generation = token

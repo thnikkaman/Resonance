@@ -305,6 +305,23 @@ final class AppSettings: ObservableObject {
     @AppStorage("accentHex") private var accentHexStorage = "A855F7"
     @AppStorage("applyThemeColorToText") private var applyThemeColorToTextStorage = true
     @AppStorage("applyThemeColorToTextConfigured") private var applyThemeColorToTextConfigured = false
+    @AppStorage("server.origin") var showServerOrigin = false
+    @AppStorage("server.palette") private var palette = Data()
+    func serverHex(_ group:String) -> String {
+        (try? JSONDecoder().decode([String:String].self,from:palette))?[group] ?? ServerColor.initial(group)
+    }
+    func setServerHex(_ color:String, group:String) {
+        guard let hex = ServerColor.valid(color) else { return }
+        var colors = (try? JSONDecoder().decode([String:String].self,from:palette)) ?? [:]
+        colors[group] = hex
+        palette = (try? JSONEncoder().encode(colors)) ?? palette
+        objectWillChange.send()
+    }
+    @AppStorage("remote.albumLayout") var streamingLayout:AlbumLayout = .grid
+    @AppStorage("remote.artistAlbumLayout") var streamingArtistLayout:ArtistAlbumLayout = .grid
+    @AppStorage("remote.thumbnail") var streamingThumbnail:LibraryThumbnailSize = .medium
+    @AppStorage("remote.text") var streamingText:LibraryTextSize = .standard
+    @AppStorage("remote.compilations") var streamingCompilations = false
     @AppStorage("albumLayout") private var albumLayoutRaw = AlbumLayout.grid.rawValue
     @AppStorage("artistAlbumLayout") private var artistAlbumLayoutRaw = ArtistAlbumLayout.grid.rawValue
     @AppStorage("artistAlbumSort") private var artistAlbumSortRaw = ArtistAlbumSort.title.rawValue
@@ -364,6 +381,13 @@ final class AppSettings: ObservableObject {
 
     init() {
         streamPassword = KeychainCredentialStore.load(account: "remote-library-password") ?? ""
+        if UserDefaults.standard.object(forKey:"remote.albumLayout") == nil {
+            streamingLayout = albumLayout
+            streamingArtistLayout = artistAlbumLayout
+            streamingThumbnail = libraryThumbnailSize
+            streamingText = libraryTextSize
+            streamingCompilations = groupCompilationArtists
+        }
         customThemeImageData = try? Data(contentsOf: Self.customThemeImageURL)
 
         // Remote server connections are HTTPS-only. Keep the persisted key for
@@ -626,7 +650,7 @@ private extension UIImage {
 }
 
 
-private enum KeychainCredentialStore {
+enum KeychainCredentialStore {
     private static let service = "com.example.ResonancePrototype.remote-library"
 
     static func load(account: String) -> String? {

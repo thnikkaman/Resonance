@@ -35,6 +35,7 @@ private struct RemoteTrackDownloadSwipeAction: ViewModifier {
     let track: RemoteTrackItem
 
     func body(content: Content) -> some View {
+        if track.streamURL.scheme == "meikyo-plex" { content } else {
         content.swipeActions(edge: .trailing, allowsFullSwipe: false) {
             Button {
                 downloads.requestDownload([track], into: library)
@@ -42,6 +43,7 @@ private struct RemoteTrackDownloadSwipeAction: ViewModifier {
                 Label("Download", systemImage: "arrow.down.circle")
             }
             .tint(settings.accentColor)
+        }
         }
     }
 }
@@ -161,7 +163,7 @@ struct StreamingLibraryView: View {
             String(remote.browseRevisionForViews),
             remote.grouping.rawValue,
             remote.sortDirection.rawValue,
-            String(settings.groupCompilationArtists)
+            String(settings.streamingCompilations)
         ].joined(separator: "|")
     }
 
@@ -223,7 +225,7 @@ struct StreamingLibraryView: View {
     var body: some View {
         VStack(spacing: 0) {
             Group {
-                if settings.streamHost.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                if remote.servers.isEmpty && settings.streamHost.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
                     ContentUnavailableView {
                         Label("No Remote Server", systemImage: "externaldrive.badge.wifi")
                     } description: {
@@ -300,11 +302,11 @@ struct StreamingLibraryView: View {
                             )
                         }
                     }
-                    .refreshable { await remote.refresh(using: settings) }
+                    .refreshable { await remote.refreshAll(settings) }
                 }
             }
             .overlay(alignment: .top) {
-                if !settings.streamHost.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                if !remote.servers.isEmpty || !settings.streamHost.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
                     RemoteDownloadOverlay()
                         .padding(.top, 84)
                 }
@@ -368,9 +370,9 @@ struct StreamingLibraryView: View {
                         accessibilityLabel: "Refresh streaming library",
                         systemImage: "arrow.clockwise"
                     ) {
-                        Task { await remote.refresh(using: settings) }
+                        Task { await remote.refreshAll(settings) }
                     }
-                    .disabled(remote.isLoading || settings.streamHost.isEmpty)
+                    .disabled(remote.isLoading || (settings.streamHost.isEmpty && remote.servers.isEmpty))
 
                     ResonanceToolbarIconButton(
                         accessibilityLabel: "Open Settings",
@@ -391,7 +393,7 @@ struct StreamingLibraryView: View {
                 requestDownload(remote.tracks)
             }
             Button("Select Individual Artists") {
-                remote.grouping = .artists
+                if remote.grouping != .albumArtists { remote.grouping = .artists }
                 downloadSelectionMode = true
             }
             Button("Cancel", role: .cancel) {}
@@ -400,16 +402,16 @@ struct StreamingLibraryView: View {
         }
         .task(id: browseSnapshotKey) {
             await remote.prewarmBrowseCache(
-                groupCompilationArtists: settings.groupCompilationArtists,
+                groupCompilationArtists: settings.streamingCompilations,
                 grouping: remote.grouping
             )
             guard !Task.isCancelled else { return }
             switch remote.grouping {
             case .artists:
-                artistBrowseSnapshot = remote.artists(groupCompilationArtists: settings.groupCompilationArtists)
+                artistBrowseSnapshot = remote.artists(groupCompilationArtists: settings.streamingCompilations)
                 albumBrowseSnapshot = []
             case .albumArtists:
-                artistBrowseSnapshot = remote.albumArtists(groupCompilationArtists: settings.groupCompilationArtists)
+                artistBrowseSnapshot = remote.albumArtists(groupCompilationArtists: settings.streamingCompilations)
                 albumBrowseSnapshot = []
             case .albums:
                 albumBrowseSnapshot = remote.browseAlbums
@@ -726,7 +728,7 @@ private struct RemoteServerHeader: View {
                 }
                 Spacer()
                 Button {
-                    Task { await remote.refresh(using: settings) }
+                    Task { await remote.refreshAll(settings) }
                 } label: {
                     Label("Reconnect", systemImage: "arrow.clockwise")
                         .font(.caption.weight(.semibold))
@@ -765,7 +767,7 @@ private struct RemoteServerHeader: View {
     }
 }
 
-private struct RemoteLibraryOptionsSheet: View {
+struct RemoteLibraryOptionsSheet: View {
     @Environment(\.dismiss) private var dismiss
     @EnvironmentObject private var settings: AppSettings
     @EnvironmentObject private var remote: RemoteLibraryStore
@@ -774,6 +776,7 @@ private struct RemoteLibraryOptionsSheet: View {
     @State private var draftGrouping: RemoteBrowseGrouping = .artists
     @State private var draftSort: LibrarySort?
     @State private var draftSortDirection: SortDirection = .ascending
+    @State private var draftCompilations = false
     @State private var draftLayout: AlbumLayout = .grid
     @State private var draftThumbnailSize: LibraryThumbnailSize = .medium
     @State private var draftTextSize: LibraryTextSize = .standard
@@ -784,11 +787,11 @@ private struct RemoteLibraryOptionsSheet: View {
                 Section("Filters") {
                     LibraryBrowseFilters(content: $draftContent, genreID: $draftGenre, genres: remote.genres)
                     Button {
-                        Task { await remote.refresh(using: settings) }
+                        Task { await remote.refreshAll(settings) }
                     } label: {
                         Label(remote.isLoading ? "Refreshing Library…" : "Refresh Genre Tags", systemImage: "arrow.clockwise")
                     }
-                    .disabled(remote.isLoading || settings.streamHost.isEmpty)
+                    .disabled(remote.isLoading || (settings.streamHost.isEmpty && remote.servers.isEmpty))
                 }
                 .listRowBackground(MeiKyoMenuStyle.row)
                 Section("Browse Streaming Library By") {
@@ -836,7 +839,7 @@ private struct RemoteLibraryOptionsSheet: View {
                 Section("View Options") {
                     Toggle(
                         "Group compilation-only artists",
-                        isOn: $settings.groupCompilationArtists
+                        isOn: $draftCompilations
                     )
                     .tint(.teal)
                     Text("In Artists and Album Artists views, tracks from compilation albums appear under a single Various Artists entry.")
@@ -868,9 +871,10 @@ private struct RemoteLibraryOptionsSheet: View {
                         remote.grouping = draftGrouping
                         remote.sort = draftSort
                         remote.sortDirection = draftSortDirection
-                        settings.albumLayout = draftLayout
-                        settings.libraryThumbnailSize = draftThumbnailSize
-                        settings.libraryTextSize = draftTextSize
+                        settings.streamingCompilations = draftCompilations
+                        settings.streamingLayout = draftLayout
+                        settings.streamingThumbnail = draftThumbnailSize
+                        settings.streamingText = draftTextSize
                         dismiss()
                     }
                 }
@@ -881,9 +885,10 @@ private struct RemoteLibraryOptionsSheet: View {
                 draftGrouping = remote.grouping
                 draftSort = remote.sort
                 draftSortDirection = remote.sortDirection
-                draftLayout = settings.albumLayout
-                draftThumbnailSize = settings.libraryThumbnailSize
-                draftTextSize = settings.libraryTextSize
+                draftCompilations = settings.streamingCompilations
+                draftLayout = settings.streamingLayout
+                draftThumbnailSize = settings.streamingThumbnail
+                draftTextSize = settings.streamingText
             }
             .onChange(of: remote.grouping) { _, grouping in
                 ResonanceDiagnostics.shared.recordDeferred(
@@ -897,13 +902,13 @@ private struct RemoteLibraryOptionsSheet: View {
                     details: ["direction": direction.rawValue]
                 )
             }
-            .onChange(of: settings.groupCompilationArtists) { _, enabled in
+            .onChange(of: settings.streamingCompilations) { _, enabled in
                 ResonanceDiagnostics.shared.recordDeferred(
                     "streaming.option.compilationGrouping.changed",
                     details: ["enabled": String(enabled)]
                 )
             }
-            .onChange(of: settings.albumLayout) { _, layout in
+            .onChange(of: settings.streamingLayout) { _, layout in
                 ResonanceDiagnostics.shared.recordDeferred(
                     "streaming.option.layout.changed",
                     details: ["layout": layout.rawValue]
@@ -951,7 +956,7 @@ private struct RemoteArtistCollectionView: View {
     private var columns: [GridItem] {
         Array(
             repeating: GridItem(.flexible(), spacing: ResonanceGridMetrics.columnSpacing),
-            count: ResonanceGridMetrics.columnCount(for: settings.libraryThumbnailSize)
+            count: ResonanceGridMetrics.columnCount(for: settings.streamingThumbnail)
         )
     }
 
@@ -1010,14 +1015,14 @@ private struct RemoteArtistCollectionView: View {
             }
         } label: {
             ZStack(alignment: .topTrailing) {
-                if settings.albumLayout == .grid {
+                if settings.streamingLayout == .grid {
                     artistTile(artist)
                 } else {
                     RemoteCollectionRow(
                         title: artist.name,
                         subtitle: "\(artist.albums.count) albums • \(artist.tracks.count) tracks",
                         artwork: RemoteArtworkContext(artist),
-                        large: settings.albumLayout == .large,
+                        large: settings.streamingLayout == .large,
                         artistGenre: artist.genreSummary
                     )
                     if selectionMode {
@@ -1031,8 +1036,10 @@ private struct RemoteArtistCollectionView: View {
         .buttonStyle(ResonanceSwipeAwareButtonStyle())
         .contentShape(Rectangle())
         .contextMenu {
-            Button { downloads.requestDownload(artist.tracks,into:library) } label: {
-                Label("Download Artist",systemImage:"arrow.down.circle")
+            if artist.tracks.contains(where:{ $0.streamURL.scheme != "meikyo-plex" }) {
+                Button { downloads.requestDownload(artist.tracks,into:library) } label: {
+                    Label("Download Artist",systemImage:"arrow.down.circle")
+                }
             }
             Button {
                 if selectionMode { toggleSelection(artist) } else { onBeginSelection(artist.id) }
@@ -1044,7 +1051,7 @@ private struct RemoteArtistCollectionView: View {
         ScrollViewReader { proxy in
             ZStack(alignment: settings.leftHandedAlphabet ? .leading : .trailing) {
                 Group {
-                    if settings.albumLayout == .grid {
+                    if settings.streamingLayout == .grid {
                         ScrollView {
                             ResonanceAlphabetGrid(
                                 sections: sections,
@@ -1068,9 +1075,9 @@ private struct RemoteArtistCollectionView: View {
                                         artistItem(artist)
                                             .listRowInsets(
                                                 EdgeInsets(
-                                                    top: settings.albumLayout == .compact ? 2 : 8,
+                                                    top: settings.streamingLayout == .compact ? 2 : 8,
                                                     leading: settings.leftHandedAlphabet ? 40 : 16,
-                                                    bottom: settings.albumLayout == .compact ? 2 : 8,
+                                                    bottom: settings.streamingLayout == .compact ? 2 : 8,
                                                     trailing: settings.leftHandedAlphabet ? 16 : 40
                                                 )
                                             )
@@ -1148,11 +1155,11 @@ private struct RemoteArtistTile: View {
         VStack(alignment: .leading, spacing: 6) {
             RemoteArtwork(
                 context: RemoteArtworkContext(artist),
-                size: settings.libraryThumbnailSize.gridArtworkPoints,
+                size: settings.streamingThumbnail.gridArtworkPoints,
             )
             .frame(maxWidth: .infinity)
             Text(artist.name)
-                .font(settings.libraryTextSize.font.weight(.semibold))
+                .font(settings.streamingText.font.weight(.semibold))
                 .lineLimit(1)
             Text("\(artist.albums.count) album\(artist.albums.count == 1 ? "" : "s")")
                 .font(.caption2)
@@ -1206,7 +1213,7 @@ private struct RemoteAlbumCollectionView: View {
     private var columns: [GridItem] {
         Array(
             repeating: GridItem(.flexible(), spacing: ResonanceGridMetrics.columnSpacing),
-            count: ResonanceGridMetrics.columnCount(for: settings.libraryThumbnailSize)
+            count: ResonanceGridMetrics.columnCount(for: settings.streamingThumbnail)
         )
     }
 
@@ -1224,11 +1231,10 @@ private struct RemoteAlbumCollectionView: View {
             VStack(alignment: .leading, spacing: 6) {
                 RemoteArtwork(
                     context: RemoteArtworkContext(album),
-                    size: settings.libraryThumbnailSize.gridArtworkPoints,
-                    borderColor: settings.flacAlert && album.isFlacOnly ? Color(red: 0.95, green: 0.7, blue: 0.1) : nil
+                    size: settings.streamingThumbnail.gridArtworkPoints,
                 )
                 Text(album.title)
-                    .font(settings.libraryTextSize.font.weight(.semibold))
+                    .font(settings.streamingText.font.weight(.semibold))
                     .lineLimit(1)
                 Text(album.artist)
                     .font(.caption2)
@@ -1255,15 +1261,14 @@ private struct RemoteAlbumCollectionView: View {
             }
         } label: {
             ZStack(alignment: .topTrailing) {
-                if settings.albumLayout == .grid {
+                if settings.streamingLayout == .grid {
                     albumTile(album)
                 } else {
                     RemoteCollectionRow(
                         title: album.title,
                         subtitle: album.releaseYear > 0 ? "\(album.artist) • \(album.releaseYear)" : album.artist,
                         artwork: RemoteArtworkContext(album),
-                        large: settings.albumLayout == .large,
-                        artworkBorderColor: settings.flacAlert && album.isFlacOnly ? Color(red: 0.95, green: 0.7, blue: 0.1) : nil,
+                        large: settings.streamingLayout == .large,
                     )
                     if selectionMode {
                         DownloadSelectionBubble(isSelected: selectedIDs.contains(album.id))
@@ -1293,7 +1298,7 @@ private struct RemoteAlbumCollectionView: View {
         ScrollViewReader { proxy in
             ZStack(alignment: settings.leftHandedAlphabet ? .leading : .trailing) {
                 Group {
-                    if settings.albumLayout == .grid {
+                    if settings.streamingLayout == .grid {
                         ScrollView {
                             ResonanceAlphabetGrid(
                                 sections: sections,
@@ -1317,9 +1322,9 @@ private struct RemoteAlbumCollectionView: View {
                                         albumItem(album)
                                             .listRowInsets(
                                                 EdgeInsets(
-                                                    top: settings.albumLayout == .compact ? 2 : 8,
+                                                    top: settings.streamingLayout == .compact ? 2 : 8,
                                                     leading: settings.leftHandedAlphabet ? 40 : 16,
-                                                    bottom: settings.albumLayout == .compact ? 2 : 8,
+                                                    bottom: settings.streamingLayout == .compact ? 2 : 8,
                                                     trailing: settings.leftHandedAlphabet ? 16 : 40
                                                 )
                                             )
@@ -1415,10 +1420,12 @@ private struct RemoteTrackCollectionView: View {
                     } label: {
                         Label("Add to End of Queue", systemImage: "text.append")
                     }
-                    Button {
-                        downloads.requestDownload([track], into: library)
-                    } label: {
-                        Label("Download Track", systemImage: "arrow.down.circle")
+                    if track.streamURL.scheme != "meikyo-plex" {
+                        Button {
+                            downloads.requestDownload([track], into: library)
+                        } label: {
+                            Label("Download Track", systemImage: "arrow.down.circle")
+                        }
                     }
                     if settings.streamBackend == .subsonic {
                         Button {
@@ -1429,11 +1436,13 @@ private struct RemoteTrackCollectionView: View {
                                 systemImage: track.isFavorite ? "heart.slash" : "heart"
                             )
                         }
-                        Button {
-                            playlistItems = [track]
-                            showingPlaylistPicker = true
-                        } label: {
-                            Label("Add to Server Playlist", systemImage: "music.note.list")
+                        if !track.streamURL.extraServer {
+                            Button {
+                                playlistItems = [track]
+                                showingPlaylistPicker = true
+                            } label: {
+                                Label("Add to Server Playlist", systemImage: "music.note.list")
+                            }
                         }
                     }
                 }
@@ -1514,7 +1523,7 @@ struct RemoteArtistDetailView: View {
     private var columns: [GridItem] {
         Array(
             repeating: GridItem(.flexible(), spacing: ResonanceGridMetrics.columnSpacing),
-            count: ResonanceGridMetrics.columnCount(for: settings.libraryThumbnailSize)
+            count: ResonanceGridMetrics.columnCount(for: settings.streamingThumbnail)
         )
     }
 
@@ -1534,8 +1543,8 @@ struct RemoteArtistDetailView: View {
             VStack(alignment: .leading, spacing: 6) {
                 ZStack {
                     RemoteArtwork(
-                        context: RemoteArtworkContext(artist),
-                        size: settings.libraryThumbnailSize.gridArtworkPoints,
+                        context: RemoteArtworkContext(artist,allAlbums:true),
+                        size: settings.streamingThumbnail.gridArtworkPoints,
                     )
                     Color.black.opacity(0.28)
                         .clipShape(RoundedRectangle(cornerRadius: 10))
@@ -1544,7 +1553,7 @@ struct RemoteArtistDetailView: View {
                         .foregroundStyle(.white)
                 }
                 Text("All Albums")
-                    .font(settings.libraryTextSize.font.weight(.semibold))
+                    .font(settings.streamingText.font.weight(.semibold))
                 Text("\(allTracks.count) tracks")
                     .font(.caption2)
                     .foregroundStyle(.secondary)
@@ -1553,10 +1562,12 @@ struct RemoteArtistDetailView: View {
         .buttonStyle(.plain)
         .buttonStyle(ResonanceSwipeAwareButtonStyle())
         .contextMenu {
-            Button {
-                downloads.requestDownload(allTracks, into: library)
-            } label: {
-                Label("Download Artist", systemImage: "arrow.down.circle")
+            if allTracks.contains(where:{ $0.streamURL.scheme != "meikyo-plex" }) {
+                Button {
+                    downloads.requestDownload(allTracks, into: library)
+                } label: {
+                    Label("Download Artist", systemImage: "arrow.down.circle")
+                }
             }
         }
     }
@@ -1570,11 +1581,10 @@ struct RemoteArtistDetailView: View {
             VStack(alignment: .leading, spacing: 6) {
                 RemoteArtwork(
                     context: RemoteArtworkContext(album),
-                    size: settings.libraryThumbnailSize.gridArtworkPoints,
-                    borderColor: settings.flacAlert && album.isFlacOnly ? Color(red: 0.95, green: 0.7, blue: 0.1) : nil
+                    size: settings.streamingThumbnail.gridArtworkPoints,
                 )
                 Text(album.title)
-                    .font(settings.libraryTextSize.font.weight(.semibold))
+                    .font(settings.streamingText.font.weight(.semibold))
                     .lineLimit(1)
                 Text(album.releaseYear > 0 ? String(album.releaseYear) : "Year unavailable")
                     .font(.caption2)
@@ -1586,10 +1596,12 @@ struct RemoteArtistDetailView: View {
         .contextMenu {
             RemoteAudiobookAlbumActions(album: album)
             Divider()
-            Button {
-                downloads.requestDownload(album.tracks, into: library)
-            } label: {
-                Label("Download Album", systemImage: "arrow.down.circle")
+            if album.tracks.contains(where:{ $0.streamURL.scheme != "meikyo-plex" }) {
+                Button {
+                    downloads.requestDownload(album.tracks, into: library)
+                } label: {
+                    Label("Download Album", systemImage: "arrow.down.circle")
+                }
             }
         }
     }
@@ -1605,8 +1617,10 @@ struct RemoteArtistDetailView: View {
                         RemoteArtwork(context: RemoteArtworkContext(artist), size: 360)
                         .resonanceHeroArtworkSwipe()
                         .contextMenu {
-                            Button { downloads.requestDownload(allTracks,into:library) } label: {
-                                Label("Download Artist",systemImage:"arrow.down.circle")
+                            if allTracks.contains(where:{ $0.streamURL.scheme != "meikyo-plex" }) {
+                                Button { downloads.requestDownload(allTracks,into:library) } label: {
+                                    Label("Download Artist",systemImage:"arrow.down.circle")
+                                }
                             }
                         }
                             .aspectRatio(1, contentMode: .fit)
@@ -1640,8 +1654,10 @@ struct RemoteArtistDetailView: View {
                         )
                         .resonanceHeroArtworkSwipe()
                         .contextMenu {
-                            Button { downloads.requestDownload(allTracks,into:library) } label: {
-                                Label("Download Artist",systemImage:"arrow.down.circle")
+                            if allTracks.contains(where:{ $0.streamURL.scheme != "meikyo-plex" }) {
+                                Button { downloads.requestDownload(allTracks,into:library) } label: {
+                                    Label("Download Artist",systemImage:"arrow.down.circle")
+                                }
                             }
                         }
 
@@ -1665,7 +1681,7 @@ struct RemoteArtistDetailView: View {
                 )
                 .frame(maxWidth: .infinity, alignment: .leading)
 
-                ArtistAlbumLayoutToggle()
+                ArtistAlbumLayoutToggle(streaming:true)
             }
             .padding(.horizontal)
             .padding(.vertical, 1)
@@ -1680,7 +1696,7 @@ struct RemoteArtistDetailView: View {
             ScrollViewReader { proxy in
                 ZStack(alignment: settings.leftHandedAlphabet ? .leading : .trailing) {
                     Group {
-                        if settings.artistAlbumLayout == .grid && settings.albumLayout == .grid {
+                        if settings.streamingArtistLayout == .grid && settings.streamingLayout == .grid {
                             ScrollView {
                                 artistHeader
                                     .padding(settings.leftHandedAlphabet ? .leading : .trailing, 36)
@@ -1721,8 +1737,8 @@ struct RemoteArtistDetailView: View {
                                     RemoteCollectionRow(
                                         title: "All Albums",
                                         subtitle: "\(allTracks.count) tracks, grouped by album",
-                                        artwork: RemoteArtworkContext(artist),
-                                        large: settings.albumLayout == .large,
+                                        artwork: RemoteArtworkContext(artist,allAlbums:true),
+                                        large: settings.streamingLayout == .large,
                                     )
                                 }
                                 .buttonStyle(ResonanceSwipeAwareButtonStyle())
@@ -1739,8 +1755,7 @@ struct RemoteArtistDetailView: View {
                                                     title: album.title,
                                                     subtitle: album.releaseYear > 0 ? "\(album.artist) • \(album.releaseYear)" : "Release date unavailable",
                                                     artwork: RemoteArtworkContext(album),
-                                                    large: settings.albumLayout == .large,
-                                                    artworkBorderColor: settings.flacAlert && album.isFlacOnly ? Color(red: 0.95, green: 0.7, blue: 0.1) : nil
+                                                    large: settings.streamingLayout == .large,
                                                 )
                                             }
                                             .buttonStyle(ResonanceSwipeAwareButtonStyle())
@@ -1748,10 +1763,12 @@ struct RemoteArtistDetailView: View {
                                             .contextMenu {
                                                 RemoteAudiobookAlbumActions(album: album)
                                                 Divider()
-                                                Button {
-                                                    downloads.requestDownload(album.tracks, into: library)
-                                                } label: {
-                                                    Label("Download Album", systemImage: "arrow.down.circle")
+                                                if album.tracks.contains(where:{ $0.streamURL.scheme != "meikyo-plex" }) {
+                                                    Button {
+                                                        downloads.requestDownload(album.tracks, into: library)
+                                                    } label: {
+                                                        Label("Download Album", systemImage: "arrow.down.circle")
+                                                    }
                                                 }
                                             }
                                         }
@@ -1852,14 +1869,15 @@ struct RemoteArtistDetailView: View {
 
             ToolbarItem(placement: .topBarTrailing) {
                 HStack(spacing: 4) {
-                    MeiKyoActionMenu(actions: [
-                        .init("Download Artist", "arrow.down.circle") {
-                            downloads.requestDownload(allTracks, into: library)
-                        },
-                        .init(offline.pinTitle(artistPin), "pin") { offline.toggle(artistPin,name:artist.name) }
-                    ]) {
-                        ResonanceToolbarIconLabel(systemImage: "arrow.down.circle")
-                    }
+                    Menu {
+                        if allTracks.contains(where:{ $0.streamURL.scheme != "meikyo-plex" }) {
+                            Button("Download Artist") { downloads.requestDownload(allTracks, into: library) }
+                        }
+                        if allTracks.contains(where:{ !$0.streamURL.extraServer }) {
+                            OfflinePinButton(pin:artistPin,name:artist.name)
+                        }
+                        Button("Refresh") { Task { await remote.refreshAlbums(allTracks,settings:settings) } }
+                    } label: { ResonanceToolbarIconLabel(systemImage:"arrow.down.circle") }
                     .accessibilityLabel("Download artist")
 
                     ResonanceToolbarIconButton(
@@ -1952,6 +1970,7 @@ private struct RemoteDownloadHeroMenu: View {
         }
         .buttonStyle(.plain)
         .accessibilityLabel("Download \(scope)")
+        .disabled(!tracks.contains(where:{ $0.streamURL.scheme != "meikyo-plex" }))
     }
 }
 
@@ -2012,18 +2031,22 @@ struct RemoteAllAlbumsTrackListView: View {
                         Button { Task { await remote.addToQueue([track], using: player) } } label: {
                             Label("Add to End of Queue", systemImage: "text.append")
                         }
-                        Button { downloads.requestDownload([track], into: library) } label: {
-                            Label("Download Track", systemImage: "arrow.down.circle")
+                        if track.streamURL.scheme != "meikyo-plex" {
+                            Button { downloads.requestDownload([track], into: library) } label: {
+                                Label("Download Track", systemImage: "arrow.down.circle")
+                            }
                         }
                         if settings.streamBackend == .subsonic {
                             Button { Task { await remote.toggleFavorite(track, using: settings) } } label: {
                                 Label(track.isFavorite ? "Remove from Favorites" : "Add to Favorites", systemImage: track.isFavorite ? "heart.slash" : "heart")
                             }
-                            Button {
-                                playlistItems = [track]
-                                showingPlaylistPicker = true
-                            } label: {
-                                Label("Add to Server Playlist", systemImage: "music.note.list")
+                            if !track.streamURL.extraServer {
+                                Button {
+                                    playlistItems = [track]
+                                    showingPlaylistPicker = true
+                                } label: {
+                                    Label("Add to Server Playlist", systemImage: "music.note.list")
+                                }
                             }
                         }
                     }
@@ -2161,7 +2184,6 @@ struct RemoteAlbumDetailView: View {
                         overrideData: nil,
                         showWarningBorder: false,
                         onResolved: rememberAlbumCover,
-                        borderColor: settings.flacAlert && album.isFlacOnly ? Color(red: 0.95, green: 0.7, blue: 0.1) : nil
                     )
                     .resonanceHeroArtworkSwipe()
                     .aspectRatio(1, contentMode: .fit)
@@ -2196,7 +2218,6 @@ struct RemoteAlbumDetailView: View {
                         overrideData: nil,
                         showWarningBorder: false,
                         onResolved: rememberAlbumCover,
-                        borderColor: settings.flacAlert && album.isFlacOnly ? Color(red: 0.95, green: 0.7, blue: 0.1) : nil
                     )
                     .resonanceHeroArtworkSwipe()
 
@@ -2243,8 +2264,10 @@ struct RemoteAlbumDetailView: View {
             Button { Task { await remote.addToQueue([track], using: player) } } label: {
                 Label("Add to End of Queue", systemImage: "text.append")
             }
-            Button { downloads.requestDownload([track], into: library) } label: {
-                Label("Download Track", systemImage: "arrow.down.circle")
+            if track.streamURL.scheme != "meikyo-plex" {
+                Button { downloads.requestDownload([track], into: library) } label: {
+                    Label("Download Track", systemImage: "arrow.down.circle")
+                }
             }
             if settings.streamBackend == .subsonic {
                 Button { Task { await remote.toggleFavorite(track, using: settings) } } label: {
@@ -2253,11 +2276,10 @@ struct RemoteAlbumDetailView: View {
                         systemImage: track.isFavorite ? "heart.slash" : "heart"
                     )
                 }
-                Button {
-                    playlistItems = [track]
-                    showingPlaylistPicker = true
-                } label: {
-                    Label("Add to Server Playlist", systemImage: "music.note.list")
+                if !track.streamURL.extraServer {
+                    Button { playlistItems = [track]; showingPlaylistPicker = true } label: {
+                        Label("Add to Server Playlist", systemImage: "music.note.list")
+                    }
                 }
             }
         }
@@ -2390,10 +2412,12 @@ struct RemoteAlbumDetailView: View {
             Button("Add Album to End of Queue") {
                 Task { await remote.addToQueue(album.tracks, using: player) }
             }
-            Button("Download Album") {
-                downloads.requestDownload(album.tracks, into: library)
+            if album.tracks.first?.streamURL.scheme != "meikyo-plex" {
+                Button("Download Album") {
+                    downloads.requestDownload(album.tracks, into: library)
+                }
             }
-            if settings.streamBackend == .subsonic {
+            if settings.streamBackend == .subsonic && album.tracks.first?.streamURL.extraServer != true {
                 Button("Add Album to Server Playlist") {
                     playlistItems = album.tracks
                     showingPlaylistPicker = true
@@ -2759,7 +2783,6 @@ private struct RemoteCollectionRow: View {
     let subtitle: String
     let artwork: RemoteArtworkContext
     let large: Bool
-    let artworkBorderColor: Color?
     let artistGenre: String?
 
     init(
@@ -2767,14 +2790,12 @@ private struct RemoteCollectionRow: View {
         subtitle: String,
         artwork: RemoteArtworkContext,
         large: Bool,
-        artworkBorderColor: Color? = nil,
         artistGenre: String? = nil
     ) {
         self.title = title
         self.subtitle = subtitle
         self.artwork = artwork
         self.large = large
-        self.artworkBorderColor = artworkBorderColor
         self.artistGenre = artistGenre
     }
 
@@ -2782,12 +2803,11 @@ private struct RemoteCollectionRow: View {
         HStack(spacing: large ? 12 : 8) {
             RemoteArtwork(
                 context: artwork,
-                size: large ? max(76, settings.libraryThumbnailSize.points * 2) : settings.libraryThumbnailSize.points,
-                borderColor: artworkBorderColor,
+                size: large ? max(76, settings.streamingThumbnail.points * 2) : settings.streamingThumbnail.points,
             )
             VStack(alignment: .leading, spacing: large ? 4 : 1) {
                 Text(title)
-                    .font(settings.libraryTextSize.font.weight(.semibold))
+                    .font(settings.streamingText.font.weight(.semibold))
                     .lineLimit(1)
                 Text(subtitle)
                     .font(large ? .subheadline : .caption2)
@@ -2801,11 +2821,16 @@ private struct RemoteCollectionRow: View {
 }
 
 private struct RemoteAudiobookAlbumActions: View {
+    @EnvironmentObject private var remote:RemoteLibraryStore
+    @EnvironmentObject private var settings:AppSettings
     @EnvironmentObject private var player: PlayerController
     let album: RemoteAlbum
 
     var body: some View {
-        OfflineAlbumPin(album:album)
+        if !album.tracks.contains(where:{ $0.streamURL.extraServer }) { OfflineAlbumPin(album:album) }
+        Button { Task { await remote.refreshAlbums(album.tracks,settings:settings) } } label: {
+            Label("Refresh",systemImage:"arrow.clockwise")
+        }
         let marked = player.isRemoteAudiobook(album)
         Button {
             player.toggleRemoteAudiobook(album)
@@ -2844,7 +2869,7 @@ private struct RemoteTrackRow: View {
             }
             RemoteArtwork(
                 context: RemoteArtworkContext(track),
-                size: large ? max(76, settings.libraryThumbnailSize.points * 2) : 42,
+                size: large ? max(76, settings.streamingThumbnail.points * 2) : 42,
             )
             VStack(alignment: .leading, spacing: large ? 4 : 2) {
                 Text(track.title).lineLimit(1)
@@ -2932,6 +2957,18 @@ private actor RemoteArtworkLoader {
 }
 
 private struct RemoteArtworkContext: Hashable {
+    var groups = [String]()
+    var flac = false
+    var row = false
+    private mutating func origin(_ tracks:[RemoteTrackItem],artist:Bool = false) {
+        var seen = Set<String>()
+        for track in tracks {
+            let group = track.streamURL.serverGroup
+            if seen.insert(group).inserted { groups.append(group) }
+            if !flac { flac = track.serverFLAC }
+        }
+        if artist && groups.count > 1 { groups = [] }
+    }
     let sources: [RemoteArtworkSource]
     let fallbackArtist: String?
     let fallbackAlbum: String?
@@ -2989,6 +3026,7 @@ private struct RemoteArtworkContext: Hashable {
             fallbackTrackQueries: streamingArtworkQueries([track]),
             preferOnlineSearch: true
         )
+        origin([track]); row = true
     }
 
     init(_ album: RemoteAlbum) {
@@ -2998,15 +3036,17 @@ private struct RemoteArtworkContext: Hashable {
             fallbackTrackQueries: streamingArtworkQueries(album.tracks),
             preferOnlineSearch: true
         )
+        origin(album.tracks)
     }
 
-    init(_ artist: RemoteArtist) {
+    init(_ artist: RemoteArtist,allAlbums:Bool = false) {
         self.init(sources: Self.sources(from: artist.tracks),
             fallbackArtist: artist.name,
             fallbackAlbum: nil,
             fallbackTrackQueries: streamingArtworkQueries(artist.tracks),
             preferOnlineSearch: true
         )
+        origin(artist.tracks,artist:!allAlbums)
     }
 
     init(_ playlist: RemotePlaylist) {
@@ -3029,22 +3069,19 @@ private struct RemoteArtwork: View {
     let overrideData: Data?
     let showWarningBorder: Bool
     let onResolved: ((Data, Bool) -> Void)?
-    let borderColor: Color?
 
     init(
         context: RemoteArtworkContext,
         size: CGFloat,
         overrideData: Data? = nil,
         showWarningBorder: Bool = false,
-        onResolved: ((Data, Bool) -> Void)? = nil,
-        borderColor: Color? = nil
+        onResolved: ((Data, Bool) -> Void)? = nil
     ) {
         self.context = context
         self.size = size
         self.overrideData = overrideData
         self.showWarningBorder = showWarningBorder
         self.onResolved = onResolved
-        self.borderColor = borderColor
     }
 
     @State private var image: UIImage?
@@ -3071,9 +3108,7 @@ private struct RemoteArtwork: View {
         .clipped()
         .clipShape(RoundedRectangle(cornerRadius: max(7, size * 0.09)))
         .overlay {
-            if let borderColor {
-                RoundedRectangle(cornerRadius: max(7, size * 0.09)).stroke(borderColor, lineWidth: 2)
-            }
+            ServerRing(groups:context.groups,flac:context.flac,isTrack:context.row,radius:max(7,size*0.09))
             if settings.showArtworkWarning,
                !context.hasProvidedArtwork,
                (showWarningBorder || showingAutomaticArtwork) {

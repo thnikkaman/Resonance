@@ -73,6 +73,7 @@ struct Track: Identifiable, Hashable, Codable, Sendable {
     // Cached local libraries resolve tags lazily, so an upgrade requires no rescan.
     var replayGain: ReplayGainTags? = nil
     var replayGainSourceID: String? = nil
+    var serverFLAC = false
     var remoteArtworkSource: RemoteArtworkSource? = nil
 
     private enum CodingKeys: String, CodingKey {
@@ -117,7 +118,7 @@ struct Track: Identifiable, Hashable, Codable, Sendable {
 
     var isRemote: Bool {
         guard let scheme = fileURL?.scheme?.lowercased() else { return false }
-        return scheme == "https" || scheme == "meikyo-offline"
+        return ["https","meikyo-offline","meikyo-nav","meikyo-plex"].contains(scheme)
     }
 
 }

@@ -1558,7 +1558,7 @@ final class PlayerController: NSObject, ObservableObject {
 
   private func isRemoteURL(_ url: URL) -> Bool {
     let scheme = url.scheme?.lowercased()
-    return scheme == "https"
+    return scheme == "https" || url.extraServer
   }
 
   private func isSameAlbum(_ lhs: Track, _ rhs: Track) -> Bool {
@@ -1577,7 +1577,7 @@ final class PlayerController: NSObject, ObservableObject {
     let candidate = queue[candidateIndex]
     guard crossfadeEnabled || isSameAlbum(current, candidate),
       let url = playbackURL(for:candidate),
-      isRemoteURL(url)
+      isRemoteURL(url), !url.extraServer
     else { return nil }
     return candidate
   }
@@ -1824,14 +1824,14 @@ final class PlayerController: NSObject, ObservableObject {
       clearUnplayableTrack()
       return false
     }
-    if !url.isFileURL && !isRemoteURL(url) {
+    if (url.extraServer && ServerRoutes.shared.lookup(url) == nil) || (!url.isFileURL && !isRemoteURL(url)) {
       clearUnplayableTrack()
       return false
     }
 
     let currentOccurrence = radioSeed != nil && queue.indices.contains(currentQueueIndex) && queue[currentQueueIndex].id == track.id
     let resolvedIndex = targetIndex ?? (currentOccurrence ? currentQueueIndex : queue.firstIndex(of: track)) ?? currentQueueIndex
-    if castService.isConnected && !forcePhonePlayback {
+    if castService.isConnected && !forcePhonePlayback && requestedURL.scheme != "meikyo-plex" {
       return loadTrackOnCast(track, at: resolvedIndex, startTime: startTime, autoplay: autoPlay)
     }
     ResonanceDiagnostics.shared.record(
@@ -1877,9 +1877,9 @@ final class PlayerController: NSObject, ObservableObject {
     clearRemoteClockHold()
 
     if !url.isFileURL {
-      if remoteSampleContiguousExperimentEnabled,
+      if !url.extraServer, remoteSampleContiguousExperimentEnabled,
         let following = remoteGaplessCandidate(after: resolvedIndex),
-        let followingURL = following.fileURL,
+        let followingURL = following.fileURL, !followingURL.extraServer,
         isRemoteURL(requestedURL)
       {
         markPlaybackStartupStage("Preparing adjacent remote album tracks")
@@ -2207,7 +2207,7 @@ final class PlayerController: NSObject, ObservableObject {
     startTime: TimeInterval,
     autoplay: Bool
   ) -> Bool {
-    guard castService.isConnected else { return false }
+    guard castService.isConnected, track.fileURL?.scheme != "meikyo-plex" else { return false }
     updateElapsedFromClock()
     playbackGeneration += 1
     remoteGaplessPreparationTask?.cancel()
@@ -2280,6 +2280,7 @@ final class PlayerController: NSObject, ObservableObject {
 
   private func makeRemoteItem(for track: Track, url: URL) -> AVPlayerItem {
     let asset = AVURLAsset(url: url)
+    if url.extraServer { asset.resourceLoader.setDelegate(ServerMediaLoader.shared,queue:ServerMediaLoader.queue) }
     let item = AVPlayerItem(asset: asset)
     item.preferredForwardBufferDuration = remoteForwardBufferDuration(for: track)
     item.canUseNetworkResourcesForLiveStreamingWhilePaused = true
@@ -2335,7 +2336,7 @@ final class PlayerController: NSObject, ObservableObject {
     clearRemotePreload()
     guard remoteExperimentalSession,
       let url = track.fileURL,
-      url.scheme?.lowercased() == "http" || url.scheme?.lowercased() == "https"
+      url.scheme?.lowercased() == "http" || isRemoteURL(url)
     else {
       preloadedTrackID = nil
       preloadedTrackTitle = nil
@@ -2582,7 +2583,7 @@ final class PlayerController: NSObject, ObservableObject {
       return
     }
 
-    guard url.scheme?.lowercased() == "http" || url.scheme?.lowercased() == "https" else {
+    guard url.scheme?.lowercased() == "http" || isRemoteURL(url) else {
       preloadDetail = "Experimental remote gapless — invalid next URL"
       return
     }
@@ -2972,7 +2973,7 @@ final class PlayerController: NSObject, ObservableObject {
     else { return nil }
     let candidate = queue[candidateIndex]
     guard let url = candidate.fileURL,
-      url.scheme?.lowercased() == "http" || url.scheme?.lowercased() == "https"
+      url.scheme?.lowercased() == "http" || isRemoteURL(url)
     else { return nil }
     return candidate
   }

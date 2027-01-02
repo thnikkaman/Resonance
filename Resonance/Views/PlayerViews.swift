@@ -1518,7 +1518,7 @@ struct PlaybackQueueView: View {
         data: player.artworkData(for: track),
         embedded: player.artworkIsEmbedded(for: track),
         size: 44
-      )
+      ).overlay { ServerRing(track:track,radius:10) }
       if isCurrent {
         PlayingTrackVisualizer(track: track)
       }

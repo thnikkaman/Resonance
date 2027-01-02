@@ -568,8 +568,8 @@ final class CarPlayCoordinator: NSObject, CPInterfaceControllerDelegate, CPSearc
   private func currentRemoteArtists() -> [RemoteArtist] {
     guard let remoteLibrary, let settings else { return [] }
     return remoteLibrary.grouping == .albumArtists
-      ? remoteLibrary.albumArtists(groupCompilationArtists: settings.groupCompilationArtists)
-      : remoteLibrary.artists(groupCompilationArtists: settings.groupCompilationArtists)
+      ? remoteLibrary.albumArtists(groupCompilationArtists: settings.streamingCompilations)
+      : remoteLibrary.artists(groupCompilationArtists: settings.streamingCompilations)
   }
 
   private func sortedAlbums(_ albums: [Album]) -> [Album] {

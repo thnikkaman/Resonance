@@ -846,7 +846,8 @@ final class RemoteDownloadManager: ObservableObject {
         return result
     }
 
-    func requestDownload(_ remoteTracks: [RemoteTrackItem], into library: LibraryStore) {
+    func requestDownload(_ selection: [RemoteTrackItem], into library: LibraryStore) {
+        let remoteTracks = selection.filter { $0.streamURL.scheme != "meikyo-plex" }
         guard !planning, !isDownloading, pendingTracks.isEmpty, !remoteTracks.isEmpty else { return }
         planning = true
         let local = library.tracks, root = library.sharedMusicFolderURL

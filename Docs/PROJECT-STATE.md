@@ -1,12 +1,18 @@
 # Resonance verified project state
 
+## Multiple streaming servers and artwork rings
+
+Implemented the [multi-server handoff](MULTI-SERVER.md). Settings → Streaming Server → Add Server adds Navidrome accounts or Plex music libraries to one Streaming Library. Open Connection settings on the primary card for the existing setup. Show server origin defaults off. Libraries on one Plex machine share a color. Local and streaming view options use separate preferences, initialized from the prior layout. No earlier single-Plex storage was present in this iOS baseline.
+
+RemoteLibraryStore keeps primary IDs and publishes per-connection catalogs with scoped media and artwork routes. Credentials stay in Keychain. Extra Navidrome supports signed original downloads. Plex uses HTTPS, token headers and byte ranges for phone playback. Casting and downloads are unavailable for Plex. Automatic offline membership and server playlist changes remain primary only. Extra favorites and ratings stay on device. Disconnect removes that scoped cache and grant. Roll back presentation by turning off Show server origin. Source rollback e877880 retains the offline startup fix.
+
+Device and simulator builds passed. Verified signed in-place install on the iPhone at 1.2.3 (410), with project defaults still 1.2.1 (373). Database, catalog and offline index sizes and timestamps matched before and after installation. Offline sync remained enabled with two pins. No Apple upload. Tools/ServerChecks.sh covers synthetic collisions, scoped IDs, Plex sibling colors, FLAC, request construction, byte-range boundaries, cache round trip and routing after removal. AlbumArtist, AlphabetStrip, OriginalAudio, SmartPlaylist, Offline, ArtistRadio, MixProvider and QueueGain fixtures passed. All 38 compiled labels matched the five translations. The old RegressionChecks branch requirement still rejects detached main.
+
+Pending device checks include authentication against live Plex and Navidrome accounts, real seeks and playback, large catalogs, timeout and cancellation, card and ring visuals, and view retention through restart. The synthetic checks do not establish live provider behavior. Test only with owner credentials entered on the phone.
+
 ## Offline launch repair
 
 Two device crash reports identified submission before registration on cold launch. OfflineStore registers once before restoring account choices, guards submission and retains foreground catch-up. Signed in-place 1.2.3 (410) launched with automatic downloads enabled and both pins present. Owner confirmed launch. Offline fixture passed. Historical branch check still rejects detached main. Rollback source b0c7518.
-
-## Multi-server streaming and FLAC rings
-
-[Android 418 handoff](MULTI-SERVER.md) only. Clean detached baseline d6b3ea5 from GitHub main. Xcode project defaults read directly as 1.2.1 (373). ProjectStateCheck.sh --source-only stopped at its legacy agent/alpha-3.7.4-source branch check. No Swift changes, iOS build or runtime verification. Android RingsViews APK SHA-256 62b130a5bf0855d7a48bf51a88b2fb047f2e9cd531098ec82ba62094b7b5c631.
 
 ## Artist Radio stations
 

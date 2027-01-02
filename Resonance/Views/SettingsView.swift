@@ -18,6 +18,7 @@ struct SettingsView: View {
     @FocusState private var isTextFieldFocused: Bool
     @State private var accentHexDraft = ""
     @State private var showingServerQRCodeScanner = false
+    @State private var streamingOptions = false
     @State private var serverQRCodeError: String?
     @State private var showingPersistentMusicFolderPicker = false
     @State private var persistentMusicFolderError: String?
@@ -324,178 +325,184 @@ struct SettingsView: View {
                 key: "streaming",
                 isExpanded: $settings.settingsStreamingExpanded
             ) {
-                OfflineSettings()
-                MeiKyoPicker(
-                    "Backend",
-                    selection: $settings.streamBackend,
-                    options: RemoteLibraryBackend.allCases.map { ($0.rawValue, $0) }
-                )
-                .onChange(of: settings.streamBackend) { _, backend in
-                    settings.applyStreamingDefaults(for: backend)
-                }
-
-                HStack(spacing: 10) {
-                    TextField("HTTPS server URL or hostname", text: $settings.streamHost)
-                        .focused($isTextFieldFocused)
-                        .textInputAutocapitalization(.never)
-                        .autocorrectionDisabled()
-                        .keyboardType(.URL)
-                    Button {
-                        isTextFieldFocused = false
-                        showingServerQRCodeScanner = true
-                    } label: {
-                        Image(systemName: "qrcode.viewfinder")
-                            .font(.title3)
-                    }
-                    .accessibilityLabel("Scan server address QR code")
-                }
-
-                if remoteHostUsesHTTP {
-                    Label("HTTP addresses are not supported. Use an https:// address.", systemImage: "exclamationmark.triangle.fill")
-                        .font(.caption)
-                        .foregroundStyle(.red)
-                }
-
-                TextField("Port (blank uses the HTTPS default)", text: $settings.streamPort)
-                .focused($isTextFieldFocused)
-                .keyboardType(.numberPad)
-
-                Label("HTTPS is required for remote servers.", systemImage: "lock.shield.fill")
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-
-                Label {
-                    Text("Streaming is intended only for private, non-commercial use with music you lawfully purchased or otherwise lawfully acquired and are legally entitled to access, play, and stream. You are solely responsible for obtaining all licenses, permissions, and other rights required for the music and any other content on your server. Do not use MeiKyo to access, stream, download, copy, share, or distribute unauthorized or infringing content, or to operate a public or commercial music service. MeiKyo does not grant rights to content, verify your rights, or assume responsibility for your server or its contents. Use Streaming only in compliance with applicable law and the terms governing your server and content.")
-                        .fixedSize(horizontal: false, vertical: true)
-                } icon: {
-                    Image(systemName: "exclamationmark.shield.fill")
-                }
-                .font(.caption)
-                .foregroundStyle(.secondary)
-                LabeledContent(settings.streamBackend == .subsonic ? "API path" : "Manifest path") {
-                    TextField(
-                        settings.streamBackend == .subsonic ? "/rest" : "/resonance/library.json",
-                        text: $settings.streamManifestPath
+                ConnectedServers {
+                    MeiKyoPicker(
+                        "Backend",
+                        selection: $settings.streamBackend,
+                        options: RemoteLibraryBackend.allCases.map { ($0.rawValue, $0) }
                     )
-                    .focused($isTextFieldFocused)
-                    .textInputAutocapitalization(.never)
-                    .autocorrectionDisabled()
-                }
+                    .onChange(of: settings.streamBackend) { _, backend in
+                        settings.applyStreamingDefaults(for: backend)
+                    }
 
-                if settings.streamBackend == .subsonic {
-                    LabeledContent("Username") {
-                        TextField("Navidrome / Subsonic", text: $settings.streamUsername)
+                    HStack(spacing: 10) {
+                        TextField("HTTPS server URL or hostname", text: $settings.streamHost)
                             .focused($isTextFieldFocused)
                             .textInputAutocapitalization(.never)
                             .autocorrectionDisabled()
-                    }
-                    LabeledContent("Password") {
-                        HStack(spacing: 0) {
-                            Group {
-                                if passwordVisible {
-                                    TextField("Navidrome / Subsonic", text: $settings.streamPassword)
-                                } else {
-                                    SecureField("Navidrome / Subsonic", text: $settings.streamPassword)
-                                }
-                            }
-                            .focused($isTextFieldFocused)
-                            .textContentType(.password)
-                            .textInputAutocapitalization(.never)
-                            .autocorrectionDisabled()
-                            .accessibilityLabel("Password")
-                            Button {
-                                passwordVisible.toggle()
-                            } label: {
-                                Image(systemName: passwordVisible ? "eye.slash" : "eye")
-                                    .frame(width: 44, height: 44)
-                                    .contentShape(Rectangle())
-                            }
-                            .buttonStyle(.plain)
-                            .accessibilityLabel(passwordVisible ? Text("Hide Password") : Text("Show Password"))
+                            .keyboardType(.URL).modifier(ServerUnderline())
+                        Button {
+                            isTextFieldFocused = false
+                            showingServerQRCodeScanner = true
+                        } label: {
+                            Image(systemName: "qrcode.viewfinder")
+                                .font(.title3)
                         }
-                        .onDisappear { passwordVisible = false }
-                        .onChange(of: scenePhase) { _, phase in
-                            if phase != .active { passwordVisible = false }
-                        }
+                        .accessibilityLabel("Scan server address QR code")
                     }
-                    Label("The password is stored in the iOS Keychain.", systemImage: "key.fill")
+
+                    if remoteHostUsesHTTP {
+                        Label("HTTP addresses are not supported. Use an https:// address.", systemImage: "exclamationmark.triangle.fill")
+                            .font(.caption)
+                            .foregroundStyle(.red)
+                    }
+
+                    TextField("Port (blank uses the HTTPS default)", text: $settings.streamPort)
+                    .focused($isTextFieldFocused)
+                    .keyboardType(.numberPad).modifier(ServerUnderline())
+
+                    Label("HTTPS is required for remote servers.", systemImage: "lock.shield.fill")
                         .font(.caption)
                         .foregroundStyle(.secondary)
-                }
 
-                Button {
-                    Task { await remote.testConnection(using: settings) }
-                } label: {
-                    Label(LocalizedStringKey(remote.isLoading ? "Testing…" : "Test Connection"), systemImage: "network")
-                        .frame(maxWidth: .infinity)
-                }
-                .disabled(
-                    remote.isLoading
-                    || remoteHostUsesHTTP
-                    || settings.streamHost.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
-                    || (settings.streamBackend == .subsonic
-                        && (settings.streamUsername.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
-                            || settings.streamPassword.isEmpty))
-                )
-
-                LabeledContent("Connection") {
-                    Text(remote.connectionStatus)
-                        .foregroundStyle(
-                            remote.hasConnectionIssue
-                                ? Color.red
-                                : settings.textAccentColor
+                    Label {
+                        Text("Streaming is intended only for private, non-commercial use with music you lawfully purchased or otherwise lawfully acquired and are legally entitled to access, play, and stream. You are solely responsible for obtaining all licenses, permissions, and other rights required for the music and any other content on your server. Do not use MeiKyo to access, stream, download, copy, share, or distribute unauthorized or infringing content, or to operate a public or commercial music service. MeiKyo does not grant rights to content, verify your rights, or assume responsibility for your server or its contents. Use Streaming only in compliance with applicable law and the terms governing your server and content.")
+                            .fixedSize(horizontal: false, vertical: true)
+                    } icon: {
+                        Image(systemName: "exclamationmark.shield.fill")
+                    }
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                    LabeledContent(settings.streamBackend == .subsonic ? "API path" : "Manifest path") {
+                        TextField(
+                            settings.streamBackend == .subsonic ? "/rest" : "/resonance/library.json",
+                            text: $settings.streamManifestPath
                         )
-                        .fontWeight(remote.hasConnectionIssue ? .bold : .regular)
-                }
+                        .focused($isTextFieldFocused)
+                        .textInputAutocapitalization(.never)
+                        .autocorrectionDisabled().modifier(ServerUnderline())
+                    }
 
+                    if settings.streamBackend == .subsonic {
+                        LabeledContent("Username") {
+                            TextField("Navidrome / Subsonic", text: $settings.streamUsername)
+                                .focused($isTextFieldFocused)
+                                .textInputAutocapitalization(.never)
+                                .autocorrectionDisabled().modifier(ServerUnderline())
+                        }
+                        LabeledContent("Password") {
+                            HStack(spacing: 0) {
+                                Group {
+                                    if passwordVisible {
+                                        TextField("Navidrome / Subsonic", text: $settings.streamPassword)
+                                    } else {
+                                        SecureField("Navidrome / Subsonic", text: $settings.streamPassword)
+                                    }
+                                }
+                                .focused($isTextFieldFocused)
+                                .textContentType(.password)
+                                .textInputAutocapitalization(.never)
+                                .autocorrectionDisabled()
+                                .accessibilityLabel("Password").modifier(ServerUnderline())
+                                Button {
+                                    passwordVisible.toggle()
+                                } label: {
+                                    Image(systemName: passwordVisible ? "eye.slash" : "eye")
+                                        .frame(width: 44, height: 44)
+                                        .contentShape(Rectangle())
+                                }
+                                .buttonStyle(.plain)
+                                .foregroundStyle(settings.serverTint("primary"))
+                                .accessibilityLabel(passwordVisible ? Text("Hide Password") : Text("Show Password"))
+                            }
+                            .onDisappear { passwordVisible = false }
+                            .onChange(of: scenePhase) { _, phase in
+                                if phase != .active { passwordVisible = false }
+                            }
+                        }
+                        Label("The password is stored in the iOS Keychain.", systemImage: "key.fill")
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                    }
+
+                    Button {
+                        Task { await remote.testConnection(using: settings) }
+                    } label: {
+                        Label(LocalizedStringKey(remote.isLoading ? "Testing…" : "Test Connection"), systemImage: "network")
+                            .frame(maxWidth: .infinity)
+                    }
+                    .disabled(
+                        remote.isLoading
+                        || remoteHostUsesHTTP
+                        || settings.streamHost.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+                        || (settings.streamBackend == .subsonic
+                            && (settings.streamUsername.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+                                || settings.streamPassword.isEmpty))
+                    )
+
+                    LabeledContent("Connection") {
+                        Text(remote.connectionStatus)
+                            .foregroundStyle(
+                                remote.hasConnectionIssue
+                                    ? Color.red
+                                    : settings.textAccentColor
+                            )
+                            .fontWeight(remote.hasConnectionIssue ? .bold : .regular)
+                    }
+
+                    Button {
+                        Task { await remote.activateCachedCatalogAndCheckForChanges(using: settings, forceCheck: true) }
+                    } label: {
+                        Label("Check for Remote Changes", systemImage: "arrow.triangle.2.circlepath")
+                    }
+                    .disabled(
+                        remote.isLoading
+                        || remoteHostUsesHTTP
+                        || settings.streamHost.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+                        || (settings.streamBackend == .subsonic
+                            && (settings.streamUsername.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+                                || settings.streamPassword.isEmpty))
+                    )
+
+                    Button {
+                        Task { await remote.refresh(using: settings) }
+                    } label: {
+                        Label("Rebuild Remote Catalog", systemImage: "arrow.clockwise")
+                    }
+                    .disabled(
+                        remote.isLoading
+                        || remoteHostUsesHTTP
+                        || settings.streamHost.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+                        || (settings.streamBackend == .subsonic
+                            && (settings.streamUsername.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+                                || settings.streamPassword.isEmpty))
+                    )
+
+                    LabeledContent("Backend in use", value: settings.streamBackend.shortName)
+                    LabeledContent("Cached catalog", value: remote.catalogSyncStatus)
+                    if let lastCheck = remote.lastCatalogCheck {
+                        LabeledContent("Last background check", value: lastCheck.formatted(date: .abbreviated, time: .shortened))
+                    }
+
+                    if settings.streamBackend == .subsonic {
+                        Text("Use the HTTPS server URL or Tailscale hostname, leave the port blank for standard HTTPS (or enter 443), and use /rest as the API path. MeiKyo authenticates with a salted Subsonic token and requests JSON responses.")
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                    } else {
+                        Text("The Resonance Manifest backend requires an HTTPS server. Use /resonance/library.json as the manifest path and leave the port blank for standard HTTPS (or enter 443).")
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                    }
+                }
+                Button { streamingOptions = true } label: {
+                    Label("Streaming Library Options",systemImage:"slider.horizontal.3").frame(maxWidth:.infinity,minHeight:44)
+                }.buttonStyle(.bordered).tint(settings.accentColor)
+                .sheet(isPresented:$streamingOptions) { RemoteLibraryOptionsSheet() }
+                OfflineSettings()
                 Toggle("Experimental background downloads", isOn: $settings.experimentalBackgroundDownloads)
                 Text("Uses iOS background transfers so requested music can continue while the screen is locked. iOS may delay transfers, and force-quitting MeiKyo cancels them.")
                     .font(.caption)
                     .foregroundStyle(.secondary)
-
-                Button {
-                    Task { await remote.activateCachedCatalogAndCheckForChanges(using: settings, forceCheck: true) }
-                } label: {
-                    Label("Check for Remote Changes", systemImage: "arrow.triangle.2.circlepath")
-                }
-                .disabled(
-                    remote.isLoading
-                    || remoteHostUsesHTTP
-                    || settings.streamHost.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
-                    || (settings.streamBackend == .subsonic
-                        && (settings.streamUsername.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
-                            || settings.streamPassword.isEmpty))
-                )
-
-                Button {
-                    Task { await remote.refresh(using: settings) }
-                } label: {
-                    Label("Rebuild Remote Catalog", systemImage: "arrow.clockwise")
-                }
-                .disabled(
-                    remote.isLoading
-                    || remoteHostUsesHTTP
-                    || settings.streamHost.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
-                    || (settings.streamBackend == .subsonic
-                        && (settings.streamUsername.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
-                            || settings.streamPassword.isEmpty))
-                )
-
-                LabeledContent("Backend in use", value: settings.streamBackend.shortName)
-                LabeledContent("Cached catalog", value: remote.catalogSyncStatus)
-                if let lastCheck = remote.lastCatalogCheck {
-                    LabeledContent("Last background check", value: lastCheck.formatted(date: .abbreviated, time: .shortened))
-                }
-
-                if settings.streamBackend == .subsonic {
-                    Text("Use the HTTPS server URL or Tailscale hostname, leave the port blank for standard HTTPS (or enter 443), and use /rest as the API path. MeiKyo authenticates with a salted Subsonic token and requests JSON responses.")
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-                } else {
-                    Text("The Resonance Manifest backend requires an HTTPS server. Use /resonance/library.json as the manifest path and leave the port blank for standard HTTPS (or enter 443).")
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-                }
             }
 
             SettingsCategory(

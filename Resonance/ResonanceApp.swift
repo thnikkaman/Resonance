@@ -112,7 +112,7 @@ struct ResonanceApp: App {
                     async let remotePreparation: Void = {
                         await remoteLibrary.activateCachedCatalogAndCheckForChanges(using: settings)
                         await remoteLibrary.prewarmBrowseCache(
-                            groupCompilationArtists: settings.groupCompilationArtists,
+                            groupCompilationArtists: settings.streamingCompilations,
                             grouping: remoteLibrary.grouping
                         )
                     }()

@@ -310,6 +310,7 @@ private struct SmartResults: View {
                                 embedded: albumCover == nil && t.artworkIsEmbedded,
                                 size: settings.libraryThumbnailSize.points
                             )
+                            .overlay { ServerRing(track:t,radius:8) }
                             .id(t.id)
                             .accessibilityHidden(true)
                             VStack(alignment:.leading) { Text(verbatim:t.title); Text(verbatim:t.artist+" · "+t.album).font(.caption) }

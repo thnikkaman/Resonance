@@ -53,7 +53,12 @@ final class GoogleCastPlaybackService: NSObject, ObservableObject {
 
   func load(_ track: Track, startTime: Double, autoplay: Bool) throws {
     guard let remoteClient else { throw GoogleCastError.noActiveReceiver }
-    guard let sourceURL = track.fileURL else { throw GoogleCastError.missingTrackURL }
+    guard var sourceURL = track.fileURL else { throw GoogleCastError.missingTrackURL }
+    if sourceURL.extraServer {
+      guard sourceURL.scheme == "meikyo-nav", let route = ServerRoutes.shared.lookup(sourceURL),
+            let resolved = try route.request().url else { throw GoogleCastError.missingTrackURL }
+      sourceURL = resolved
+    }
     completionSentForCurrentMedia = false
     hasObservedActivePlaybackForCurrentMedia = false
 

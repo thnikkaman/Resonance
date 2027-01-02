@@ -163,7 +163,7 @@ private struct OfflineSongs: View {
                 Button { player.play(track,in:songs) } label: {
                     HStack {
                         CachedPagerArtwork(source:nil,fallback:StreamingArtworkTrackQuery(artist:track.artist,albumArtist:track.albumArtist,album:track.album,title:track.title),
-                                           data:nil,embedded:false,size:settings.libraryThumbnailSize.points)
+                                           data:nil,embedded:false,size:settings.libraryThumbnailSize.points).overlay { ServerRing(track:track,radius:8) }
                         VStack(alignment:.leading) {
                             Text(verbatim:track.title)
                             Text(verbatim:track.artist+" · "+track.album).font(.caption)

@@ -16,7 +16,11 @@ enum RemoteLibraryError:Error { case invalidServerAddress }
 let id = UUID()
 struct Track { let id = idForTest(); let replayGainSourceID:String?="song"; let isRemote=true; let fileURL:URL?=nil }
 func idForTest()->UUID { id }
+extension URL { var extraServer:Bool { scheme == "meikyo-nav" || scheme == "meikyo-plex" } }
+struct StubSong { var track:RemoteTrackItem }
+struct StubSnapshot { var songs:[StubSong] }
 struct RemoteTrackItem {
+    var streamURL=URL(string:"https://example.invalid/song")!
     let id = idForTest()
     let sourceID:String?="song"
     var isFavorite=false
@@ -35,6 +39,9 @@ struct RemotePlaylist { let id:UUID;let name:String;let owner:String?;let tracks
 @MainActor final class Fixture {
     var smartScope="demo",activeServerIdentity="demo", connectionStatus=""
     var tracks=[RemoteTrackItem()], playlists=[RemotePlaylist]()
+    var primaryTracks:[RemoteTrackItem] { get { tracks } set { tracks = newValue } }
+    var snapshots=[String:StubSnapshot]()
+    func publishServers() { tracks = snapshots.values.flatMap { $0.songs.map(\.track) } }
     let client=TestProvider()
     func serverIdentity(using:AppSettings)->String {"demo"}
     func makeSubsonicClient(using:AppSettings)throws->TestProvider {client}

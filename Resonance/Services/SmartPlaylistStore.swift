@@ -194,7 +194,7 @@ struct SmartRow: Sendable {
 
 struct SmartSnapshot: Sendable {
     let local: [Track]
-    let remote: [RemoteTrackItem]
+    var remote: [RemoteTrackItem]
     let scope: String
     let favorites: Set<UUID>
     let recent: [UUID:Date]
@@ -304,6 +304,9 @@ struct SmartSnapshot: Sendable {
         else { overrides[id] = nil; persist(overrides,"overrides") }
     }
     nonisolated static func key(_ track:Track, scope:String) -> String {
+        if let url = track.fileURL, ["meikyo-nav","meikyo-plex"].contains(url.scheme) {
+            return "server|" + track.id.uuidString
+        }
         if track.isRemote || track.replayGainSourceID != nil && track.fileURL?.isFileURL != true {
             return "remote|" + scope + "|" + (track.replayGainSourceID ?? track.id.uuidString)
         }
