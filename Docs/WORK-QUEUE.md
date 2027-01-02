@@ -4,6 +4,12 @@
 
 [Cloud Sync, Cloud Storage and the expanded roadmap](../ROADMAP.md). Start with cross-device audiobook progress and bookmarks on Google Drive. Keep the provider data format compatible across Android and iOS.
 
+## TestFlight 2.0 (411)
+
+Apple accepted source 0e4f166 on January 1, 2027 at 19:44 Arizona time. App Store Connect confirmed build 411 marked Internal and Testing. Its detail page listed the existing SaiyanTesters group with two testers. Phone installation via TestFlight was not verified. Xcode used Release with RESONANCE_TEST_BUILD, automatic signing, internal-only distribution, the existing export declaration and explicit version overrides. Project defaults remain 1.2.1 (373). No group, API, public testing or App Review changes. The Bluetooth addendum is still pending.
+
+Verified CarPlay Audio, background modes, the offline task identifier, networking settings, SMB license and matching MeiKyo dSYM 3B5C8DEC-73A6-32EC-914B-7C36F5F5E8C8. GoogleCast and five JieLi framework dSYMs remain unavailable. The archive passed ZIP verification on SaiyanServer under Offloaded-MacMini/MK411-TestFlight-2.0-0e4f166.xcarchive.zip. Use a separate production archive for any future public release.
+
 ## Library tile alignment
 
 Baseline 0be2b70, detached main. ProjectStateCheck still requires the historical branch. The iPhone capture showed missing genres shifting Globular and F.I.E.L.D.Y. down. ResonanceGridMetrics owns column alignment. Keep column count, taps and genre visibility unchanged. The shared top alignment also uses the same header gap for All Albums as its neighbors. Revert the shared column and header spacing to roll back.
