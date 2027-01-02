@@ -4,6 +4,14 @@
 
 [Cloud Sync, Cloud Storage and the expanded roadmap](../ROADMAP.md). Start with cross-device audiobook progress and bookmarks on Google Drive. Keep the provider data format compatible across Android and iOS.
 
+## TestFlight 2.0 (412)
+
+Apple accepted the replacement on January 1, 2027 at 19:59 Arizona time. Built from f401639 with the same app source as 0e4f166 and test diagnostics enabled. The archived Info.plist differs from 411 only in the build number. Xcode used standard App Store Connect distribution with testFlightInternalTestingOnly explicitly false and automatic renumbering disabled. For external testing, never reuse the internal-only export options from 409–411. The user manages group assignment and review. No API changes.
+
+App Store Connect processed build 412 and showed Ready to Submit. Verified an enabled build 412 option in the existing PublicTesters group’s Select a Build to Test dialog under Version 2.0. The picker initially defaulted to Version 2.1, which had no eligible builds. No group assignment or review submission by the agent. External availability is pending.
+
+Rechecked CarPlay Audio, background modes, export declaration and the matching app dSYM. GoogleCast and five JieLi frameworks still lack vendor dSYMs. Verified the archive backup at Offloaded-MacMini/MK412-TestFlight-2.0-0e4f166.xcarchive.zip on SaiyanServer. Project defaults are still 1.2.1 (373).
+
 ## TestFlight 2.0 (411)
 
 Apple accepted source 0e4f166 on January 1, 2027 at 19:44 Arizona time. App Store Connect confirmed build 411 marked Internal and Testing. Its detail page listed the existing SaiyanTesters group with two testers. Phone installation via TestFlight was not verified. Xcode used Release with RESONANCE_TEST_BUILD, automatic signing, internal-only distribution, the existing export declaration and explicit version overrides. Project defaults remain 1.2.1 (373). No group, API, public testing or App Review changes. The Bluetooth addendum is still pending.
