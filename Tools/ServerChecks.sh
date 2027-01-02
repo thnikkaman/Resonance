@@ -25,5 +25,13 @@ trap 'rm -rf "$work"' EXIT
   cat Resonance/Services/RemoteURLSupport.swift
   cat Tools/ServerFixture.swift
 } > "$work/Test.swift"
-swiftc -parse-as-library "$work/Models.swift" Resonance/Services/{SmartPlaylistStore,ServerConnections}.swift "$work/Test.swift" -o "$work/test"
+smb="${SMBCLIENT_PATH:-$work/SMBClient}"
+if [[ ! -d "$smb" ]]; then
+  git clone --quiet https://github.com/kishikawakatsumi/SMBClient.git "$smb"
+  git -C "$smb" checkout -q 66eafaa6d17e034e8036dee4b3ebc1b52cb53919
+fi
+[[ "$(git -C "$smb" rev-parse HEAD)" == 66eafaa6d17e034e8036dee4b3ebc1b52cb53919 ]]
+swift build --package-path "$smb" -c release
+lib=$(swift build --package-path "$smb" -c release --show-bin-path)
+swiftc -I "$lib" -L "$lib" -lSMBClient -parse-as-library "$work/Models.swift" Resonance/Services/{SmartPlaylistStore,ServerConnections,NetworkFolders}.swift "$work/Test.swift" -o "$work/test"
 "$work/test"

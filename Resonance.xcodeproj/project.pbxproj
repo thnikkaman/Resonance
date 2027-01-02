@@ -4,6 +4,13 @@
 			"objectVersion" = "56";
 			"archiveVersion" = "1";
 			"objects" = {
+            A42000000000000000000000 = { isa = PBXFileReference; path = NetworkFolders.swift; lastKnownFileType = sourcecode.swift; sourceTree = "<group>"; };
+            A42000000000000000000001 = { isa = PBXBuildFile; fileRef = A42000000000000000000000; };
+            A42000000000000000000002 = { isa = PBXFileReference; path = SMBClient-LICENSE.txt; lastKnownFileType = text; sourceTree = "<group>"; };
+            A42000000000000000000003 = { isa = PBXBuildFile; fileRef = A42000000000000000000002; };
+            A42000000000000000000004 = { isa = XCRemoteSwiftPackageReference; repositoryURL = "https://github.com/kishikawakatsumi/SMBClient.git"; requirement = { kind = revision; revision = 66eafaa6d17e034e8036dee4b3ebc1b52cb53919; }; };
+            A42000000000000000000005 = { isa = XCSwiftPackageProductDependency; package = A42000000000000000000004; productName = SMBClient; };
+            A42000000000000000000006 = { isa = PBXBuildFile; productRef = A42000000000000000000005; };
 			"58EBF44E155D40FA9011C70E" = {
 			"isa" = "PBXBuildFile";
 			"fileRef" = "71A464E7FF3741C39903C81D";
@@ -31,6 +38,7 @@
 				"A41700000000000000000002",
 				"A41800000000000000000002",
 				"A41900000000000000000002",
+				"A42000000000000000000001",
 				"E37200000000000000000003",
 				"C66A6E6203DFF9DE9CADAFDB",
 				"E13B25083B269E0B17A74C59",
@@ -129,6 +137,8 @@
 				"A41700000000000000000000",
 				"A41800000000000000000000",
 				"A41900000000000000000000",
+				"A42000000000000000000002",
+				"A42000000000000000000000",
 				"E4A100000000000000000004",
 				"F0A100000000000000000002",
 				"F0A100000000000000000004",
@@ -209,6 +219,7 @@
 			"buildConfigurationList" = "69F27365EBE6C312B9EDD090";
 			"packageReferences" = (
 				"E9A100000000000000000007",
+				"A42000000000000000000004",
 			);
 			"targets" = (
 				"42AEFBAE01D2DFD981F7DA7D",
@@ -345,6 +356,7 @@
 			"buildConfigurationList" = "AF36A1B8E7B7509D14B80ABE";
 			"packageProductDependencies" = (
 				"E9A100000000000000000006",
+				"A42000000000000000000005",
 			);
 			"productName" = "Resonance";
 			"isa" = "PBXNativeTarget";
@@ -389,6 +401,7 @@
 			"buildActionMask" = "2147483647";
 			"files" = (
 				"C7C000000000000000000002",
+				"A42000000000000000000003",
 				"C7D000000000000000000002",
 				"575B533E50870490BCF1CADB",
 				"A0B000000000000000000008",
@@ -576,6 +589,7 @@
 				"946D636D334F42FDA56174F0",
 				"AD6A98ACED624C868FDC597B",
 				"E9A100000000000000000005",
+				"A42000000000000000000006",
 			);
 			"runOnlyForDeploymentPostprocessing" = "0";
 		};

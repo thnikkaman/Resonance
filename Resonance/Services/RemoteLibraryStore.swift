@@ -393,6 +393,7 @@ final class RemoteLibraryStore: ObservableObject {
     @Published private(set) var rebuilding = Set<String>()
     private var snapshots = [String:ServerSnapshot]()
     private var generations = [String:UUID]()
+    private var folderWorkers = [String:Task<(ServerSnapshot,Data),Error>]()
     private var extrasRestored = false
     private(set) var primaryTracks:[RemoteTrackItem] = [] { didSet { publishServers() } }
     @Published private(set) var tracks: [RemoteTrackItem] = [] {
@@ -2625,9 +2626,13 @@ actor RemoteArtworkDataCache {
             guard let decoded = Data(base64Encoded: base64) else { return nil }
             imageData = decoded
         } else if let url, url.extraServer {
-            guard let route = ServerRoutes.shared.lookup(url),
-                  let data = try? await ServerTransport.data(route.request(art:true)) else { return nil }
-            imageData = data
+            guard let route = ServerRoutes.shared.lookup(url) else { return nil }
+            do {
+                if route.server.folder {
+                    guard let path = route.song.cover else { return nil }
+                    imageData = try await FolderSource(route.server,route.secret).artwork(path)
+                } else { imageData = try await ServerTransport.data(route.request(art:true)) }
+            } catch { return nil }
         } else if let url, RemoteURLSupport.isHTTPS(url) {
             do {
                 var request = URLRequest(url: url)
@@ -2826,6 +2831,7 @@ extension MusicServer {
         ]))
     }
     func fetch(_ secret:String,album:String? = nil) async throws -> [ServerSong] {
+        if folder { return try await FolderSource(self,secret).catalog(album:album) }
         if provider == .jellyfin { return try await JellyfinAPI().catalog(self,token:secret,album:album) }
         if plex { return try await PlexAPI.catalog(self,token:secret,album:album) }
         let client = SubsonicClient(apiBaseURL:endpoint,username:account,password:secret)
@@ -2880,7 +2886,14 @@ extension RemoteLibraryStore {
         }
         if !snapshots.isEmpty { publishServers() }
     }
+    func cancelFolder(_ server:MusicServer) {
+        guard server.folder else { return }
+        generations[server.id] = UUID()
+        folderWorkers.removeValue(forKey:server.id)?.cancel()
+        rebuilding.remove(server.id)
+    }
     func disconnect(_ server:MusicServer) {
+        cancelFolder(server)
         let key = server.id
         generations[key] = UUID()
         rebuilding.remove(key)
@@ -2918,7 +2931,12 @@ extension RemoteLibraryStore {
         let version = UUID()
         generations[key] = version
         rebuilding.insert(key)
-        defer { if generations[key] == version { rebuilding.remove(key) } }
+        defer {
+            if generations[key] == version {
+                rebuilding.remove(key)
+                folderWorkers[key] = nil
+            }
+        }
         let old = snapshots[key]
         let worker = Task.detached(priority:.utility) {
             var rows = [ServerSong]()
@@ -2934,11 +2952,16 @@ extension RemoteLibraryStore {
             guard Set(rows.map(\.track.id)).count == rows.count else { throw ServerFailure.invalid }
             rows.sort { a,b in
                 let x = a.track, y = b.track
+                if server.folder, a.album == b.album, x.trackNumber == y.trackNumber {
+                    let order = x.title.caseInsensitiveCompare(y.title)
+                    return order == .orderedSame ? a.key < b.key : order == .orderedAscending
+                }
                 return (a.album,x.discNumber,x.trackNumber,x.title) < (b.album,y.discNumber,y.trackNumber,y.title)
             }
             let snapshot = ServerSnapshot(server:server,songs:rows)
             return (snapshot,try JSONEncoder().encode(snapshot))
         }
+        if server.folder { folderWorkers.updateValue(worker,forKey:key)?.cancel() }
         let (value,bytes) = try await withTaskCancellationHandler { try await worker.value } onCancel: { worker.cancel() }
         try Task.checkCancellation()
         guard generations[key] == version else { throw CancellationError() }

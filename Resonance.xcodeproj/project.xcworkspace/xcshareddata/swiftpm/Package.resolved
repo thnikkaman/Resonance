@@ -1,5 +1,5 @@
 {
-  "originHash" : "bacb8c1df5973835031ca00c611f1f624850d8bbee904b5f9505244632f84c6c",
+  "originHash" : "8e89278e9d8a056b88f5311315fcc9d45df1ebcba13af2503f9a02779becd0e4",
   "pins" : [
     {
       "identity" : "google-cast-ios-sdk",
@@ -17,6 +17,14 @@
       "state" : {
         "revision" : "a2ab612cb980066ee56d90d60d8462992c07f24b",
         "version" : "3.5.0"
+      }
+    },
+    {
+      "identity" : "smbclient",
+      "kind" : "remoteSourceControl",
+      "location" : "https://github.com/kishikawakatsumi/SMBClient.git",
+      "state" : {
+        "revision" : "66eafaa6d17e034e8036dee4b3ebc1b52cb53919"
       }
     }
   ],

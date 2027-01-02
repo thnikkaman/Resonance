@@ -142,7 +142,7 @@ private struct ServerCard<Content:View>:View {
     }
 }
 
-private enum ServerForm:String,Identifiable { case nav, plex, jellyfin; var id:String { rawValue } }
+private enum ServerForm:String,Identifiable { case nav, plex, jellyfin, smb, dav; var id:String { rawValue } }
 
 private struct AddServerLabel:View {
     var body:some View {
@@ -177,6 +177,8 @@ struct ConnectedServers<Primary:View>:View {
                 },
                 .init("Plex", "play.circle") { form = .plex },
                 .init("Jellyfin", "music.note.house") { form = .jellyfin },
+                .init("SMB", "externaldrive.connected.to.line.below") { form = .smb },
+                .init("WebDAV", "folder.badge.gearshape") { form = .dav },
                 .init("Cancel", "xmark") {}
             ]) {
                 AddServerLabel()
@@ -193,13 +195,24 @@ struct ConnectedServers<Primary:View>:View {
                     if server.plex {
                         Text("Plex supports direct phone playback. Downloads, casting and server playlist editing are unavailable.").font(.caption)
                     }
-                    if remote.rebuilding.contains(server.id) { ProgressView("Loading music…") }
+                    if remote.rebuilding.contains(server.id) {
+                        if server.folder {
+                            ProgressView("Reading music folders…")
+                            Button("Cancel") { remote.cancelFolder(server) }
+                        } else { ProgressView("Loading music…") }
+                    }
                     else {
                         Button("Rebuild Remote Catalog") {
                             Task {
                                 error = nil
                                 do { try await remote.connect(server,settings:settings) }
-                                catch { self.error = String(localized:"Could not load music. Check the server address, credentials and library access.") }
+                                catch is CancellationError {}
+                                catch ServerFailure.noLibrary where server.folder {
+                                    self.error = String(localized:"No supported audio files found in this folder.")
+                                } catch {
+                                    self.error = server.folder ? String(localized:"Could not read the network folder. Check the address, permissions and sign-in.") :
+                                        String(localized:"Could not load music. Check the server address, credentials and library access.")
+                                }
                             }
                         }
                     }
@@ -238,6 +251,21 @@ private struct ServerSetup:View {
     @State private var views = [JellyfinAPI.ViewInfo]()
     @State private var confirmHTTP = false
     @State private var connectionStage = "idle"
+    private var folder:Bool { form == .smb || form == .dav }
+    private var httpWarning:LocalizedStringKey {
+        form == .dav ? "HTTP sends credentials and media without encryption. Continue only on a trusted private network." :
+            "HTTP sends your password and session token without encryption. Only continue on a trusted private network. Use HTTPS whenever possible."
+    }
+    private func addFolder(allowHTTP:Bool) {
+        run(String(localized:"Reading music folders…")) {
+            let name = user.trimmingCharacters(in:.whitespacesAndNewlines)
+            let server = try MusicServer.network(host,smb:form == .smb,user:name,allowHTTP:allowHTTP)
+            let grant = try FolderGrant(user:name,password:secret).encoded
+            try await remote.connect(server,grant:grant,settings:settings)
+            secret = ""
+            dismiss()
+        }
+    }
     private func stage(_ name:String) {
         connectionStage = name
         ResonanceDiagnostics.shared.recordDeferredAlways(form == .plex ? "plex.signin" : "jellyfin.signin",details:["stage":name])
@@ -251,8 +279,13 @@ private struct ServerSetup:View {
             catch ServerFailure.duplicate { message = String(localized:"Already connected. Use connection settings to edit this server.") }
             catch ServerFailure.expired { message = String(localized:"Sign-in expired or incomplete. Please try again.") }
             catch ServerFailure.browser { message = String(localized:"A browser is required to sign in.") }
-            catch ServerFailure.noLibrary { message = form == .jellyfin ? String(localized:"No accessible music found. Check your Jellyfin libraries and permissions.") : String(localized:"No accessible music library found. Check sharing and HTTPS access.") }
+            catch ServerFailure.noLibrary { message = folder ? String(localized:"No supported audio files found in this folder.") : form == .jellyfin ? String(localized:"No accessible music found. Check your Jellyfin libraries and permissions.") : String(localized:"No accessible music library found. Check sharing and HTTPS access.") }
             catch {
+                if folder {
+                    message = String(localized:"Could not read the network folder. Check the address, permissions and sign-in.")
+                    ResonanceDiagnostics.shared.recordDeferredAlways("folder.failure",details:["provider":form.rawValue,"code":String((error as NSError).code)])
+                    return
+                }
                 if form != .nav {
                     let code = (error as? ServerTransport.HTTPFailure)?.status ?? (error as? URLError)?.errorCode ?? 0
                     ResonanceDiagnostics.shared.recordDeferredAlways(form == .plex ? "plex.failure" : "jellyfin.failure",details:[
@@ -296,7 +329,15 @@ private struct ServerSetup:View {
 
     private var credentials:some View {
         VStack(spacing:18) {
-            if form == .jellyfin {
+            if folder {
+                Text(verbatim:form == .smb ? "SMB" : "WebDAV").font(.headline)
+                if form == .smb {
+                    Text("Enter smb://server/share or a subfolder. Use a Windows username and password on a trusted network. Signed SMB 2 or 3 required. Artist and album names come from folders.").font(.caption)
+                } else {
+                    Text("Enter the full WebDAV folder URL. Use HTTPS. Leave both fields blank for anonymous access. Artist and album names come from folders.").font(.caption)
+                }
+                TextField("Network folder address",text:$host).keyboardType(.URL)
+            } else if form == .jellyfin {
                 Text("Enter the full server address, including any port or base path. Use HTTPS or a private IPv4 address such as http://192.168.1.20:8096.").font(.caption)
                 TextField("Jellyfin server URL",text:$host).keyboardType(.URL)
             } else {
@@ -314,6 +355,12 @@ private struct ServerSetup:View {
                     .accessibilityLabel(visible ? Text("Hide password") : Text("Show password"))
             }
             Button {
+                if folder {
+                    if form == .dav && host.trimmingCharacters(in:.whitespacesAndNewlines).lowercased().hasPrefix("http://") {
+                        confirmHTTP = true
+                    } else { addFolder(allowHTTP:false) }
+                    return
+                }
                 if form == .jellyfin {
                     if (try? JellyfinAPI.address(host))?.scheme == "http" { confirmHTTP = true }
                     else { authenticate(allowHTTP:false) }
@@ -329,7 +376,7 @@ private struct ServerSetup:View {
                     .overlay { RoundedRectangle(cornerRadius:14).strokeBorder(.white,lineWidth:1) }
             }
             .buttonStyle(.plain)
-            .disabled(host.isEmpty || user.isEmpty || (form == .nav && secret.isEmpty))
+            .disabled(host.isEmpty || (form != .dav && user.isEmpty) || (form == .nav && secret.isEmpty))
         }.autocorrectionDisabled().textInputAutocapitalization(.never).textFieldStyle(.roundedBorder)
     }
     @ViewBuilder private var plex:some View {
@@ -386,7 +433,7 @@ private struct ServerSetup:View {
                         switch form {
                         case .plex: plex
                         case .jellyfin: jellyfin
-                        case .nav: credentials
+                        case .nav,.smb,.dav: credentials
                         }
                     }.disabled(work != nil)
                     if work != nil { ProgressView() }
@@ -397,9 +444,12 @@ private struct ServerSetup:View {
                 ToolbarItem(placement:.cancellationAction) { Button("Cancel") { work?.cancel(); dismiss() } }
             }
         }.preferredColorScheme(.dark).foregroundStyle(.white).tint(.white)
-            .alert("HTTP sends your password and session token without encryption. Only continue on a trusted private network. Use HTTPS whenever possible.",isPresented:$confirmHTTP) {
+            .alert(httpWarning,isPresented:$confirmHTTP) {
                 Button("Cancel",role:.cancel) {}
-                Button("Add Server") { authenticate(allowHTTP:true) }
+                Button("Add Server") {
+                    if form == .dav { addFolder(allowHTTP:true) }
+                    else { authenticate(allowHTTP:true) }
+                }
             }
             .onDisappear { work?.cancel() }
             .onChange(of:phase) { _,value in if value != .active { visible = false } }

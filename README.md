@@ -4,9 +4,11 @@
 
 Add [Bluetooth device identification and independent battery meters](Docs/BLUETOOTH-418.md) to Playback. This is an additional parity task alongside the original ten roadmap items. Keep existing speaker transport support. Physical tests with an unfamiliar speaker are pending.
 
-## Roadmap update • network folders
+## Network folders on iOS
 
-Android has implemented the ten original 2.0 roadmap items. The [SMB and WebDAV handoff](Docs/NETWORK-FOLDERS.md) covers the last Phase 3 item for iOS. Keep existing Jellyfin and multi-server behavior. Device validation remains separate.
+Settings → Streaming Server → Add Server now includes SMB and WebDAV after Jellyfin. Use `smb://host/share/Music` or a Windows UNC path with a username, or enter the full WebDAV folder URL. Leave both WebDAV fields blank for anonymous access. The app requests signed SMB 2.0.2 or 2.1. SMB3-only shares are outside this build. Use HTTPS for WebDAV. Private IPv4 HTTP requires confirmation.
+
+Folders are read-only. Add or rebuild lists directories and uses filenames and adjacent covers, without fetching audio tags. Duration comes from playback. Remote playback uses scoped routes. Downloads, casting, offline pins and server playlist changes are unavailable for these folders. Personal device validation is pending.
 
 ## Jellyfin and server settings
 

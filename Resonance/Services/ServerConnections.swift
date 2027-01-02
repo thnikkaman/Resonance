@@ -25,7 +25,7 @@ struct MusicServer: Codable, Identifiable, Hashable, Sendable {
     var section:String?
     var name:String?
     var library:String?
-    enum Provider:String, Codable, Sendable { case nav, plex, jellyfin }
+    enum Provider:String, Codable, Sendable { case nav, plex, jellyfin, smb, dav }
     let provider:Provider
     let deviceID:String?
 
@@ -50,8 +50,12 @@ struct MusicServer: Codable, Identifiable, Hashable, Sendable {
     }
     var plex:Bool { provider == .plex }
     var id:String { Self.digest([machine ?? endpoint.absoluteString, section ?? "", account, provider.rawValue]) }
-    var group:String { machine.map { Self.digest([provider.rawValue,$0]) } ?? id }
+    var group:String {
+        if folder { return Self.digest([provider.rawValue,endpoint.scheme ?? "",authority]) }
+        return machine.map { Self.digest([provider.rawValue,$0]) } ?? id
+    }
     var title:String {
+        if folder { return (provider == .smb ? "SMB" : "WebDAV") + " · " + authority + endpoint.path }
         if provider == .jellyfin {
             let port = endpoint.port.map { ":\($0)" } ?? ""
             return "Jellyfin · \(endpoint.host ?? "")\(port) · \(library ?? "")"
@@ -103,7 +107,8 @@ struct ServerSong: Codable, Sendable {
         var t = track
         t.id = uuid
         t.sourceID = scoped
-        t.serverAlbumID = prefix+"album:"+(album.isEmpty ? "single:"+key : album)
+        let albumKey = server.folder ? MusicServer.digest([album]) : album
+        t.serverAlbumID = prefix+"album:"+(albumKey.isEmpty ? "single:"+key : albumKey)
         let scheme = "meikyo-"+server.provider.rawValue
         guard let route = URL(string:"\(scheme)://\(server.id)/\(server.group)/\(uuid.uuidString)") else { throw ServerFailure.invalid }
         t.streamURL = route
@@ -136,7 +141,7 @@ struct ServerSnapshot: Codable, Sendable {
 }
 
 extension URL {
-    var directOnly:Bool { scheme == "meikyo-plex" || scheme == "meikyo-jellyfin" }
+    var directOnly:Bool { scheme == "meikyo-plex" || scheme == "meikyo-jellyfin" || scheme == "meikyo-smb" || scheme == "meikyo-dav" }
     var extraServer:Bool { directOnly || scheme == "meikyo-nav" }
     var serverGroup:String { extraServer && pathComponents.count > 1 ? pathComponents[1] : "primary" }
 }
@@ -337,6 +342,10 @@ struct ServerRoute:Sendable {
     let secret:String
     let song:ServerSong
     func request(art:Bool = false, original:Bool = false) throws -> URLRequest {
+        if server.folder {
+            guard !original, let path = art ? song.cover : song.media else { throw ServerFailure.invalid }
+            return try FolderSource(server,secret).dav(path)
+        }
         if server.provider == .jellyfin {
             guard !original, let id = art ? song.cover : song.key, JellyfinAPI.valid(id) else { throw ServerFailure.invalid }
             return try JellyfinAPI.request(server,secret,art ? "/Items/\(id)/Images/Primary" : "/Audio/\(id)/stream",
@@ -400,6 +409,28 @@ final class ServerMediaLoader:NSObject, AVAssetResourceLoaderDelegate, @unchecke
         let data = loading.dataRequest
         var start = data?.currentOffset ?? 0
         let limit = data.map { $0.requestsAllDataToEndOfResource ? Int64.max : $0.requestedOffset + Int64($0.requestedLength) } ?? 2
+        if let route = ServerRoutes.shared.lookup(url), route.server.provider == .smb {
+            guard let path = route.song.media else { throw ServerFailure.invalid }
+            let source = try FolderSource(route.server,route.secret)
+            try await source.withSMBFile(path) { reader,length in
+                if let info = loading.contentInformationRequest {
+                    info.contentType = (UTType(filenameExtension:route.song.track.fileExtension ?? "") ?? .audio).identifier
+                    info.contentLength = length
+                    info.isByteRangeAccessSupported = true
+                }
+                guard let data else { return }
+                let end = min(limit,length)
+                while start < end {
+                    try Task.checkCancellation()
+                    let bytes = try await reader.read(offset:UInt64(start),length:UInt32(min(262144,end-start)))
+                    try Task.checkCancellation()
+                    guard !bytes.isEmpty, bytes.count <= end-start, ServerRoutes.shared.lookup(url) != nil else { throw ServerFailure.invalid }
+                    data.respond(with:bytes)
+                    start += Int64(bytes.count)
+                }
+            }
+            return
+        }
         var end = limit
         while start < end {
             try Task.checkCancellation()

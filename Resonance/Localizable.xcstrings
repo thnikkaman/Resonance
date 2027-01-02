@@ -25095,6 +25095,251 @@
           }
         }
       }
+    },
+    "Network folder address": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Network folder address"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dirección de la carpeta de red"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Adresse du dossier réseau"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ネットワークフォルダのアドレス"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "网络文件夹地址"
+          }
+        }
+      }
+    },
+    "Enter smb://server/share or a subfolder. Use a Windows username and password on a trusted network. Signed SMB 2 or 3 required. Artist and album names come from folders.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Enter smb://server/share or a subfolder. Use a Windows username and password on a trusted network. Signed SMB 2 or 3 required. Artist and album names come from folders."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Escribe smb://servidor/recurso o una subcarpeta. Usa tus credenciales de Windows en una red de confianza. Requiere SMB 2 o 3 firmado. Las carpetas indican artista y álbum."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Saisissez smb://serveur/partage ou un sous-dossier. Utilisez vos identifiants Windows sur un réseau de confiance. SMB 2 ou 3 signé requis. Les dossiers indiquent l’artiste et l’album."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "smb://サーバー/共有名 またはサブフォルダを入力します。信頼できるネットワークで Windows の認証情報を使用してください。署名付き SMB 2 または 3 が必要です。フォルダ名をアーティストとアルバムに使用します。"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "输入 smb://服务器/共享名 或子文件夹。请在可信网络中使用 Windows 用户名和密码。需要签名的 SMB 2 或 3。艺人和专辑名称取自文件夹。"
+          }
+        }
+      }
+    },
+    "Enter the full WebDAV folder URL. Use HTTPS. Leave both fields blank for anonymous access. Artist and album names come from folders.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Enter the full WebDAV folder URL. Use HTTPS. Leave both fields blank for anonymous access. Artist and album names come from folders."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Escribe la URL completa de la carpeta WebDAV. Usa HTTPS. Deja ambos campos vacíos para acceso anónimo. Las carpetas indican artista y álbum."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Saisissez l’URL complète du dossier WebDAV. Utilisez HTTPS. Laissez les deux champs vides pour un accès anonyme. Les dossiers indiquent l’artiste et l’album."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "WebDAV フォルダの完全な HTTPS URL を入力してください。匿名アクセスは両方の欄を空にします。フォルダ名をアーティストとアルバムに使用します。"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "输入完整的 WebDAV 文件夹地址。请使用 HTTPS。匿名访问请将两项留空。艺人和专辑名称取自文件夹。"
+          }
+        }
+      }
+    },
+    "HTTP sends credentials and media without encryption. Continue only on a trusted private network.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "HTTP sends credentials and media without encryption. Continue only on a trusted private network."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "HTTP envía las credenciales y el contenido sin cifrar. Continúa solo en una red privada de confianza."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "HTTP transmet les identifiants et le contenu sans chiffrement. Continuez uniquement sur un réseau privé de confiance."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "HTTP では認証情報とメディアが暗号化されません。信頼できるプライベートネットワークでのみ続行してください。"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "HTTP 不会加密凭据和媒体。请仅在可信的私有网络上继续。"
+          }
+        }
+      }
+    },
+    "Reading music folders…": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Reading music folders…"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Leyendo carpetas de música…"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Lecture des dossiers de musique…"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "音楽フォルダを読み込み中…"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "正在读取音乐文件夹…"
+          }
+        }
+      }
+    },
+    "No supported audio files found in this folder.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No supported audio files found in this folder."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No se encontraron archivos de audio compatibles en esta carpeta."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Aucun fichier audio compatible dans ce dossier."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "対応する音声ファイルがありません。"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "此文件夹中没有支持的音频文件。"
+          }
+        }
+      }
+    },
+    "Could not read the network folder. Check the address, permissions and sign-in.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Could not read the network folder. Check the address, permissions and sign-in."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No se pudo leer la carpeta. Comprueba dirección, permisos y credenciales."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Lecture impossible. Vérifiez l’adresse, les autorisations et les identifiants."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "アドレス、アクセス権、認証情報を確認してください。"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "无法读取网络文件夹。请检查地址、权限及登录信息。"
+          }
+        }
+      }
     }
   },
   "version": "1.0"

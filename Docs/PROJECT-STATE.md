@@ -4,9 +4,17 @@
 
 Android 418 parity request against c593d28. Documentation only. The source check still rejects detached main (Unexpected branch). No iOS build, version change or device verification. See [the acceptance criteria](BLUETOOTH-418.md).
 
-## Roadmap update • network folders
+## Network folders on iOS
 
-[Network folder parity handoff](NETWORK-FOLDERS.md) from Android 418. GitHub baseline f9d2d3d, clean detached worktree, project defaults 1.2.1 (373). Previous iPhone install recorded as 1.2.3 (410). ProjectStateCheck.sh --source-only rejected detached main due to its legacy branch requirement. No iOS source or runtime changes here.
+Settings → Streaming Server → Add Server now includes SMB and WebDAV after Jellyfin. Use `smb://host/share/Music` or a Windows UNC path with a username, or enter the full WebDAV folder URL. Leave both WebDAV fields blank for anonymous access. The app requests signed SMB 2.0.2 or 2.1. SMB3-only shares are outside this build. Use HTTPS for WebDAV. Private IPv4 HTTP requires confirmation.
+
+Folders are read-only. Add or rebuild lists directories and uses filenames and adjacent covers, without fetching audio tags. Duration comes from playback. Remote playback uses scoped routes. Downloads, casting, offline pins and server playlist changes are unavailable for these folders. Personal device validation is pending.
+
+[Network folder handoff](NETWORK-FOLDERS.md) implemented against c593d28 with the separate Bluetooth handoff retained. ServerViews owns setup. NetworkFolders lists and reads, RemoteLibraryStore commits scoped snapshots, and ServerMediaLoader serves AVFoundation ranges. Retain old IDs, caches and Keychain entries. Roll back by hiding SMB and WebDAV creation. SMBClient is pinned to 66eafaa and its MIT notice is bundled as SMBClient-LICENSE.txt.
+
+Run `python3 Tools/FolderFixtures.py` with impacket, wsgidav and cheroot installed. The loopback servers use temporary synthetic WAV files. Tests passed for invalid credentials, unreachable endpoints, names with spaces and Unicode, duplicate filenames, artwork priority, targeted refresh and offset reads. The DAV harness redirects its constructed requests to loopback before sending. SMB passed AVFoundation decoding at three seconds then zero on macOS. Unit checks cover cancellation, route restoration from snapshots, rejected DAV links and legacy providers. Eight other focused suites passed. RegressionChecks still stops at the obsolete branch requirement in ProjectStateCheck.
+
+Optimized device and simulator builds passed. Signed in-place Debug iPhone update verified at 1.2.3 (410), UUID 5131930A-432B-3FDB-8BD3-AEB471AB9017. Project defaults stay 1.2.1 (373). All five selected file listings matched before and after. Verified seven strings per language across five languages. No agent launch or personal share access. Still check real iPhone playback and seeking for both protocols, preload, queue restoration, cancellation mid-scan, reconnect, offline cache behavior and disconnect with existing providers.
 
 ## Add Server theme
 
