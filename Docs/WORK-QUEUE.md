@@ -1,5 +1,9 @@
 # Resonance work queue
 
+## Next milestones
+
+[Cloud Sync, Cloud Storage and the expanded roadmap](../ROADMAP.md). Start with cross-device audiobook progress and bookmarks on Google Drive. Keep the provider data format compatible across Android and iOS.
+
 ## Library tile alignment
 
 Baseline 0be2b70, detached main. ProjectStateCheck still requires the historical branch. The iPhone capture showed missing genres shifting Globular and F.I.E.L.D.Y. down. ResonanceGridMetrics owns column alignment. Keep column count, taps and genre visibility unchanged. The shared top alignment also uses the same header gap for All Albums as its neighbors. Revert the shared column and header spacing to roll back.

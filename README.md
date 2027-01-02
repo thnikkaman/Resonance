@@ -1,5 +1,9 @@
 # MeiKyo 鳴響 — Project Resonance
 
+## Next milestones
+
+[Cloud Sync, Cloud Storage and the expanded roadmap](ROADMAP.md). Start with cross-device audiobook progress and bookmarks on Google Drive. Keep the provider data format compatible across Android and iOS.
+
 ## Roadmap addendum for Android 418
 
 Add [Bluetooth device identification and independent battery meters](Docs/BLUETOOTH-418.md) to Playback. This is an additional parity task alongside the original ten roadmap items. Keep existing speaker transport support. Physical tests with an unfamiliar speaker are pending.

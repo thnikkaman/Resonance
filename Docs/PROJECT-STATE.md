@@ -1,5 +1,9 @@
 # Resonance verified project state
 
+## Cloud roadmap planning
+
+Documentation only against 0e4f166. The source check rejected detached main with Unexpected branch. No iOS code or build changes. See [the planned milestones](../ROADMAP.md).
+
 ## Library tile alignment
 
 Baseline 0be2b70, detached main. ProjectStateCheck still requires the historical branch. The iPhone capture showed missing genres shifting Globular and F.I.E.L.D.Y. down. ResonanceGridMetrics owns column alignment. Keep column count, taps and genre visibility unchanged. The shared top alignment also uses the same header gap for All Albums as its neighbors. Revert the shared column and header spacing to roll back.
