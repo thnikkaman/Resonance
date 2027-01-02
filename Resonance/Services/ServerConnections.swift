@@ -126,9 +126,16 @@ final class ServerTransport:NSObject, URLSessionTaskDelegate, @unchecked Sendabl
                     newRequest request:URLRequest,completionHandler:@escaping (URLRequest?)->Void) {
         completionHandler(nil)
     }
+    struct HTTPFailure: Error { let status:Int }
+    static func accepts(_ status:Int, for request:URLRequest) -> Bool {
+        status == 200 || (status == 201 && request.httpMethod == "POST" &&
+            request.url?.scheme == "https" && request.url?.host == "plex.tv" &&
+            request.url?.path == "/api/v2/pins")
+    }
     static func data(_ request:URLRequest) async throws -> Data {
         let (data,response) = try await session.data(for:request)
-        guard (response as? HTTPURLResponse)?.statusCode == 200 else { throw ServerFailure.invalid }
+        guard let http = response as? HTTPURLResponse else { throw ServerFailure.invalid }
+        guard accepts(http.statusCode,for:request) else { throw HTTPFailure(status:http.statusCode) }
         return data
     }
 }

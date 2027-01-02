@@ -1,5 +1,18 @@
 @main struct ServerFixture {
-    static func main() throws {
+    static func main() async throws {
+        var create = try PlexAPI.request(PlexAPI.cloud,"/api/v2/pins")
+        precondition(!ServerTransport.accepts(201,for:create))
+        create.httpMethod = "POST"
+        precondition(ServerTransport.accepts(201,for:create) && ServerTransport.accepts(200,for:create))
+        for code in [204,302,401,403,429,500] { precondition(!ServerTransport.accepts(code,for:create)) }
+        let pin = PlexAPI.Pin(id:1,code:"test",authToken:nil)
+        precondition(pin.browser?.absoluteString.hasPrefix("https://app.plex.tv/auth#?clientID=") == true)
+        precondition(pin.browser?.absoluteString.contains("context%5Bdevice%5D%5Bproduct%5D=MeiKyo") == true)
+        if ProcessInfo.processInfo.environment["MEIKYO_CHECK_PLEX_PIN"] == "1" {
+            let live = try await PlexAPI.pin()
+            precondition(!live.code.isEmpty && live.id > 0 && live.browser?.host == "app.plex.tv")
+            print("PASS live anonymous PIN creation and browser URL construction")
+        }
         let a = try MusicServer.nav("Test.invalid",port:"443",path:"/rest",user:"alice")
         let b = try MusicServer.nav("https://test.invalid/rest/",port:"",path:"/rest",user:"alice")
         let c = try MusicServer.nav("test.invalid",port:"",path:"/rest",user:"bob")

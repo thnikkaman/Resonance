@@ -229,6 +229,11 @@ private struct ServerSetup:View {
     @State private var sections = [PlexAPI.Library]()
     @State private var message = ""
     @State private var work:Task<Void,Never>?
+    @State private var plexStage = "idle"
+    private func stage(_ name:String) {
+        plexStage = name
+        ResonanceDiagnostics.shared.recordDeferredAlways("plex.signin",details:["stage":name])
+    }
     private func run(_ status:String, _ action:@escaping @MainActor () async throws -> Void) {
         guard work == nil else { return }
         message = status
@@ -239,7 +244,14 @@ private struct ServerSetup:View {
             catch ServerFailure.expired { message = String(localized:"Sign-in expired or incomplete. Please try again.") }
             catch ServerFailure.browser { message = String(localized:"A browser is required to sign in.") }
             catch ServerFailure.noLibrary { message = String(localized:"No accessible music library found. Check sharing and HTTPS access.") }
-            catch { message = form == .plex ? String(localized:"Could not connect. Check your Plex access and secure server connection, then try again.") : String(localized:"Could not load music. Check the server address, credentials and library access.") }
+            catch {
+                if form == .plex {
+                    let code = (error as? ServerTransport.HTTPFailure)?.status ?? (error as? URLError)?.errorCode ?? 0
+                    ResonanceDiagnostics.shared.recordDeferredAlways("plex.failure",details:[
+                        "stage":plexStage,"code":String(code),"type":String(describing:type(of:error))
+                    ])
+                }
+                message = form == .plex ? String(localized:"Could not connect. Check your Plex access and secure server connection, then try again.") : String(localized:"Could not load music. Check the server address, credentials and library access.") }
         }
     }
     private var nav:some View {
@@ -271,6 +283,7 @@ private struct ServerSetup:View {
             ForEach(sections) { section in
                 Button(section.title) {
                     run(String(localized:"Loading Plex music…")) {
+                        stage("catalog")
                         try await remote.connect(MusicServer(endpoint:endpoint,account:user,machine:machine.id,
                             section:section.key,name:machine.name,library:section.title),grant:machine.accessToken,settings:settings)
                         dismiss()
@@ -283,6 +296,7 @@ private struct ServerSetup:View {
             ForEach(resources) { resource in
                 Button(resource.name) {
                     run(String(localized:"Connecting to Plex…")) {
+                        stage("libraries")
                         (endpoint,sections) = try await PlexAPI.libraries(resource)
                         machine = resource
                     }
@@ -291,14 +305,19 @@ private struct ServerSetup:View {
         } else {
             Button("Sign in with Plex") {
                 run(String(localized:"Opening Plex sign-in…")) {
+                    stage("pin")
                     let pin = try await PlexAPI.pin()
+                    try Task.checkCancellation()
+                    stage("browser")
                     guard let url = pin.browser else { throw ServerFailure.browser }
                     let opened = await withCheckedContinuation { continuation in
                         open(url) { continuation.resume(returning:$0) }
                     }
-                    guard opened else { throw ServerFailure.browser }
+                    guard opened else { stage("browser.unavailable"); throw ServerFailure.browser }
+                    stage("authorization")
                     message = String(localized:"Checking Plex authorization…")
                     (user,resources) = try await PlexAPI.resources(pin)
+                    stage("servers")
                 }
             }
         }

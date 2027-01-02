@@ -1,5 +1,11 @@
 # Resonance work queue
 
+## Plex browser sign-in repair
+
+Plex returned HTTP 201 on PIN creation. ServerTransport previously required 200, so the app failed before opening the browser. Accept 201 only on the HTTPS PIN creation POST. Keep redirect rejection and strict reads. Test builds log the sign-in stage, error type and numeric code without URLs, PINs or grants.
+
+Device and simulator builds passed. Verified signed in-place 1.2.3 (410) installation. Project defaults remain 1.2.1 (373). Tools/ServerChecks.sh passed, including the opt-in MEIKYO_CHECK_PLEX_PIN=1 check against Plex for anonymous PIN creation and browser URL construction. No account authorization or library access was attempted. Verify the browser handoff and library picker on the phone. Legacy regression branch check remains blocked on detached main. Rollback source df81569.
+
 ## Multiple streaming servers and artwork rings
 
 Implemented the [multi-server handoff](MULTI-SERVER.md). Settings → Streaming Server → Add Server adds Navidrome accounts or Plex music libraries to one Streaming Library. Open Connection settings on the primary card for the existing setup. Show server origin defaults off. Libraries on one Plex machine share a color. Local and streaming view options use separate preferences, initialized from the prior layout. No earlier single-Plex storage was present in this iOS baseline.
