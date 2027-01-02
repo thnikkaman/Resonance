@@ -1,5 +1,9 @@
 # Resonance verified project state
 
+## Roadmap update • network folders
+
+[Network folder parity handoff](NETWORK-FOLDERS.md) from Android 418. GitHub baseline f9d2d3d, clean detached worktree, project defaults 1.2.1 (373). Previous iPhone install recorded as 1.2.3 (410). ProjectStateCheck.sh --source-only rejected detached main due to its legacy branch requirement. No iOS source or runtime changes here.
+
 ## Add Server theme
 
 Baseline cf71dd6 on detached main. ProjectStateCheck still requires the old branch. ServerViews owns the trigger, provider menu and submit button. Use the shared teal and white treatment, preserve action order and authentication, and verify both builds. Rollback is limited to ServerViews.

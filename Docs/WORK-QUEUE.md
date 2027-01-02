@@ -1,5 +1,9 @@
 # Resonance work queue
 
+## Roadmap update • network folders
+
+Next iOS task: [SMB and WebDAV](NETWORK-FOLDERS.md) with [five-language labels](FOLDERS-418-STRINGS.json). Extend ServerViews, MusicServer.Provider, RemoteLibraryStore and ServerMediaLoader. Preserve f9d2d3d controls. Android implementation status is 3/3 Playback, 3/3 Library, 4/4 Streaming. The last item includes both protocols. iOS implementation and runtime acceptance pending. Keep the original estimates below as historical planning.
+
 ## Add Server theme
 
 Baseline cf71dd6 on detached main. ProjectStateCheck still requires the old branch. ServerViews owns the trigger, provider menu and submit button. Use the shared teal and white treatment, preserve action order and authentication, and verify both builds. Rollback is limited to ServerViews.

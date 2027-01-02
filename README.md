@@ -1,5 +1,9 @@
 # MeiKyo 鳴響 — Project Resonance
 
+## Roadmap update • network folders
+
+Android has implemented the ten original 2.0 roadmap items. The [SMB and WebDAV handoff](Docs/NETWORK-FOLDERS.md) covers the last Phase 3 item for iOS. Keep existing Jellyfin and multi-server behavior. Device validation remains separate.
+
 ## Jellyfin and server settings
 
 Settings → Streaming Server → Add Server now offers Navidrome, Plex and Jellyfin. The blue Add Server button opts out of the surrounding Settings button style. Server color uses the Appearance wheel, RGB fields and channel slider. OK saves to the server group only, and Cancel discards edits.
