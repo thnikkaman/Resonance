@@ -1,5 +1,9 @@
 # Resonance verified project state
 
+## Bluetooth accessory follow-up
+
+Android 418 parity request against c593d28. Documentation only. The source check still rejects detached main (Unexpected branch). No iOS build, version change or device verification. See [the acceptance criteria](BLUETOOTH-418.md).
+
 ## Roadmap update • network folders
 
 [Network folder parity handoff](NETWORK-FOLDERS.md) from Android 418. GitHub baseline f9d2d3d, clean detached worktree, project defaults 1.2.1 (373). Previous iPhone install recorded as 1.2.3 (410). ProjectStateCheck.sh --source-only rejected detached main due to its legacy branch requirement. No iOS source or runtime changes here.

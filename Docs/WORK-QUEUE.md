@@ -1,5 +1,9 @@
 # Resonance work queue
 
+## Roadmap addendum for Android 418
+
+Add [Bluetooth device identification and independent battery meters](BLUETOOTH-418.md) to Playback. This is an additional parity task alongside the original ten roadmap items. Keep existing speaker transport support. Physical tests with an unfamiliar speaker are pending.
+
 ## Roadmap update • network folders
 
 Next iOS task: [SMB and WebDAV](NETWORK-FOLDERS.md) with [five-language labels](FOLDERS-418-STRINGS.json). Extend ServerViews, MusicServer.Provider, RemoteLibraryStore and ServerMediaLoader. Preserve f9d2d3d controls. Android implementation status is 3/3 Playback, 3/3 Library, 4/4 Streaming. The last item includes both protocols. iOS implementation and runtime acceptance pending. Keep the original estimates below as historical planning.

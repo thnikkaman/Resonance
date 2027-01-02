@@ -1,5 +1,9 @@
 # MeiKyo 鳴響 — Project Resonance
 
+## Roadmap addendum for Android 418
+
+Add [Bluetooth device identification and independent battery meters](Docs/BLUETOOTH-418.md) to Playback. This is an additional parity task alongside the original ten roadmap items. Keep existing speaker transport support. Physical tests with an unfamiliar speaker are pending.
+
 ## Roadmap update • network folders
 
 Android has implemented the ten original 2.0 roadmap items. The [SMB and WebDAV handoff](Docs/NETWORK-FOLDERS.md) covers the last Phase 3 item for iOS. Keep existing Jellyfin and multi-server behavior. Device validation remains separate.
