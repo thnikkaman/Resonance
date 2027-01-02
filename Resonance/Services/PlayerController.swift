@@ -732,8 +732,15 @@ final class PlayerController: NSObject, ObservableObject {
     resolveCurrentCover()
   }
 
+  func retryMissingCover() {
+    guard currentCoverTask == nil, let source = currentTrack?.remoteArtworkSource,
+          currentCover?.source != source else { return }
+    resolveCurrentCover()
+  }
+
   private func resolveCurrentCover() {
     currentCoverTask?.cancel()
+    currentCoverTask = nil
     if localCover != nil { localCover = nil }
     if let track = currentTrack, let query = track.localCoverQuery {
       if currentCover != nil { currentCover = nil }
@@ -756,10 +763,16 @@ final class PlayerController: NSObject, ObservableObject {
       return
     }
     guard currentCover?.source != source else { return }
+    if let data = RemoteArtworkDataCache.shared.cached(source) {
+      currentCover = (source, data)
+      return
+    }
     currentCoverTask = Task { [weak self] in
-      guard let data = await RemoteArtworkDataCache.shared.artwork(for: source),
-            !Task.isCancelled, let self, self.currentTrack?.id == track.id,
+      let data = await RemoteArtworkDataCache.shared.artwork(for: source)
+      guard !Task.isCancelled, let self, self.currentTrack?.id == track.id,
             self.currentTrack?.remoteArtworkSource == source else { return }
+      self.currentCoverTask = nil
+      guard let data else { return }
       self.currentCover = (source, data)
       self.updateNowPlaying()
     }
@@ -767,6 +780,7 @@ final class PlayerController: NSObject, ObservableObject {
 
   func artworkData(for track: Track) -> Data? {
     if let currentCover, currentCover.source == track.remoteArtworkSource { return currentCover.data }
+    if let source = track.remoteArtworkSource, let hit = RemoteArtworkDataCache.shared.cached(source) { return hit }
     if let localCover, localCover.id == track.id, track.fileURL?.isFileURL == true {
       return track.artworkData ?? localCover.data
     }
@@ -1831,7 +1845,7 @@ final class PlayerController: NSObject, ObservableObject {
 
     let currentOccurrence = radioSeed != nil && queue.indices.contains(currentQueueIndex) && queue[currentQueueIndex].id == track.id
     let resolvedIndex = targetIndex ?? (currentOccurrence ? currentQueueIndex : queue.firstIndex(of: track)) ?? currentQueueIndex
-    if castService.isConnected && !forcePhonePlayback && requestedURL.scheme != "meikyo-plex" {
+    if castService.isConnected && !forcePhonePlayback && !requestedURL.directOnly {
       return loadTrackOnCast(track, at: resolvedIndex, startTime: startTime, autoplay: autoPlay)
     }
     ResonanceDiagnostics.shared.record(
@@ -2207,7 +2221,7 @@ final class PlayerController: NSObject, ObservableObject {
     startTime: TimeInterval,
     autoplay: Bool
   ) -> Bool {
-    guard castService.isConnected, track.fileURL?.scheme != "meikyo-plex" else { return false }
+    guard castService.isConnected, track.fileURL?.directOnly != true else { return false }
     updateElapsedFromClock()
     playbackGeneration += 1
     remoteGaplessPreparationTask?.cancel()
@@ -2658,6 +2672,7 @@ final class PlayerController: NSObject, ObservableObject {
         playbackStatus = "Remote streaming"
       }
       if playbackEngineStatus != playbackStatus {
+        if activeRemotePlayer.timeControlStatus == .playing { retryMissingCover() }
         playbackEngineStatus = playbackStatus
       }
       if shouldPublishBufferText {

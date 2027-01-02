@@ -1,8 +1,12 @@
 # MeiKyo 鳴響 — Project Resonance
 
-## Jellyfin handoff
+## Jellyfin and server settings
 
-[Jellyfin handoff](Docs/JELLYFIN.md) for the next provider after Plex verification. iOS implementation pending.
+Settings → Streaming Server → Add Server now offers Navidrome, Plex and Jellyfin. The blue Add Server button opts out of the surrounding Settings button style. Server color uses the Appearance wheel, RGB fields and channel slider. OK saves to the server group only, and Cancel discards edits.
+
+ServerViews handles authentication and music selection. ServerConnections identifies providers explicitly and preserves legacy IDs. ServerRoutes resolves scoped media and artwork with authorization headers. RemoteLibraryStore publishes nonempty Jellyfin snapshots and renews matching sibling grants. PlayerController binds memory hits and retries missing artwork on presentation or transition to playing. Jellyfin supports direct playback only. Downloads, casting and server writes remain unavailable.
+
+See [Jellyfin setup and validation](Docs/JELLYFIN.md). Device playback and visual checks are pending.
 
 ## Plex browser sign-in repair
 

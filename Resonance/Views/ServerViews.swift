@@ -72,26 +72,19 @@ private struct ServerColorEditor:View {
     let group:String
     @State var hex:String
     var body:some View {
-        VStack(spacing:20) {
-            Text("Server color").font(.title2.bold())
-            LazyVGrid(columns:[GridItem(.adaptive(minimum:48))]) {
-                ForEach(ServerColor.swatches,id:\.self) { value in
-                    Button { hex = value } label: {
-                        Circle().fill(serverRGB(value)).frame(width:44,height:44)
-                            .overlay { if value == ServerColor.valid(hex) { Image(systemName:"checkmark").foregroundStyle(.black) } }
-                    }.accessibilityLabel(value)
-                }
-            }
-            TextField("Use #RRGGBB",text:$hex).autocorrectionDisabled().textInputAutocapitalization(.characters)
-                .padding(12).background(.white.opacity(0.12),in:RoundedRectangle(cornerRadius:12))
-            if ServerColor.valid(hex) == nil { Text("Use #RRGGBB") }
-            HStack {
-                Button("Cancel") { dismiss() }
-                Spacer()
-                Button("OK") { settings.setServerHex(hex,group:group); dismiss() }
-                    .disabled(ServerColor.valid(hex) == nil)
-            }.buttonStyle(.bordered)
-        }.padding(24).foregroundStyle(.white).tint(.white).presentationBackground(MeiKyoMenuStyle.surface)
+        ScrollView {
+            VStack(spacing:20) {
+                Text("Server color").font(.title2.bold())
+                SettingsColorEditor(draft:$hex, fallback:serverRGB(settings.serverHex(group)),
+                                    label:"Server color", onBeginEditing:{}, onPick:{ hex = $0 })
+                HStack {
+                    Button("Cancel") { dismiss() }
+                    Spacer()
+                    Button("OK") { settings.setServerHex(hex,group:group); dismiss() }
+                        .disabled(ServerColor.valid(hex) == nil)
+                }.buttonStyle(.bordered)
+            }.padding(24)
+        }.foregroundStyle(.white).tint(.white).presentationBackground(MeiKyoMenuStyle.surface)
             .presentationDetents([.medium,.large])
     }
 }
@@ -145,11 +138,11 @@ private struct ServerCard<Content:View>:View {
         }.buttonStyle(ServerCardButton(color:color)).tint(color)
             .padding(14).background(color.opacity(24.0/255),in:RoundedRectangle(cornerRadius:16))
             .overlay { RoundedRectangle(cornerRadius:16).strokeBorder(color,lineWidth:2).allowsHitTesting(false) }
-            .sheet(isPresented:$choosing) { ServerColorEditor(group:group,hex:settings.serverHex(group)) }
+            .sheet(isPresented:$choosing) { ServerColorEditor(group:group,hex:String(settings.serverHex(group).suffix(6))) }
     }
 }
 
-private enum ServerForm:String,Identifiable { case nav, plex; var id:String { rawValue } }
+private enum ServerForm:String,Identifiable { case nav, plex, jellyfin; var id:String { rawValue } }
 
 struct ConnectedServers<Primary:View>:View {
     @EnvironmentObject private var settings:AppSettings
@@ -170,12 +163,13 @@ struct ConnectedServers<Primary:View>:View {
                     } else { form = .nav }
                 }
                 Button("Plex") { form = .plex }
+                Button("Jellyfin") { form = .jellyfin }
                 Button("Cancel",role:.cancel) {}
             } label: {
                 Label("Add Server",systemImage:"plus.circle.fill").font(.headline)
                     .frame(maxWidth:.infinity,minHeight:48).foregroundStyle(.white)
                     .background(MeiKyoMenuStyle.surface,in:RoundedRectangle(cornerRadius:14))
-            }.menuOrder(.fixed)
+            }.menuOrder(.fixed).buttonStyle(.plain)
             Toggle("Show server origin",isOn:$settings.showServerOrigin)
                 .toggleStyle(ServerToggle(color:settings.serverTint("primary")))
             ServerCard(title:settings.streamHost.isEmpty ? String(localized:"Primary connection") : settings.streamHost,group:"primary") {
@@ -229,10 +223,13 @@ private struct ServerSetup:View {
     @State private var sections = [PlexAPI.Library]()
     @State private var message = ""
     @State private var work:Task<Void,Never>?
-    @State private var plexStage = "idle"
+    @State private var jellyLogin:JellyfinAPI.Login?
+    @State private var views = [JellyfinAPI.ViewInfo]()
+    @State private var confirmHTTP = false
+    @State private var connectionStage = "idle"
     private func stage(_ name:String) {
-        plexStage = name
-        ResonanceDiagnostics.shared.recordDeferredAlways("plex.signin",details:["stage":name])
+        connectionStage = name
+        ResonanceDiagnostics.shared.recordDeferredAlways(form == .plex ? "plex.signin" : "jellyfin.signin",details:["stage":name])
     }
     private func run(_ status:String, _ action:@escaping @MainActor () async throws -> Void) {
         guard work == nil else { return }
@@ -243,22 +240,59 @@ private struct ServerSetup:View {
             catch ServerFailure.duplicate { message = String(localized:"Already connected. Use connection settings to edit this server.") }
             catch ServerFailure.expired { message = String(localized:"Sign-in expired or incomplete. Please try again.") }
             catch ServerFailure.browser { message = String(localized:"A browser is required to sign in.") }
-            catch ServerFailure.noLibrary { message = String(localized:"No accessible music library found. Check sharing and HTTPS access.") }
+            catch ServerFailure.noLibrary { message = form == .jellyfin ? String(localized:"No accessible music found. Check your Jellyfin libraries and permissions.") : String(localized:"No accessible music library found. Check sharing and HTTPS access.") }
             catch {
-                if form == .plex {
+                if form != .nav {
                     let code = (error as? ServerTransport.HTTPFailure)?.status ?? (error as? URLError)?.errorCode ?? 0
-                    ResonanceDiagnostics.shared.recordDeferredAlways("plex.failure",details:[
-                        "stage":plexStage,"code":String(code),"type":String(describing:type(of:error))
+                    ResonanceDiagnostics.shared.recordDeferredAlways(form == .plex ? "plex.failure" : "jellyfin.failure",details:[
+                        "stage":connectionStage,"code":String(code),"type":String(describing:type(of:error))
                     ])
                 }
                 message = form == .plex ? String(localized:"Could not connect. Check your Plex access and secure server connection, then try again.") : String(localized:"Could not load music. Check the server address, credentials and library access.") }
         }
     }
-    private var nav:some View {
+    private func authenticate(allowHTTP:Bool) {
+        run(String(localized:"Loading music…")) {
+            stage("login")
+            let api = JellyfinAPI()
+            let login = try await api.login(host,user:user,password:secret,allowHTTP:allowHTTP)
+            try Task.checkCancellation()
+            secret = ""
+            try remote.renewJellyfin(login)
+            stage("libraries")
+            let choices = try await api.views(login)
+            try Task.checkCancellation()
+            views = choices
+            jellyLogin = login
+        }
+    }
+
+    @ViewBuilder private var jellyfin:some View {
+        if let login = jellyLogin {
+            Text("Choose a Jellyfin music library").font(.headline)
+            ForEach(views) { view in
+                Button(view.Name) {
+                    run(String(localized:"Loading music…")) {
+                        stage("catalog")
+                        try await remote.connect(login.library(view),grant:login.token,settings:settings)
+                        stage("ready")
+                        dismiss()
+                    }
+                }
+            }
+        } else { credentials }
+    }
+
+    private var credentials:some View {
         VStack(spacing:18) {
-            TextField("HTTPS server URL or hostname",text:$host).keyboardType(.URL)
-            TextField("Port (blank uses HTTPS default)",text:$port).keyboardType(.numberPad)
-            TextField("API or manifest path",text:$path)
+            if form == .jellyfin {
+                Text("Enter the full server address, including any port or base path. Use HTTPS or a private IPv4 address such as http://192.168.1.20:8096.").font(.caption)
+                TextField("Jellyfin server URL",text:$host).keyboardType(.URL)
+            } else {
+                TextField("HTTPS server URL or hostname",text:$host).keyboardType(.URL)
+                TextField("Port (blank uses HTTPS default)",text:$port).keyboardType(.numberPad)
+                TextField("API or manifest path",text:$path)
+            }
             TextField("Username",text:$user).textContentType(.username)
             HStack {
                 Group {
@@ -269,12 +303,17 @@ private struct ServerSetup:View {
                     .accessibilityLabel(visible ? Text("Hide password") : Text("Show password"))
             }
             Button("Add Server") {
+                if form == .jellyfin {
+                    if (try? JellyfinAPI.address(host))?.scheme == "http" { confirmHTTP = true }
+                    else { authenticate(allowHTTP:false) }
+                    return
+                }
                 run(String(localized:"Loading music…")) {
                     let server = try MusicServer.nav(host,port:port,path:path,user:user)
                     try await remote.connect(server,grant:secret,settings:settings)
                     dismiss()
                 }
-            }.disabled(host.isEmpty || user.isEmpty || secret.isEmpty)
+            }.disabled(host.isEmpty || user.isEmpty || (form == .nav && secret.isEmpty))
         }.autocorrectionDisabled().textInputAutocapitalization(.never).textFieldStyle(.roundedBorder)
     }
     @ViewBuilder private var plex:some View {
@@ -327,7 +366,13 @@ private struct ServerSetup:View {
         NavigationStack {
             ScrollView {
                 VStack(spacing:18) {
-                    Group { if form == .plex { plex } else { nav } }.disabled(work != nil)
+                    Group {
+                        switch form {
+                        case .plex: plex
+                        case .jellyfin: jellyfin
+                        case .nav: credentials
+                        }
+                    }.disabled(work != nil)
                     if work != nil { ProgressView() }
                     if !message.isEmpty { Text(verbatim:message) }
                 }.buttonStyle(.bordered).padding()
@@ -336,6 +381,10 @@ private struct ServerSetup:View {
                 ToolbarItem(placement:.cancellationAction) { Button("Cancel") { work?.cancel(); dismiss() } }
             }
         }.preferredColorScheme(.dark).foregroundStyle(.white).tint(.white)
+            .alert("HTTP sends your password and session token without encryption. Only continue on a trusted private network. Use HTTPS whenever possible.",isPresented:$confirmHTTP) {
+                Button("Cancel",role:.cancel) {}
+                Button("Add Server") { authenticate(allowHTTP:true) }
+            }
             .onDisappear { work?.cancel() }
             .onChange(of:phase) { _,value in if value != .active { visible = false } }
     }

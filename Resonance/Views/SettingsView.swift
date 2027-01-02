@@ -143,24 +143,9 @@ struct SettingsView: View {
                     }
                 }
 
-                VStack(alignment: .leading, spacing: 8) {
-                    HStack {
-                        Text("Hex Color Code")
-                            .font(.subheadline.weight(.semibold))
-                        Spacer()
-                        ColorPicker(
-                            "Choose accent color",
-                            selection: accentColorPickerBinding,
-                            supportsOpacity: false
-                        )
-                        .labelsHidden()
-                        .accessibilityLabel("Choose accent color from color wheel")
-                    }
-                    RGBHexField(
-                        hex: $accentHexDraft,
-                        onBeginEditing: { isTextFieldFocused = false }
-                    )
-                }
+                SettingsColorEditor(draft: $accentHexDraft, fallback: Color(hex: settings.accentHex) ?? settings.accentColor,
+                                    label: "Choose accent color from color wheel",
+                                    onBeginEditing: { isTextFieldFocused = false }, onPick: applyAccentHex)
 
                 Toggle("Apply theme color to text", isOn: applyThemeColorToTextBinding)
                 Toggle("Red outline for cached artwork", isOn: $settings.showArtworkWarning)
@@ -998,37 +983,6 @@ struct SettingsView: View {
         settings.applyThemeColorToText = false
     }
 
-    private var accentColorPickerBinding: Binding<Color> {
-        Binding(
-            get: {
-                Color(hex: accentHexDraft)
-                    ?? Color(hex: settings.accentHex)
-                    ?? settings.accentColor
-            },
-            set: { color in
-                guard let hex = hexValue(from: color) else { return }
-                applyAccentHex(hex)
-            }
-        )
-    }
-
-    private func hexValue(from color: Color) -> String? {
-        let uiColor = UIColor(color)
-        var red: CGFloat = 0
-        var green: CGFloat = 0
-        var blue: CGFloat = 0
-        var alpha: CGFloat = 0
-        guard uiColor.getRed(&red, green: &green, blue: &blue, alpha: &alpha) else {
-            return nil
-        }
-        return String(
-            format: "%02X%02X%02X",
-            Int((red * 255).rounded()),
-            Int((green * 255).rounded()),
-            Int((blue * 255).rounded())
-        )
-    }
-
     private var applyThemeColorToTextBinding: Binding<Bool> {
         Binding(
             get: { settings.applyThemeColorToText },
@@ -1591,6 +1545,65 @@ private struct ResonanceSettingsActionButtonStyle: ButtonStyle {
             }
             .opacity(configuration.isPressed ? 0.72 : 1)
             .contentShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
+    }
+}
+
+struct SettingsColorEditor: View {
+    @Binding var draft: String
+    let fallback: Color
+    let label: LocalizedStringKey
+    let onBeginEditing: () -> Void
+    let onPick: (String) -> Void
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            HStack {
+                Text("Hex Color Code")
+                    .font(.subheadline.weight(.semibold))
+                Spacer()
+                ColorPicker(
+                    label,
+                    selection: accentColorPickerBinding,
+                    supportsOpacity: false
+                )
+                .labelsHidden()
+                .accessibilityLabel(label)
+            }
+            RGBHexField(
+                hex: $draft,
+                onBeginEditing: onBeginEditing
+            )
+        }
+    }
+
+    private var accentColorPickerBinding: Binding<Color> {
+        Binding(
+            get: {
+                Color(hex: draft)
+                    ?? fallback
+            },
+            set: { color in
+                guard let hex = hexValue(from: color) else { return }
+                onPick(hex)
+            }
+        )
+    }
+
+    private func hexValue(from color: Color) -> String? {
+        let uiColor = UIColor(color)
+        var red: CGFloat = 0
+        var green: CGFloat = 0
+        var blue: CGFloat = 0
+        var alpha: CGFloat = 0
+        guard uiColor.getRed(&red, green: &green, blue: &blue, alpha: &alpha) else {
+            return nil
+        }
+        return String(
+            format: "%02X%02X%02X",
+            Int((red * 255).rounded()),
+            Int((green * 255).rounded()),
+            Int((blue * 255).rounded())
+        )
     }
 }
 

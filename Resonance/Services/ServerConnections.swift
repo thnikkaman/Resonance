@@ -25,10 +25,37 @@ struct MusicServer: Codable, Identifiable, Hashable, Sendable {
     var section:String?
     var name:String?
     var library:String?
-    var plex:Bool { machine != nil }
-    var id:String { Self.digest([machine ?? endpoint.absoluteString, section ?? "", account, plex ? "plex":"nav"]) }
-    var group:String { machine.map { Self.digest(["plex",$0]) } ?? id }
+    enum Provider:String, Codable, Sendable { case nav, plex, jellyfin }
+    let provider:Provider
+    let deviceID:String?
+
+    init(endpoint:URL, account:String, machine:String? = nil, section:String? = nil, name:String? = nil,
+         library:String? = nil, provider:Provider? = nil, deviceID:String? = nil) {
+        self.endpoint = endpoint
+        self.account = account
+        self.machine = machine
+        self.section = section
+        self.name = name
+        self.library = library
+        self.provider = provider ?? (machine == nil ? .nav : .plex)
+        self.deviceID = deviceID
+    }
+
+    init(from decoder:Decoder) throws {
+        let c = try decoder.container(keyedBy:CodingKeys.self)
+        try self.init(endpoint:c.decode(URL.self,forKey:.endpoint),account:c.decode(String.self,forKey:.account),
+                      machine:c.decodeIfPresent(String.self,forKey:.machine),section:c.decodeIfPresent(String.self,forKey:.section),
+                      name:c.decodeIfPresent(String.self,forKey:.name),library:c.decodeIfPresent(String.self,forKey:.library),
+                      provider:c.decodeIfPresent(Provider.self,forKey:.provider),deviceID:c.decodeIfPresent(String.self,forKey:.deviceID))
+    }
+    var plex:Bool { provider == .plex }
+    var id:String { Self.digest([machine ?? endpoint.absoluteString, section ?? "", account, provider.rawValue]) }
+    var group:String { machine.map { Self.digest([provider.rawValue,$0]) } ?? id }
     var title:String {
+        if provider == .jellyfin {
+            let port = endpoint.port.map { ":\($0)" } ?? ""
+            return "Jellyfin · \(endpoint.host ?? "")\(port) · \(library ?? "")"
+        }
         if plex { return "Plex · \(name ?? "") · \(library ?? "")" }
         return "Navidrome · \(endpoint.absoluteString) · \(account)"
     }
@@ -77,7 +104,7 @@ struct ServerSong: Codable, Sendable {
         t.id = uuid
         t.sourceID = scoped
         t.serverAlbumID = prefix+"album:"+(album.isEmpty ? "single:"+key : album)
-        let scheme = server.plex ? "meikyo-plex" : "meikyo-nav"
+        let scheme = "meikyo-"+server.provider.rawValue
         guard let route = URL(string:"\(scheme)://\(server.id)/\(server.group)/\(uuid.uuidString)") else { throw ServerFailure.invalid }
         t.streamURL = route
         t.artworkURL = cover.map { route.deletingLastPathComponent().appendingPathComponent("art-"+MusicServer.digest([$0])) }
@@ -109,7 +136,8 @@ struct ServerSnapshot: Codable, Sendable {
 }
 
 extension URL {
-    var extraServer:Bool { scheme == "meikyo-plex" || scheme == "meikyo-nav" }
+    var directOnly:Bool { scheme == "meikyo-plex" || scheme == "meikyo-jellyfin" }
+    var extraServer:Bool { directOnly || scheme == "meikyo-nav" }
     var serverGroup:String { extraServer && pathComponents.count > 1 ? pathComponents[1] : "primary" }
 }
 
@@ -119,6 +147,7 @@ final class ServerTransport:NSObject, URLSessionTaskDelegate, @unchecked Sendabl
         let config = URLSessionConfiguration.ephemeral
         config.urlCache = nil
         config.httpShouldSetCookies = false
+        config.urlCredentialStorage = nil
         config.timeoutIntervalForRequest = 25
         return URLSession(configuration:config,delegate:shared,delegateQueue:nil)
     }()
@@ -308,6 +337,11 @@ struct ServerRoute:Sendable {
     let secret:String
     let song:ServerSong
     func request(art:Bool = false, original:Bool = false) throws -> URLRequest {
+        if server.provider == .jellyfin {
+            guard !original, let id = art ? song.cover : song.key, JellyfinAPI.valid(id) else { throw ServerFailure.invalid }
+            return try JellyfinAPI.request(server,secret,art ? "/Items/\(id)/Images/Primary" : "/Audio/\(id)/stream",
+                                           art ? ["maxWidth":"1024"] : ["static":"true"],accept:art ? "image/*" : "*/*")
+        }
         if server.plex {
             guard !original, let path = art ? song.cover : song.media,
                   path.hasPrefix(art ? "/library/metadata/" : "/library/parts/") else { throw ServerFailure.invalid }
@@ -392,5 +426,168 @@ final class ServerMediaLoader:NSObject, AVAssetResourceLoaderDelegate, @unchecke
             start += Int64(bytes.count)
             end = min(end,total)
         }
+    }
+}
+
+struct JellyfinAPI:Sendable {
+    var send:@Sendable (URLRequest) async throws -> Data = { try await ServerTransport.data($0) }
+
+    struct ViewInfo:Decodable,Identifiable,Sendable {
+        let Id:String, Name:String, CollectionType:String?
+        var id:String { Id }
+    }
+    struct Login:Sendable {
+        let server:MusicServer
+        let token:String
+        func matches(_ other:MusicServer) -> Bool {
+            other.provider == .jellyfin && server.endpoint == other.endpoint && server.machine == other.machine &&
+                server.account == other.account && server.deviceID == other.deviceID
+        }
+        func library(_ view:ViewInfo) -> MusicServer {
+            var copy = server
+            copy.section = view.Id
+            copy.library = view.Name
+            return copy
+        }
+    }
+    private struct Auth:Decodable {
+        struct Account:Decodable { let Id:String }
+        let ServerId:String, User:Account, AccessToken:String
+    }
+    private struct Views:Decodable { let Items:[ViewInfo] }
+    private struct Page:Decodable { let Items:[Item], TotalRecordCount:Int?, StartIndex:Int? }
+    private struct Item:Decodable {
+        struct Stream:Decodable { let `Type`:String?, Codec:String?, Channels:Int?, SampleRate:Int?, BitDepth:Int? }
+        struct History:Decodable { let PlayCount:Int?, LastPlayedDate:String? }
+        let Id:String, Name:String, Artists:[String]?, AlbumArtist:String?, Album:String?, AlbumId:String?
+        let ProductionYear:Int?, Genres:[String]?, DateCreated:String?, UserData:History?
+        let ParentIndexNumber:Int?, IndexNumber:Int?, RunTimeTicks:Int64?, Container:String?, MediaStreams:[Stream]?
+        let AlbumPrimaryImageTag:String?, ImageTags:[String:String]?
+
+        func entry(_ server:MusicServer) throws -> ServerSong {
+            func nonempty(_ value:String?) -> String? { value?.isEmpty == false ? value : nil }
+            let artist = nonempty(Artists?.first) ?? "Unknown Artist"
+            let stream = MediaStreams?.first { $0.Type?.lowercased() == "audio" }
+            let formats = [Container,stream?.Codec].compactMap { nonempty($0?.lowercased()) }
+            let ext = formats.contains("flac") ? "flac" : formats.first
+            let album = nonempty(AlbumId)
+            guard valid(Id), album.map(valid) ?? true else { throw ServerFailure.invalid }
+            let cover = album != nil && AlbumPrimaryImageTag?.isEmpty == false ? album :
+                (ImageTags?["Primary"]?.isEmpty == false ? Id : album)
+            let track = RemoteTrackItem(id:UUID(),sourceID:nil,title:Name,artist:artist,
+                albumArtist:Track.resolvedAlbumArtist(AlbumArtist,artist:artist),album:nonempty(Album) ?? "Unknown Album",
+                trackNumber:IndexNumber ?? 0,discNumber:ParentIndexNumber ?? 1,releaseYear:ProductionYear ?? 0,
+                genre:Genres?.first,genres:Genres,duration:Double(RunTimeTicks ?? 0)/10_000_000,
+                fileSizeBytes:0,fileExtension:ext,originalFileName:nil,streamURL:server.endpoint,
+                artworkURL:nil,artworkBase64:nil,coverArtID:nil,starred:nil,dateAdded:date(DateCreated),
+                lastPlayed:date(UserData?.LastPlayedDate),playCount:UserData?.PlayCount,
+                technical:SmartAudio(channels:stream?.Channels,rate:stream?.SampleRate,bits:stream?.BitDepth),
+                container:Container,codec:stream?.Codec)
+            return try ServerSong(track,server:server,key:Id,album:album ?? "single:"+Id,cover:cover)
+        }
+    }
+    private static func date(_ raw:String?) -> Date? {
+        guard let raw else { return nil }
+        return (try? Date.ISO8601FormatStyle(includingFractionalSeconds:true).parse(raw)) ??
+            (try? Date.ISO8601FormatStyle().parse(raw))
+    }
+    static func valid(_ id:String) -> Bool {
+        !id.isEmpty && id.utf8.allSatisfy { (48...57).contains($0) || (65...90).contains($0) ||
+            (97...122).contains($0) || $0 == 45 || $0 == 95 }
+    }
+    static func address(_ input:String) throws -> URL {
+        let text = input.trimmingCharacters(in:.whitespacesAndNewlines)
+        guard var c = URLComponents(string:text.contains("://") ? text : "https://"+text),
+              let host = c.host?.lowercased(), !host.isEmpty, c.user == nil, c.password == nil,
+              c.query == nil, c.fragment == nil, !text.contains("\\"), !c.path.contains("\\"),
+              !c.path.contains("%"), !c.percentEncodedPath.lowercased().contains("%2f"),
+              !c.path.split(separator:"/").contains(where:{ $0 == "." || $0 == ".." }),
+              (1...65535).contains(c.port ?? 443) else { throw ServerFailure.invalid }
+        c.scheme = c.scheme?.lowercased()
+        c.host = host
+        if c.scheme == "http" {
+            let bytes = host.components(separatedBy:".").compactMap { UInt8($0) }
+            guard bytes.count == 4, bytes.map(String.init).joined(separator:".") == host,
+                  bytes[0] == 10 || (bytes[0] == 172 && (16...31).contains(bytes[1])) ||
+                  (bytes[0] == 192 && bytes[1] == 168) else { throw ServerFailure.invalid }
+        } else if c.scheme != "https" { throw ServerFailure.invalid }
+        while c.path.hasSuffix("/") { c.path.removeLast() }
+        guard let url = c.url else { throw ServerFailure.invalid }
+        return url
+    }
+    static func request(_ server:MusicServer,_ token:String?,_ path:String,_ params:[String:String] = [:],
+                        accept:String = "application/json") throws -> URLRequest {
+        guard server.provider == .jellyfin, let device = server.deviceID, valid(device),
+              token.map(valid) ?? true, try address(server.endpoint.absoluteString) == server.endpoint,
+              var c = URLComponents(url:server.endpoint,resolvingAgainstBaseURL:false) else { throw ServerFailure.invalid }
+        c.path += path
+        if !params.isEmpty { c.queryItems = params.map { URLQueryItem(name:$0.key,value:$0.value) } }
+        guard let url = c.url else { throw ServerFailure.invalid }
+        var req = URLRequest(url:url)
+        let version = Bundle.main.object(forInfoDictionaryKey:"CFBundleShortVersionString") as? String ?? "1"
+        var header = "MediaBrowser Client=\"MeiKyo\", Device=\"iOS\", DeviceId=\"\(device)\", Version=\"\(version)\""
+        if let token { header += ", Token=\"\(token)\"" }
+        req.setValue(header,forHTTPHeaderField:"Authorization")
+        req.setValue(accept,forHTTPHeaderField:"Accept")
+        return req
+    }
+    func login(_ host:String,user:String,password:String,allowHTTP:Bool = false) async throws -> Login {
+        let url = try Self.address(host)
+        let name = user.trimmingCharacters(in:.whitespacesAndNewlines)
+        guard !name.isEmpty, url.scheme == "https" || allowHTTP else { throw ServerFailure.invalid }
+        let device = MusicServer.digest(["jellyfin",PlexAPI.client,url.absoluteString,name.lowercased()])
+        let target = MusicServer(endpoint:url,account:name,provider:.jellyfin,deviceID:device)
+        var req = try Self.request(target,nil,"/Users/AuthenticateByName")
+        req.httpMethod = "POST"
+        req.setValue("application/json",forHTTPHeaderField:"Content-Type")
+        req.httpBody = try JSONEncoder().encode(["Username":name,"Pw":password])
+        let result = try JSONDecoder().decode(Auth.self,from:await send(req))
+        guard Self.valid(result.ServerId), Self.valid(result.User.Id), Self.valid(result.AccessToken) else { throw ServerFailure.invalid }
+        return Login(server:MusicServer(endpoint:url,account:result.User.Id,machine:result.ServerId,
+                                       provider:.jellyfin,deviceID:device),token:result.AccessToken)
+    }
+    func views(_ login:Login) async throws -> [ViewInfo] {
+        let req = try Self.request(login.server,login.token,"/UserViews",["userId":login.server.account])
+        let pages = try JSONDecoder().decode(Views.self,from:await send(req))
+        let music = pages.Items.filter { $0.CollectionType?.lowercased() == "music" && Self.valid($0.Id) }
+        guard !music.isEmpty else { throw ServerFailure.noLibrary }
+        return music
+    }
+    func catalog(_ server:MusicServer, token:String, album:String? = nil) async throws -> [ServerSong] {
+        guard let view = server.section, Self.valid(view) else { throw ServerFailure.invalid }
+        var params = ["userId":server.account,"parentId":view,"recursive":"true","includeItemTypes":"Audio",
+                      "fields":"Genres,DateCreated,MediaStreams","enableUserData":"true","limit":"200"]
+        if let album {
+            if album.hasPrefix("single:") { params["ids"] = String(album.dropFirst(7)) }
+            else { params["albumIds"] = album }
+        }
+        var offset = 0, total:Int?
+        var seen = Set<String>(), songs = [ServerSong]()
+        while true {
+            try Task.checkCancellation()
+            params["startIndex"] = String(offset)
+            let req = try Self.request(server,token,"/Items",params)
+            let page = try JSONDecoder().decode(Page.self,from:await send(req))
+            if let count = page.TotalRecordCount {
+                guard total == nil || total == count else { throw ServerFailure.invalid }
+                total = count
+            }
+            guard (page.StartIndex ?? offset) == offset, page.Items.count <= 200 else { throw ServerFailure.invalid }
+            let prior = songs.count
+            for item in page.Items where seen.insert(item.Id).inserted {
+                try Task.checkCancellation()
+                let song = try item.entry(server)
+                guard album == nil || album == song.album else { throw ServerFailure.invalid }
+                songs.append(song)
+            }
+            guard page.Items.isEmpty || songs.count > prior else { throw ServerFailure.invalid }
+            offset += page.Items.count
+            if let total {
+                if offset == total { break }
+                guard offset < total, !page.Items.isEmpty else { throw ServerFailure.invalid }
+            } else if page.Items.count < 200 { break }
+        }
+        guard !songs.isEmpty else { throw ServerFailure.noLibrary }
+        return songs
     }
 }

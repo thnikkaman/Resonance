@@ -1,8 +1,16 @@
 # Resonance verified project state
 
-## Jellyfin handoff
+## Jellyfin and server settings
 
-[Jellyfin handoff](JELLYFIN.md) only. Clean detached GitHub main baseline a72e5f3, project defaults 1.2.1 (373). ProjectStateCheck.sh --source-only rejected the detached branch because it expects agent/alpha-3.7.4-source. Android 418 emulator fixtures and Samsung demo confirmation are Android evidence only. No Swift changes or iOS runtime tests.
+Settings → Streaming Server → Add Server now offers Navidrome, Plex and Jellyfin. The blue Add Server button opts out of the surrounding Settings button style. Server color uses the Appearance wheel, RGB fields and channel slider. OK saves to the server group only, and Cancel discards edits.
+
+ServerViews handles authentication and music selection. ServerConnections identifies providers explicitly and preserves legacy IDs. ServerRoutes resolves scoped media and artwork with authorization headers. RemoteLibraryStore publishes nonempty Jellyfin snapshots and renews matching sibling grants. PlayerController binds memory hits and retries missing artwork on presentation or transition to playing. Jellyfin supports direct playback only. Downloads, casting and server writes remain unavailable.
+
+Baseline 37864e2. Phone diagnostics already showed Plex browser authorization, server and library selection, and a saved Plex catalog. The public Jellyfin demo passed passwordless login, Music selection, metadata for five tracks and targeted refresh from the Mac. Tools/ServerChecks.sh covers synthetic provider identity, grant matching, page boundaries, cache round trip, disconnect and authenticated range construction. Nine focused suites passed. ProjectStateCheck and RegressionChecks stop at the legacy agent/alpha-3.7.4-source branch requirement on detached main.
+
+Device and simulator builds passed. Verified six compiled translations per language across five languages. Signed in-place iPhone install verified at 1.2.3 (410), arm64 UUID 27F66C63-CE11-3FFC-8FB4-BBB1E0C7866E. Project defaults remain 1.2.1 (373). Five selected database/cache files remained present with the same reported sizes. The remote display cache timestamp changed. No app launch or screenshots by the agent.
+
+Pending on phone per [Jellyfin](JELLYFIN.md) — check Add Server and color editing, browse with existing connections, play, seek, advance, reopen while buffering, inspect artwork and rings, restart, refresh and remove only the demo. Confirm local and streaming preferences remain independent. Roll back by hiding Jellyfin setup while preserving all data and grants.
 
 ## Plex browser sign-in repair
 

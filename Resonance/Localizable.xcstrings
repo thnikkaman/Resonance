@@ -24885,6 +24885,216 @@
           }
         }
       }
+    },
+    "Jellyfin server URL": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Jellyfin server URL"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "URL del servidor Jellyfin"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Adresse du serveur Jellyfin"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Jellyfin サーバーの URL"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Jellyfin 服务器地址"
+          }
+        }
+      }
+    },
+    "Enter the full server address, including any port or base path. Use HTTPS or a private IPv4 address such as http://192.168.1.20:8096.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Enter the full server address, including any port or base path. Use HTTPS or a private IPv4 address such as http://192.168.1.20:8096."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Introduce la dirección completa con puerto y ruta. Usa HTTPS o una dirección IPv4 privada como http://192.168.1.20:8096."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Saisissez l’adresse complète avec le port et le chemin. Utilisez HTTPS ou une adresse IPv4 privée comme http://192.168.1.20:8096."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ポートやパスを含む完全なアドレスを入力します。HTTPS または http://192.168.1.20:8096 などのプライベート IPv4 を使用してください。"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "请输入包含端口和路径的完整地址。使用 HTTPS 或私有 IPv4 地址，例如 http://192.168.1.20:8096。"
+          }
+        }
+      }
+    },
+    "HTTP sends your password and session token without encryption. Only continue on a trusted private network. Use HTTPS whenever possible.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "HTTP sends your password and session token without encryption. Only continue on a trusted private network. Use HTTPS whenever possible."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "HTTP envía la contraseña y el token sin cifrar. Continúa solo en una red privada de confianza. Usa HTTPS si es posible."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "HTTP transmet votre mot de passe et votre jeton sans chiffrement. Continuez uniquement sur un réseau privé de confiance. Privilégiez HTTPS."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "HTTP ではパスワードとトークンが暗号化されません。信頼できるプライベートネットワークでのみ続行してください。可能なら HTTPS を使用してください。"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "HTTP 会以明文发送密码和会话令牌。请仅在可信的私有网络上继续，尽量使用 HTTPS。"
+          }
+        }
+      }
+    },
+    "No accessible music found. Check your Jellyfin libraries and permissions.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No accessible music found. Check your Jellyfin libraries and permissions."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No hay música accesible. Comprueba las bibliotecas y los permisos de Jellyfin."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Aucune musique accessible. Vérifiez les bibliothèques et les autorisations Jellyfin."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "音楽が見つかりません。Jellyfin のライブラリと権限を確認してください。"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "没有可访问的音乐。请检查 Jellyfin 媒体库和权限。"
+          }
+        }
+      }
+    },
+    "Choose a Jellyfin music library": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Choose a Jellyfin music library"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Elige una biblioteca de música de Jellyfin"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Choisir une bibliothèque musicale Jellyfin"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Jellyfin の音楽ライブラリを選択"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "选择 Jellyfin 音乐库"
+          }
+        }
+      }
+    },
+    "This action is unavailable for this server.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This action is unavailable for this server."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Esta acción no está disponible en este servidor."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cette action est indisponible pour ce serveur."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "このサーバーではこの操作はできません。"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "此服务器不支持此操作。"
+          }
+        }
+      }
     }
   },
   "version": "1.0"

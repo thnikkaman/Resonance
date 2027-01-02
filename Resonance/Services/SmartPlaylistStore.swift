@@ -304,7 +304,7 @@ struct SmartSnapshot: Sendable {
         else { overrides[id] = nil; persist(overrides,"overrides") }
     }
     nonisolated static func key(_ track:Track, scope:String) -> String {
-        if let url = track.fileURL, ["meikyo-nav","meikyo-plex"].contains(url.scheme) {
+        if let url = track.fileURL, ["meikyo-nav","meikyo-plex","meikyo-jellyfin"].contains(url.scheme) {
             return "server|" + track.id.uuidString
         }
         if track.isRemote || track.replayGainSourceID != nil && track.fileURL?.isFileURL != true {

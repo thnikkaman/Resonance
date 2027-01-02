@@ -35,7 +35,7 @@ private struct RemoteTrackDownloadSwipeAction: ViewModifier {
     let track: RemoteTrackItem
 
     func body(content: Content) -> some View {
-        if track.streamURL.scheme == "meikyo-plex" { content } else {
+        if track.streamURL.directOnly { content } else {
         content.swipeActions(edge: .trailing, allowsFullSwipe: false) {
             Button {
                 downloads.requestDownload([track], into: library)
@@ -1036,7 +1036,7 @@ private struct RemoteArtistCollectionView: View {
         .buttonStyle(ResonanceSwipeAwareButtonStyle())
         .contentShape(Rectangle())
         .contextMenu {
-            if artist.tracks.contains(where:{ $0.streamURL.scheme != "meikyo-plex" }) {
+            if artist.tracks.contains(where:{ !$0.streamURL.directOnly }) {
                 Button { downloads.requestDownload(artist.tracks,into:library) } label: {
                     Label("Download Artist",systemImage:"arrow.down.circle")
                 }
@@ -1420,7 +1420,7 @@ private struct RemoteTrackCollectionView: View {
                     } label: {
                         Label("Add to End of Queue", systemImage: "text.append")
                     }
-                    if track.streamURL.scheme != "meikyo-plex" {
+                    if !track.streamURL.directOnly {
                         Button {
                             downloads.requestDownload([track], into: library)
                         } label: {
@@ -1562,7 +1562,7 @@ struct RemoteArtistDetailView: View {
         .buttonStyle(.plain)
         .buttonStyle(ResonanceSwipeAwareButtonStyle())
         .contextMenu {
-            if allTracks.contains(where:{ $0.streamURL.scheme != "meikyo-plex" }) {
+            if allTracks.contains(where:{ !$0.streamURL.directOnly }) {
                 Button {
                     downloads.requestDownload(allTracks, into: library)
                 } label: {
@@ -1596,7 +1596,7 @@ struct RemoteArtistDetailView: View {
         .contextMenu {
             RemoteAudiobookAlbumActions(album: album)
             Divider()
-            if album.tracks.contains(where:{ $0.streamURL.scheme != "meikyo-plex" }) {
+            if album.tracks.contains(where:{ !$0.streamURL.directOnly }) {
                 Button {
                     downloads.requestDownload(album.tracks, into: library)
                 } label: {
@@ -1617,7 +1617,7 @@ struct RemoteArtistDetailView: View {
                         RemoteArtwork(context: RemoteArtworkContext(artist), size: 360)
                         .resonanceHeroArtworkSwipe()
                         .contextMenu {
-                            if allTracks.contains(where:{ $0.streamURL.scheme != "meikyo-plex" }) {
+                            if allTracks.contains(where:{ !$0.streamURL.directOnly }) {
                                 Button { downloads.requestDownload(allTracks,into:library) } label: {
                                     Label("Download Artist",systemImage:"arrow.down.circle")
                                 }
@@ -1654,7 +1654,7 @@ struct RemoteArtistDetailView: View {
                         )
                         .resonanceHeroArtworkSwipe()
                         .contextMenu {
-                            if allTracks.contains(where:{ $0.streamURL.scheme != "meikyo-plex" }) {
+                            if allTracks.contains(where:{ !$0.streamURL.directOnly }) {
                                 Button { downloads.requestDownload(allTracks,into:library) } label: {
                                     Label("Download Artist",systemImage:"arrow.down.circle")
                                 }
@@ -1763,7 +1763,7 @@ struct RemoteArtistDetailView: View {
                                             .contextMenu {
                                                 RemoteAudiobookAlbumActions(album: album)
                                                 Divider()
-                                                if album.tracks.contains(where:{ $0.streamURL.scheme != "meikyo-plex" }) {
+                                                if album.tracks.contains(where:{ !$0.streamURL.directOnly }) {
                                                     Button {
                                                         downloads.requestDownload(album.tracks, into: library)
                                                     } label: {
@@ -1870,7 +1870,7 @@ struct RemoteArtistDetailView: View {
             ToolbarItem(placement: .topBarTrailing) {
                 HStack(spacing: 4) {
                     Menu {
-                        if allTracks.contains(where:{ $0.streamURL.scheme != "meikyo-plex" }) {
+                        if allTracks.contains(where:{ !$0.streamURL.directOnly }) {
                             Button("Download Artist") { downloads.requestDownload(allTracks, into: library) }
                         }
                         if allTracks.contains(where:{ !$0.streamURL.extraServer }) {
@@ -1956,21 +1956,22 @@ private struct RemoteDownloadHeroMenu: View {
     let tracks: [RemoteTrackItem]
 
     var body: some View {
-        MeiKyoActionMenu(actions: [
-            .init("Download \(scope)", "arrow.down.circle") {
-                downloads.requestDownload(tracks, into: library)
+        if tracks.contains(where:{ !$0.streamURL.directOnly }) {
+            MeiKyoActionMenu(actions: [
+                .init("Download \(scope)", "arrow.down.circle") {
+                    downloads.requestDownload(tracks, into: library)
+                }
+            ]) {
+                ResonanceHeroMenuLabel(
+                    title: "Download",
+                    systemImage: "arrow.down.circle.fill",
+                    tint: settings.accentColor,
+                    prominent: false
+                )
             }
-        ]) {
-            ResonanceHeroMenuLabel(
-                title: "Download",
-                systemImage: "arrow.down.circle.fill",
-                tint: settings.accentColor,
-                prominent: false
-            )
+            .buttonStyle(.plain)
+            .accessibilityLabel("Download \(scope)")
         }
-        .buttonStyle(.plain)
-        .accessibilityLabel("Download \(scope)")
-        .disabled(!tracks.contains(where:{ $0.streamURL.scheme != "meikyo-plex" }))
     }
 }
 
@@ -2031,7 +2032,7 @@ struct RemoteAllAlbumsTrackListView: View {
                         Button { Task { await remote.addToQueue([track], using: player) } } label: {
                             Label("Add to End of Queue", systemImage: "text.append")
                         }
-                        if track.streamURL.scheme != "meikyo-plex" {
+                        if !track.streamURL.directOnly {
                             Button { downloads.requestDownload([track], into: library) } label: {
                                 Label("Download Track", systemImage: "arrow.down.circle")
                             }
@@ -2264,7 +2265,7 @@ struct RemoteAlbumDetailView: View {
             Button { Task { await remote.addToQueue([track], using: player) } } label: {
                 Label("Add to End of Queue", systemImage: "text.append")
             }
-            if track.streamURL.scheme != "meikyo-plex" {
+            if !track.streamURL.directOnly {
                 Button { downloads.requestDownload([track], into: library) } label: {
                     Label("Download Track", systemImage: "arrow.down.circle")
                 }
@@ -2412,7 +2413,7 @@ struct RemoteAlbumDetailView: View {
             Button("Add Album to End of Queue") {
                 Task { await remote.addToQueue(album.tracks, using: player) }
             }
-            if album.tracks.first?.streamURL.scheme != "meikyo-plex" {
+            if album.tracks.first?.streamURL.directOnly != true {
                 Button("Download Album") {
                     downloads.requestDownload(album.tracks, into: library)
                 }

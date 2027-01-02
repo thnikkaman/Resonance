@@ -60,6 +60,8 @@ struct RemoteTrackItem: Identifiable, Hashable, Codable, Sendable {
     var playCount: Int? = nil
     var userRating: Int? = nil
     var technical: SmartAudio? = nil
+    var container:String? = nil
+    var codec:String? = nil
 
     var isFavorite: Bool { starred == true }
     var albumKey: String {
@@ -141,7 +143,7 @@ struct RemoteTrackItem: Identifiable, Hashable, Codable, Sendable {
             dateAdded: dateAdded,
             lastPlayed: lastPlayed,
             replayGain: replayGain, serverAlbumID: serverAlbumID,
-            playCount: playCount, userRating: userRating, technical: technical
+            playCount: playCount, userRating: userRating, technical: technical, container: container, codec: codec
         )
     }
 
@@ -170,7 +172,7 @@ struct RemoteTrackItem: Identifiable, Hashable, Codable, Sendable {
             dateAdded: dateAdded,
             lastPlayed: date,
             replayGain: replayGain, serverAlbumID: serverAlbumID,
-            playCount: playCount, userRating: userRating, technical: technical
+            playCount: playCount, userRating: userRating, technical: technical, container: container, codec: codec
         )
     }
 
@@ -199,7 +201,7 @@ struct RemoteTrackItem: Identifiable, Hashable, Codable, Sendable {
             dateAdded: dateAdded,
             lastPlayed: lastPlayed,
             replayGain: replayGain, serverAlbumID: serverAlbumID,
-            playCount: playCount, userRating: userRating, technical: technical
+            playCount: playCount, userRating: userRating, technical: technical, container: container, codec: codec
         )
     }
 }
@@ -2561,12 +2563,22 @@ private extension String {
 actor RemoteArtworkDataCache {
     static let shared = RemoteArtworkDataCache()
     private var pending: [String: Task<Data?, Never>] = [:]
-    private let sourceData = NSCache<NSString, NSData>()
+    // NSCache supports concurrent reads. Keep persistent storage and pending work actor-isolated.
+    private final class ArtworkMemory: @unchecked Sendable {
+        let cache = NSCache<NSString,NSData>()
+        init() {
+            cache.totalCostLimit = 32 * 1024 * 1024
+            cache.countLimit = 200
+        }
+    }
+    private nonisolated let sourceData = ArtworkMemory()
+    nonisolated func cached(_ source:RemoteArtworkSource) -> Data? {
+        if let url = source.url, url.extraServer && ServerRoutes.shared.lookup(url) == nil { return nil }
+        return sourceData.cache.object(forKey:source.cacheKey as NSString) as Data?
+    }
     private let diskDirectory: URL
 
     init() {
-        sourceData.totalCostLimit = 32 * 1024 * 1024
-        sourceData.countLimit = 200
         diskDirectory = FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask)[0]
             .appendingPathComponent("ResonanceRemoteArtwork", isDirectory: true)
         try? FileManager.default.createDirectory(at: diskDirectory, withIntermediateDirectories: true)
@@ -2590,10 +2602,10 @@ actor RemoteArtworkDataCache {
         guard !Task.isCancelled else { return nil }
         if let url, url.extraServer && ServerRoutes.shared.lookup(url) == nil { return nil }
         let key = sourceKey as NSString
-        if let cached = sourceData.object(forKey: key) { return cached as Data }
+        if let cached = sourceData.cache.object(forKey: key) { return cached as Data }
         if let existing = pending[sourceKey] { return await existing.value }
         if let cached = loadPersistedData(for: sourceKey) {
-            sourceData.setObject(cached as NSData, forKey: key, cost: cached.count)
+            sourceData.cache.setObject(cached as NSData, forKey: key, cost: cached.count)
             return cached
         }
 
@@ -2602,7 +2614,7 @@ actor RemoteArtworkDataCache {
         let result = await task.value
         pending[sourceKey] = nil
         guard let imageData = result else { return nil }
-        sourceData.setObject(imageData as NSData, forKey: key, cost: imageData.count)
+        sourceData.cache.setObject(imageData as NSData, forKey: key, cost: imageData.count)
         persist(imageData, for: sourceKey)
         return imageData
     }
@@ -2808,12 +2820,13 @@ extension MusicServer {
         let client = SubsonicClient(apiBaseURL:endpoint,username:account,password:secret)
         let call = art ? "getCoverArt.view" : (original ? "download.view" : "stream.view")
         let id = art ? song.cover : song.key
-        guard !plex,let id else { throw ServerFailure.invalid }
+        guard provider == .nav,let id else { throw ServerFailure.invalid }
         return try URLRequest(url:client.endpointURL(call,queryItems:[
             .init(name:"id",value:id),art ? .init(name:"size",value:"1200") : .init(name:"format",value:"raw")
         ]))
     }
     func fetch(_ secret:String,album:String? = nil) async throws -> [ServerSong] {
+        if provider == .jellyfin { return try await JellyfinAPI().catalog(self,token:secret,album:album) }
         if plex { return try await PlexAPI.catalog(self,token:secret,album:album) }
         let client = SubsonicClient(apiBaseURL:endpoint,username:account,password:secret)
         let rows:[RemoteTrackItem]
@@ -2879,11 +2892,25 @@ extension RemoteLibraryStore {
         try? FileManager.default.removeItem(at:ServerSnapshot.file(key))
         publishServers()
     }
+    func renewJellyfin(_ login:JellyfinAPI.Login) throws {
+        for server in servers where login.matches(server) {
+            let key = server.id
+            guard KeychainCredentialStore.load(account:server.credential) != login.token else { continue }
+            KeychainCredentialStore.save(login.token,account:server.credential)
+            guard KeychainCredentialStore.load(account:server.credential) == login.token else { throw ServerFailure.invalid }
+            if rebuilding.contains(key) {
+                generations[key] = UUID()
+                rebuilding.remove(key)
+            }
+            if let snapshot = snapshots[key] { ServerRoutes.shared.publish(snapshot,secret:login.token) }
+        }
+    }
+
     func connect(_ server:MusicServer, grant:String? = nil, settings:AppSettings, albums:Set<String>? = nil) async throws {
         let key = server.id
         guard let secret = grant ?? KeychainCredentialStore.load(account:server.credential), !secret.isEmpty,
               grant != nil || servers.contains(where:{ $0.id == key }) else { throw ServerFailure.invalid }
-        if !server.plex, settings.streamBackend == .subsonic,
+        if server.provider == .nav, settings.streamBackend == .subsonic,
            let primary = try? MusicServer.nav(settings.streamHost,port:settings.streamPort,path:settings.streamManifestPath,user:settings.streamUsername),
            server.endpoint == primary.endpoint, server.account.caseInsensitiveCompare(primary.account) == .orderedSame {
             throw ServerFailure.duplicate

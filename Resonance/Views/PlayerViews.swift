@@ -1147,6 +1147,7 @@ private struct NowPlayingArtworkPager: View {
         embedded: track.map { player.artworkIsEmbedded(for: $0) } ?? true,
         size: settings.focusAlbumArt ? min(pageWidth, pageHeight) : 252
       )
+      .onAppear { if isCurrent { player.retryMissingCover() } }
       .shadow(radius: 18, y: 8)
       .accessibilityLabel(track.map { "\($0.album) artwork" } ?? "No adjacent track")
       Spacer(minLength: 0)
