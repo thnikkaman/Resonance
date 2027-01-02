@@ -144,6 +144,19 @@ private struct ServerCard<Content:View>:View {
 
 private enum ServerForm:String,Identifiable { case nav, plex, jellyfin; var id:String { rawValue } }
 
+private struct AddServerLabel:View {
+    var body:some View {
+        Label("Add Server",systemImage:"plus.circle.fill")
+            .labelStyle(.titleAndIcon)
+            .font(.headline)
+            .frame(maxWidth:.infinity,minHeight:48)
+            .foregroundStyle(.white)
+            .tint(.white)
+            .background(MeiKyoMenuStyle.surface,in:RoundedRectangle(cornerRadius:14))
+            .contentShape(Rectangle())
+    }
+}
+
 struct ConnectedServers<Primary:View>:View {
     @EnvironmentObject private var settings:AppSettings
     @EnvironmentObject private var remote:RemoteLibraryStore
@@ -155,21 +168,19 @@ struct ConnectedServers<Primary:View>:View {
     var body:some View {
         VStack(alignment:.leading,spacing:14) {
             Text("Connected Servers").font(.title2.bold())
-            Menu {
-                Button("Navidrome") {
+            MeiKyoActionMenu(actions: [
+                .init("Navidrome", "server.rack") {
                     if settings.streamHost.trimmingCharacters(in:.whitespacesAndNewlines).isEmpty {
                         settings.streamBackend = .subsonic
                         expanded = true
                     } else { form = .nav }
-                }
-                Button("Plex") { form = .plex }
-                Button("Jellyfin") { form = .jellyfin }
-                Button("Cancel",role:.cancel) {}
-            } label: {
-                Label("Add Server",systemImage:"plus.circle.fill").font(.headline)
-                    .frame(maxWidth:.infinity,minHeight:48).foregroundStyle(.white)
-                    .background(MeiKyoMenuStyle.surface,in:RoundedRectangle(cornerRadius:14))
-            }.menuOrder(.fixed).buttonStyle(.plain)
+                },
+                .init("Plex", "play.circle") { form = .plex },
+                .init("Jellyfin", "music.note.house") { form = .jellyfin },
+                .init("Cancel", "xmark") {}
+            ]) {
+                AddServerLabel()
+            }.buttonStyle(.plain)
             Toggle("Show server origin",isOn:$settings.showServerOrigin)
                 .toggleStyle(ServerToggle(color:settings.serverTint("primary")))
             ServerCard(title:settings.streamHost.isEmpty ? String(localized:"Primary connection") : settings.streamHost,group:"primary") {
@@ -302,7 +313,7 @@ private struct ServerSetup:View {
                 Button { visible.toggle() } label: { Image(systemName:visible ? "eye.slash" : "eye").frame(width:44,height:44) }
                     .accessibilityLabel(visible ? Text("Hide password") : Text("Show password"))
             }
-            Button("Add Server") {
+            Button {
                 if form == .jellyfin {
                     if (try? JellyfinAPI.address(host))?.scheme == "http" { confirmHTTP = true }
                     else { authenticate(allowHTTP:false) }
@@ -313,7 +324,12 @@ private struct ServerSetup:View {
                     try await remote.connect(server,grant:secret,settings:settings)
                     dismiss()
                 }
-            }.disabled(host.isEmpty || user.isEmpty || (form == .nav && secret.isEmpty))
+            } label: {
+                AddServerLabel()
+                    .overlay { RoundedRectangle(cornerRadius:14).strokeBorder(.white,lineWidth:1) }
+            }
+            .buttonStyle(.plain)
+            .disabled(host.isEmpty || user.isEmpty || (form == .nav && secret.isEmpty))
         }.autocorrectionDisabled().textInputAutocapitalization(.never).textFieldStyle(.roundedBorder)
     }
     @ViewBuilder private var plex:some View {

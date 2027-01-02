@@ -1,5 +1,11 @@
 # Resonance verified project state
 
+## Add Server theme
+
+Baseline cf71dd6 on detached main. ProjectStateCheck still requires the old branch. ServerViews owns the trigger, provider menu and submit button. Use the shared teal and white treatment, preserve action order and authentication, and verify both builds. Rollback is limited to ServerViews.
+
+Brian confirmed Jellyfin works on iPhone on the preceding build. Individual seek, restart and disconnect scenarios have not been independently verified. Both device and simulator builds passed with the shared MeiKyoActionMenu and Add Server label. Signed in-place iPhone update verified at 1.2.3 (410), UUID 787D2E09-ECED-3E5F-B69E-85E8B54C2FC2. Defaults remain 1.2.1 (373). Visual check pending.
+
 ## Jellyfin and server settings
 
 Settings → Streaming Server → Add Server now offers Navidrome, Plex and Jellyfin. The blue Add Server button opts out of the surrounding Settings button style. Server color uses the Appearance wheel, RGB fields and channel slider. OK saves to the server group only, and Cancel discards edits.
@@ -10,7 +16,7 @@ Baseline 37864e2. Phone diagnostics already showed Plex browser authorization, s
 
 Device and simulator builds passed. Verified six compiled translations per language across five languages. Signed in-place iPhone install verified at 1.2.3 (410), arm64 UUID 27F66C63-CE11-3FFC-8FB4-BBB1E0C7866E. Project defaults remain 1.2.1 (373). Five selected database/cache files remained present with the same reported sizes. The remote display cache timestamp changed. No app launch or screenshots by the agent.
 
-Pending on phone per [Jellyfin](JELLYFIN.md) — check Add Server and color editing, browse with existing connections, play, seek, advance, reopen while buffering, inspect artwork and rings, restart, refresh and remove only the demo. Confirm local and streaming preferences remain independent. Roll back by hiding Jellyfin setup while preserving all data and grants.
+Detailed checklist per [Jellyfin](JELLYFIN.md) — check Add Server and color editing, browse with existing connections, play, seek, advance, reopen while buffering, inspect artwork and rings, restart, refresh and remove only the demo. Confirm local and streaming preferences remain independent. Roll back by hiding Jellyfin setup while preserving all data and grants.
 
 ## Plex browser sign-in repair
 
