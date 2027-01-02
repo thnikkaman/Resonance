@@ -4,11 +4,15 @@
 
 Add [Bluetooth device identification and independent battery meters](Docs/BLUETOOTH-418.md) to Playback. This is an additional parity task alongside the original ten roadmap items. Keep existing speaker transport support. Physical tests with an unfamiliar speaker are pending.
 
+## Library tile alignment
+
+Local and streaming grids align artwork at the top of each row, even when some tiles have no genre.
+
 ## Network folders on iOS
 
 Settings → Streaming Server → Add Server now includes SMB and WebDAV after Jellyfin. Use `smb://host/share/Music` or a Windows UNC path with a username, or enter the full WebDAV folder URL. Leave both WebDAV fields blank for anonymous access. The app requests signed SMB 2.0.2 or 2.1. SMB3-only shares are outside this build. Use HTTPS for WebDAV. Private IPv4 HTTP requires confirmation.
 
-Folders are read-only. Add or rebuild lists directories and uses filenames and adjacent covers, without fetching audio tags. Duration comes from playback. Remote playback uses scoped routes. Downloads, casting, offline pins and server playlist changes are unavailable for these folders. Personal device validation is pending.
+Folders are read-only. Add or rebuild lists directories and uses filenames and adjacent covers, without fetching audio tags. Duration comes from playback. Remote playback uses scoped routes. Downloads, casting, offline pins and server playlist changes are unavailable for these folders. Brian confirmed the streaming services work on iPhone. Individual edge cases remain unverified.
 
 ## Jellyfin and server settings
 

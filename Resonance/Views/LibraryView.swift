@@ -15,6 +15,11 @@ enum ResonanceGridMetrics {
         }
     }
 
+    // Optional genre lines should extend below the tile, never shift its artwork.
+    static var tileColumn: GridItem {
+        GridItem(.flexible(), spacing: columnSpacing, alignment: .top)
+    }
+
     static var columnSpacing: CGFloat {
         UIDevice.current.userInterfaceIdiom == .pad ? 4 : 12
     }
@@ -435,7 +440,7 @@ struct ResonanceAlphabetGrid<Item: Identifiable, Tile: View>: View {
         LazyVGrid(columns: columns, alignment: .leading, spacing: ResonanceGridMetrics.rowSpacing) {
             if let leadingContent {
                 if gridEntries.first?.rowNeedsHeaderSpace == true {
-                    VStack(alignment: .leading, spacing: 0) {
+                    VStack(alignment: .leading, spacing: 8) {
                         Color.clear.frame(height: 22)
                         leadingContent
                     }
@@ -873,7 +878,7 @@ struct ArtistCollectionView: View {
 
     private var gridColumns: [GridItem] {
         Array(
-            repeating: GridItem(.flexible(), spacing: ResonanceGridMetrics.columnSpacing),
+            repeating: ResonanceGridMetrics.tileColumn,
             count: ResonanceGridMetrics.columnCount(for: settings.libraryThumbnailSize)
         )
     }
@@ -1343,7 +1348,7 @@ struct ArtistDetailView: View {
 
     private var gridColumns: [GridItem] {
         Array(
-            repeating: GridItem(.flexible(), spacing: ResonanceGridMetrics.columnSpacing),
+            repeating: ResonanceGridMetrics.tileColumn,
             count: ResonanceGridMetrics.columnCount(for: settings.libraryThumbnailSize)
         )
     }
@@ -1822,7 +1827,7 @@ struct AlbumCollectionView: View {
 
     private var columns: [GridItem] {
         Array(
-            repeating: GridItem(.flexible(), spacing: ResonanceGridMetrics.columnSpacing),
+            repeating: ResonanceGridMetrics.tileColumn,
             count: ResonanceGridMetrics.columnCount(for: settings.libraryThumbnailSize)
         )
     }
@@ -2049,7 +2054,7 @@ struct TrackCollectionView: View {
 
     private var columns: [GridItem] {
         Array(
-            repeating: GridItem(.flexible(), spacing: ResonanceGridMetrics.columnSpacing),
+            repeating: ResonanceGridMetrics.tileColumn,
             count: max(2, ResonanceGridMetrics.columnCount(for: settings.libraryThumbnailSize) - 1)
         )
     }

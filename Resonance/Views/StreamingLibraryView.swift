@@ -955,7 +955,7 @@ private struct RemoteArtistCollectionView: View {
 
     private var columns: [GridItem] {
         Array(
-            repeating: GridItem(.flexible(), spacing: ResonanceGridMetrics.columnSpacing),
+            repeating: ResonanceGridMetrics.tileColumn,
             count: ResonanceGridMetrics.columnCount(for: settings.streamingThumbnail)
         )
     }
@@ -1212,7 +1212,7 @@ private struct RemoteAlbumCollectionView: View {
 
     private var columns: [GridItem] {
         Array(
-            repeating: GridItem(.flexible(), spacing: ResonanceGridMetrics.columnSpacing),
+            repeating: ResonanceGridMetrics.tileColumn,
             count: ResonanceGridMetrics.columnCount(for: settings.streamingThumbnail)
         )
     }
@@ -1522,7 +1522,7 @@ struct RemoteArtistDetailView: View {
 
     private var columns: [GridItem] {
         Array(
-            repeating: GridItem(.flexible(), spacing: ResonanceGridMetrics.columnSpacing),
+            repeating: ResonanceGridMetrics.tileColumn,
             count: ResonanceGridMetrics.columnCount(for: settings.streamingThumbnail)
         )
     }
