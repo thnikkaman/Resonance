@@ -366,11 +366,32 @@ final class OfflineStore: ObservableObject {
     private var defaultsKey: String { "offline.v1." + scope }
     var visible: Bool { choices.enabled || !catalog.records.isEmpty }
 
+    // Restoring enabled accounts can schedule immediately, before a SwiftUI
+    // scene exists. Register once per process before restoring any account.
+    private static weak var refreshOwner: OfflineStore?
+    private static let refreshRegistered = BGTaskScheduler.shared.register(
+        forTaskWithIdentifier: refreshID, using: .main
+    ) { task in
+        let work = Task { @MainActor in
+            guard let store = OfflineStore.refreshOwner, !Task.isCancelled else {
+                task.setTaskCompleted(success: false)
+                return
+            }
+            await store.background()
+            task.setTaskCompleted(success: !Task.isCancelled && store.status != .failed)
+        }
+        task.expirationHandler = { work.cancel() }
+    }
+
     func configure(_ library:LibraryStore,_ remote:RemoteLibraryStore,_ player:PlayerController,_ settings:AppSettings) {
         self.library = library
         self.remote = remote
         self.player = player
         self.settings = settings
+        Self.refreshOwner = self
+        let registered = Self.refreshRegistered
+        ResonanceDiagnostics.shared.recordDeferredAlways("offline.refresh.registration",
+            details:["registered":String(registered)])
         accountChanged()
     }
 
@@ -498,10 +519,16 @@ final class OfflineStore: ObservableObject {
         guard choices.enabled else { return }
         wake?.cancel()
         let delay = min(21600,max(1,seconds))
-        let request = BGAppRefreshTaskRequest(identifier:Self.refreshID)
-        request.earliestBeginDate = Date().addingTimeInterval(delay)
-        BGTaskScheduler.shared.cancel(taskRequestWithIdentifier:Self.refreshID)
-        try? BGTaskScheduler.shared.submit(request)
+        if Self.refreshRegistered {
+            let request = BGAppRefreshTaskRequest(identifier:Self.refreshID)
+            request.earliestBeginDate = Date().addingTimeInterval(delay)
+            BGTaskScheduler.shared.cancel(taskRequestWithIdentifier:Self.refreshID)
+            do { try BGTaskScheduler.shared.submit(request) }
+            catch {
+                ResonanceDiagnostics.shared.recordDeferredAlways("offline.refresh.unavailable",
+                    details:["code":String((error as NSError).code)])
+            }
+        }
         wake = Task { [weak self] in
             try? await Task.sleep(for:.seconds(delay))
             if !Task.isCancelled { self?.catchUp() }

@@ -1,5 +1,4 @@
 import SwiftUI
-import BackgroundTasks
 import UIKit
 
 @main
@@ -123,9 +122,6 @@ struct ResonanceApp: App {
                     remoteDownloads.resumePersistedDownloads(from: remoteLibrary.tracks, into: library)
                     ResonanceDiagnostics.shared.record("scene.active.refresh.end")
                 }
-        }
-        .backgroundTask(.appRefresh(OfflineStore.refreshID)) { [offline = remoteDownloads.offline] in
-            await offline.background()
         }
     }
 }

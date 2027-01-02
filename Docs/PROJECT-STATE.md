@@ -1,5 +1,9 @@
 # Resonance verified project state
 
+## Offline launch repair
+
+Two device crash reports identified submission before registration on cold launch. OfflineStore registers once before restoring account choices, guards submission and retains foreground catch-up. Signed in-place 1.2.3 (410) launched with automatic downloads enabled and both pins present. Owner confirmed launch. Offline fixture passed. Historical branch check still rejects detached main. Rollback source b0c7518.
+
 ## Multi-server streaming and FLAC rings
 
 [Android 418 handoff](MULTI-SERVER.md) only. Clean detached baseline d6b3ea5 from GitHub main. Xcode project defaults read directly as 1.2.1 (373). ProjectStateCheck.sh --source-only stopped at its legacy agent/alpha-3.7.4-source branch check. No Swift changes, iOS build or runtime verification. Android RingsViews APK SHA-256 62b130a5bf0855d7a48bf51a88b2fb047f2e9cd531098ec82ba62094b7b5c631.

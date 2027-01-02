@@ -1,5 +1,9 @@
 # Resonance work queue
 
+## Offline launch repair
+
+Two device crash reports identified submission before registration on cold launch. OfflineStore registers once before restoring account choices, guards submission and retains foreground catch-up. Signed in-place 1.2.3 (410) launched with automatic downloads enabled and both pins present. Owner confirmed launch. Offline fixture passed. Historical branch check still rejects detached main. Rollback source b0c7518.
+
 ## Multi-server streaming and FLAC rings
 
 Implement [unified streaming and server rings](MULTI-SERVER.md) using [matching labels](SERVERS-418-STRINGS.json). RemoteLibraryStore publishes scoped catalogs to the combined library. Use one artwork overlay across browsing and queue surfaces. Verify independent browse modes through rebuilds and restarts.

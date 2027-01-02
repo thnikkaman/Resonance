@@ -1,5 +1,9 @@
 # MeiKyo 鳴響 — Project Resonance
 
+## Offline launch repair
+
+Two device crash reports identified submission before registration on cold launch. OfflineStore registers once before restoring account choices, guards submission and retains foreground catch-up. Signed in-place 1.2.3 (410) launched with automatic downloads enabled and both pins present. Owner confirmed launch. Offline fixture passed. Historical branch check still rejects detached main. Rollback source b0c7518.
+
 ## Multi-server streaming and FLAC rings
 
 See the [Android 418 multi-server handoff](Docs/MULTI-SERVER.md) for Plex, Navidrome, server colors, nested FLAC rings and independent library views. iOS implementation pending.
