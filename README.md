@@ -1,5 +1,9 @@
 # MeiKyo 鳴響 — Project Resonance
 
+## Multi-server streaming and FLAC rings
+
+See the [Android 418 multi-server handoff](Docs/MULTI-SERVER.md) for Plex, Navidrome, server colors, nested FLAC rings and independent library views. iOS implementation pending.
+
 ## Artist Radio stations
 
 The [Artist Radio handoff](Docs/ARTIST-RADIO.md) is implemented for iOS. Tap Radio on a local or streaming artist to set up or start a saved station. Hold Radio to edit, or hold the player title to start a station. The artist cover retains metadata or download actions. Playlists → Personalized Mixes → Artist Radio opens the searchable picker. Settings → Playback includes Continuous Artist Radio (on) and Radio discovery (Balanced).

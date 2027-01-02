@@ -1,5 +1,9 @@
 # Resonance work queue
 
+## Multi-server streaming and FLAC rings
+
+Implement [unified streaming and server rings](MULTI-SERVER.md) using [matching labels](SERVERS-418-STRINGS.json). RemoteLibraryStore publishes scoped catalogs to the combined library. Use one artwork overlay across browsing and queue surfaces. Verify independent browse modes through rebuilds and restarts.
+
 ## Artist Radio stations
 
 The [Artist Radio handoff](ARTIST-RADIO.md) is implemented for iOS. Tap Radio on a local or streaming artist to set up or start a saved station. Hold Radio to edit, or hold the player title to start a station. The artist cover retains metadata or download actions. Playlists → Personalized Mixes → Artist Radio opens the searchable picker. Settings → Playback includes Continuous Artist Radio (on) and Radio discovery (Balanced).

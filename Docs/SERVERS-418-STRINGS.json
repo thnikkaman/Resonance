@@ -1,0 +1,268 @@
+{
+  "servers_header": {
+    "en": "Connected Servers",
+    "es": "Servidores conectados",
+    "fr": "Serveurs connectés",
+    "ja": "接続済みサーバー",
+    "zh-Hans": "已连接的服务器"
+  },
+  "servers_add": {
+    "en": "Add Server",
+    "es": "Añadir servidor",
+    "fr": "Ajouter un serveur",
+    "ja": "サーバーを追加",
+    "zh-Hans": "添加服务器"
+  },
+  "servers_show": {
+    "en": "Show server origin",
+    "es": "Mostrar servidor de origen",
+    "fr": "Afficher le serveur d’origine",
+    "ja": "配信元サーバーを表示",
+    "zh-Hans": "显示来源服务器"
+  },
+  "servers_color": {
+    "en": "Server color",
+    "es": "Color del servidor",
+    "fr": "Couleur du serveur",
+    "ja": "サーバーの色",
+    "zh-Hans": "服务器颜色"
+  },
+  "servers_manage": {
+    "en": "Connection settings",
+    "es": "Ajustes de conexión",
+    "fr": "Paramètres de connexion",
+    "ja": "接続設定",
+    "zh-Hans": "连接设置"
+  },
+  "servers_confirm": {
+    "en": "Remove this connection and its cached catalog from this device?",
+    "es": "¿Eliminar esta conexión y su catálogo en caché de este dispositivo?",
+    "fr": "Supprimer cette connexion et son catalogue en cache de cet appareil ?",
+    "ja": "この接続とキャッシュされたカタログを端末から削除しますか？",
+    "zh-Hans": "要从此设备移除此连接及其缓存的目录吗？"
+  },
+  "servers_loading": {
+    "en": "Loading music…",
+    "es": "Cargando música…",
+    "fr": "Chargement de la musique…",
+    "ja": "音楽を読み込み中…",
+    "zh-Hans": "正在加载音乐…"
+  },
+  "servers_failed": {
+    "en": "Could not load music. Check the server address, credentials and library access.",
+    "es": "No se pudo cargar la música. Comprueba la dirección, las credenciales y el acceso.",
+    "fr": "Chargement impossible. Vérifiez l’adresse, les identifiants et les droits d’accès.",
+    "ja": "音楽を読み込めません。アドレス、認証情報、アクセス権を確認してください。",
+    "zh-Hans": "无法加载音乐。请检查服务器地址、凭据及访问权限。"
+  },
+  "servers_duplicate": {
+    "en": "Already connected. Use connection settings to edit this server.",
+    "es": "Ya está conectado. Usa los ajustes de conexión para editarlo.",
+    "fr": "Déjà connecté. Utilisez les paramètres de connexion pour le modifier.",
+    "ja": "接続済みです。接続設定で編集してください。",
+    "zh-Hans": "已连接。请在连接设置中修改。"
+  },
+  "servers_primary": {
+    "en": "Primary connection",
+    "es": "Conexión principal",
+    "fr": "Connexion principale",
+    "ja": "メイン接続",
+    "zh-Hans": "主连接"
+  },
+  "servers_hex": {
+    "en": "Use #RRGGBB",
+    "es": "Usa #RRGGBB",
+    "fr": "Utilisez #RRGGBB",
+    "ja": "#RRGGBB を使用",
+    "zh-Hans": "请使用 #RRGGBB"
+  },
+  "servers_remove": {
+    "en": "Disconnect",
+    "es": "Desconectar",
+    "fr": "Déconnecter",
+    "ja": "接続解除",
+    "zh-Hans": "断开连接"
+  },
+  "plex_signin": {
+    "en": "Sign in with Plex",
+    "es": "Iniciar sesión con Plex",
+    "fr": "Se connecter avec Plex",
+    "ja": "Plex にサインイン",
+    "zh-Hans": "使用 Plex 登录"
+  },
+  "plex_signing": {
+    "en": "Opening Plex sign-in…",
+    "es": "Abriendo Plex…",
+    "fr": "Ouverture de Plex…",
+    "ja": "Plex を開いています…",
+    "zh-Hans": "正在打开 Plex…"
+  },
+  "plex_servers": {
+    "en": "Checking Plex authorization…",
+    "es": "Comprobando autorización…",
+    "fr": "Vérification de l’autorisation…",
+    "ja": "認証を確認しています…",
+    "zh-Hans": "正在检查授权…"
+  },
+  "plex_connecting": {
+    "en": "Connecting to Plex…",
+    "es": "Conectando con Plex…",
+    "fr": "Connexion à Plex…",
+    "ja": "接続しています…",
+    "zh-Hans": "正在连接…"
+  },
+  "plex_pick_server": {
+    "en": "Choose a Plex server",
+    "es": "Elige un servidor Plex",
+    "fr": "Choisir un serveur Plex",
+    "ja": "Plex サーバーを選択",
+    "zh-Hans": "选择 Plex 服务器"
+  },
+  "plex_pick_library": {
+    "en": "Choose a music library",
+    "es": "Elige una biblioteca de música",
+    "fr": "Choisir une bibliothèque musicale",
+    "ja": "音楽ライブラリを選択",
+    "zh-Hans": "选择音乐库"
+  },
+  "plex_index": {
+    "en": "Loading Plex music…",
+    "es": "Cargando música…",
+    "fr": "Chargement de la musique…",
+    "ja": "音楽を読み込んでいます…",
+    "zh-Hans": "正在载入音乐…"
+  },
+  "plex_failed": {
+    "en": "Could not connect. Check your Plex access and secure server connection, then try again.",
+    "es": "Comprueba el acceso a Plex y la conexión segura e inténtalo de nuevo.",
+    "fr": "Vérifiez l’accès à Plex et la connexion sécurisée puis réessayez.",
+    "ja": "アクセス権と安全な接続を確認して再試行してください。",
+    "zh-Hans": "请检查 Plex 访问权限及安全连接，然后重试。"
+  },
+  "plex_browser": {
+    "en": "A browser is required to sign in.",
+    "es": "Se necesita un navegador.",
+    "fr": "Un navigateur est nécessaire.",
+    "ja": "ブラウザが必要です。",
+    "zh-Hans": "需要浏览器。"
+  },
+  "plex_expired": {
+    "en": "Sign-in expired or incomplete. Please try again.",
+    "es": "La sesión ha caducado o está incompleta. Inténtalo de nuevo.",
+    "fr": "Connexion expirée ou incomplète. Réessayez.",
+    "ja": "認証が無効です。再試行してください。",
+    "zh-Hans": "登录过期或未完成，请重试。"
+  },
+  "plex_empty": {
+    "en": "No accessible music library found. Check sharing and HTTPS access.",
+    "es": "No hay bibliotecas accesibles. Comprueba los permisos y HTTPS.",
+    "fr": "Aucune bibliothèque accessible. Vérifiez les droits et HTTPS.",
+    "ja": "利用できる音楽がありません。共有と HTTPS を確認してください。",
+    "zh-Hans": "没有可用的音乐库。请检查共享权限及 HTTPS。"
+  },
+  "plex_readonly": {
+    "en": "Plex supports direct phone playback. Downloads, casting and server playlist editing are unavailable.",
+    "es": "Plex permite la reproducción directa en el móvil. Sin descargas, transmisión a otros dispositivos ni edición de listas del servidor.",
+    "fr": "Lecture directe sur le téléphone uniquement. Téléchargement, diffusion et modification des listes du serveur indisponibles.",
+    "ja": "端末での直接再生のみ対応。ダウンロード、キャスト、サーバーのプレイリスト編集はできません。",
+    "zh-Hans": "仅支持手机直接播放。不支持下载、投屏或编辑服务器播放列表。"
+  },
+  "streaming": {
+    "en": "Streaming Server",
+    "es": "Servidor de streaming",
+    "fr": "Serveur de streaming",
+    "ja": "ストリーミングサーバー",
+    "zh-Hans": "流媒体服务器"
+  },
+  "password": {
+    "en": "Password",
+    "es": "Contraseña",
+    "fr": "Mot de passe",
+    "ja": "パスワード",
+    "zh-Hans": "密码"
+  },
+  "username": {
+    "en": "Username",
+    "es": "Usuario",
+    "fr": "Nom d’utilisateur",
+    "ja": "ユーザー名",
+    "zh-Hans": "用户名"
+  },
+  "show_password": {
+    "en": "Show password",
+    "es": "Mostrar contraseña",
+    "fr": "Afficher le mot de passe",
+    "ja": "パスワードを表示",
+    "zh-Hans": "显示密码"
+  },
+  "hide_password": {
+    "en": "Hide password",
+    "es": "Ocultar contraseña",
+    "fr": "Masquer le mot de passe",
+    "ja": "パスワードを隠す",
+    "zh-Hans": "隐藏密码"
+  },
+  "online_options": {
+    "en": "Streaming Library Options",
+    "es": "Opciones de la biblioteca en línea",
+    "fr": "Options de la bibliothèque en ligne",
+    "ja": "ストリーミング設定",
+    "zh-Hans": "流媒体曲库选项"
+  },
+  "backend": {
+    "en": "Backend",
+    "es": "Tipo de servidor",
+    "fr": "Type de serveur",
+    "ja": "サーバーの種類",
+    "zh-Hans": "服务器类型"
+  },
+  "server": {
+    "en": "HTTPS server URL or hostname",
+    "es": "URL HTTPS o servidor",
+    "fr": "URL HTTPS ou nom d’hôte",
+    "ja": "HTTPS URL またはホスト名",
+    "zh-Hans": "HTTPS 地址或主机名"
+  },
+  "scan_qr": {
+    "en": "Scan QR",
+    "es": "Leer QR",
+    "fr": "Lire le QR",
+    "ja": "QR読取",
+    "zh-Hans": "扫码"
+  },
+  "port": {
+    "en": "Port (blank uses HTTPS default)",
+    "es": "Puerto (vacío para HTTPS)",
+    "fr": "Port (vide par défaut)",
+    "ja": "ポート（空欄で HTTPS 標準）",
+    "zh-Hans": "端口（留空使用 HTTPS 默认值）"
+  },
+  "api_path": {
+    "en": "API or manifest path",
+    "es": "Ruta de API o manifiesto",
+    "fr": "Chemin de l’API ou du manifeste",
+    "ja": "API またはマニフェストのパス",
+    "zh-Hans": "API 或清单路径"
+  },
+  "test_connection": {
+    "en": "Test Connection",
+    "es": "Probar conexión",
+    "fr": "Tester la connexion",
+    "ja": "接続テスト",
+    "zh-Hans": "测试连接"
+  },
+  "downloads": {
+    "en": "Experimental background downloads",
+    "es": "Descargas en segundo plano (experimental)",
+    "fr": "Téléchargements en arrière-plan (expérimental)",
+    "ja": "バックグラウンドダウンロード（試験機能）",
+    "zh-Hans": "后台下载（实验性）"
+  },
+  "rebuild": {
+    "en": "Rebuild Remote Catalog",
+    "es": "Reconstruir catálogo remoto",
+    "fr": "Reconstruire le catalogue distant",
+    "ja": "リモートカタログを再構築",
+    "zh-Hans": "重建远程曲库"
+  }
+}

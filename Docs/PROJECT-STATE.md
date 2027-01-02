@@ -1,5 +1,9 @@
 # Resonance verified project state
 
+## Multi-server streaming and FLAC rings
+
+[Android 418 handoff](MULTI-SERVER.md) only. Clean detached baseline d6b3ea5 from GitHub main. Xcode project defaults read directly as 1.2.1 (373). ProjectStateCheck.sh --source-only stopped at its legacy agent/alpha-3.7.4-source branch check. No Swift changes, iOS build or runtime verification. Android RingsViews APK SHA-256 62b130a5bf0855d7a48bf51a88b2fb047f2e9cd531098ec82ba62094b7b5c631.
+
 ## Artist Radio stations
 
 The [Artist Radio handoff](ARTIST-RADIO.md) is implemented for iOS. Tap Radio on a local or streaming artist to set up or start a saved station. Hold Radio to edit, or hold the player title to start a station. The artist cover retains metadata or download actions. Playlists → Personalized Mixes → Artist Radio opens the searchable picker. Settings → Playback includes Continuous Artist Radio (on) and Radio discovery (Balanced).
